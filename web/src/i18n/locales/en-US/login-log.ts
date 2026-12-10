@@ -32,6 +32,6 @@ export const loginLog: NebulaLoginLogMessages = {
     listLoadFailed: 'Failed to load login logs',
   },
   pagination: {
-    total: '{count} records in total',
+    total: '{{total}} records in total',
   },
 };

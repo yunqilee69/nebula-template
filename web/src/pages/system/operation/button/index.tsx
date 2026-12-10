@@ -73,6 +73,7 @@ export function ButtonManagementPage({ service: serviceProp }: ButtonManagementP
         form.setFieldsValue({
           code: detail.code,
           name: detail.name,
+          i18nKey: detail.i18nKey,
           type: detail.type,
           sort: detail.sort,
           status: detail.status,
@@ -105,6 +106,7 @@ export function ButtonManagementPage({ service: serviceProp }: ButtonManagementP
           menuId: selectedMenuId,
           code: values.code.trim(),
           name: values.name.trim(),
+          i18nKey: values.i18nKey?.trim() || undefined,
           type: values.type,
           sort: values.sort,
           status: values.status,
@@ -116,6 +118,7 @@ export function ButtonManagementPage({ service: serviceProp }: ButtonManagementP
           id: editingButtonId,
           code: values.code.trim(),
           name: values.name.trim(),
+          i18nKey: values.i18nKey?.trim() || undefined,
           type: values.type,
           sort: values.sort,
           status: values.status,

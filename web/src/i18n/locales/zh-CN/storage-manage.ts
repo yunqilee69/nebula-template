@@ -6,13 +6,10 @@ export const storageManage: NebulaStorageManageMessages = {
     files: '正式文件',
     uploadTasks: '临时上传任务',
   },
+  /** 标准动词统一取 `common.actions.*`，此处只保留语义不同的动作。 */
   actions: {
-    refresh: '刷新',
-    search: '查询',
-    reset: '重置',
     download: '下载',
     share: '分享',
-    delete: '删除',
     upload: '上传临时文件',
     deleteTask: '删除临时任务',
   },
@@ -69,9 +66,9 @@ export const storageManage: NebulaStorageManageMessages = {
   },
   confirm: {
     deleteTitle: '删除文件',
-    deleteContent: '确认删除「{fileName}」？只解除本条记录，若其它记录仍引用同一内容则内容保留。',
+    deleteContent: '确认删除「{{fileName}}」？只解除本条记录，若其它记录仍引用同一内容则内容保留。',
     deleteTaskTitle: '删除临时上传任务',
-    deleteTaskContent: '确认删除临时上传任务「{fileName}」及其临时内容？不会删除或影响已绑定的正式文件。',
+    deleteTaskContent: '确认删除临时上传任务「{{fileName}}」及其临时内容？不会删除或影响已绑定的正式文件。',
   },
   feedback: {
     loadFailed: '加载文件列表失败',
@@ -79,7 +76,7 @@ export const storageManage: NebulaStorageManageMessages = {
     downloadFailed: '下载失败',
     shareMissingUrl: '生成分享链接失败',
     shareFailed: '生成分享链接失败',
-    shareCopied: '分享链接已复制，有效期至 {expireAt}',
+    shareCopied: '分享链接已复制，有效期至 {{expireAt}}',
     deleteSuccess: '已删除',
     deleteFailed: '删除失败',
     uploadSuccess: '临时文件上传成功',

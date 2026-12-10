@@ -68,7 +68,15 @@ export interface RequestClientOptions {
   onUnauthorized?: (error: unknown) => void;
   onBusinessError?: (message: string, code: string) => void;
   onError?: (error: unknown) => void;
+  /** 静态语言标签（很少用；多语言场景请用 `getLocale`）。 */
   locale?: string;
+  /**
+   * 每个请求解析「当前生效语言」的回调（返回原始语言标签，如 `zh-CN`）。
+   *
+   * <p>语言由 i18n 层统一维护（见 `mobile/src/i18n/language.ts`），请求层不缓存语言，
+   * 保证「界面语言 = 后端 message 语言」。缺省时直接取 i18n 层的当前语言。</p>
+   */
+  getLocale?: () => string | undefined;
 }
 
 /** 对外请求客户端。 */

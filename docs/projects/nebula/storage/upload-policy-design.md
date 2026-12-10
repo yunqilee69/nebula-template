@@ -181,9 +181,9 @@ chunk-size  ≤  chunk-threshold  ≤  max-file-size
 清理入口为调度任务 `storage.upload.task.cleanup`（`StorageUploadTaskCleanupJobHandler`，
 `@NebulaScheduledJob`，默认 cron `0 0 */6 * * ?`，即每 6 小时整点），由 `nebula-scheduler`
 统一注册到定时任务管理，支持页面手动触发立即清理；手动触发时可传参数
-`{"taskId":"..."}` 只清理指定任务。绑定成功不触发实时清理：任务和临时内容继续保留，绑定流程只更新任务 `updateTime`，以绑定时刻刷新保留期基线；调度器之后只清理已过期的 `COMPLETED` 任务。
+`{"taskId":"..."}` 只清理指定任务。绑定成功不触发实时清理：任务和临时内容继续保留，绑定流程只更新任务 `updateTime`，以绑定时刻刷新保留期基线；调度器之后清理已过期的 `COMPLETED`、`INIT`、`UPLOADING` 和 `FAILED` 任务。
 
-调度清理或手动删除任务时，会删除任务的 temp 主内容、分片 temp 内容、`storage_upload_part` 和 `storage_upload_task` 元数据，但**不会删除 `storage_file` 或正式文件内容**。任务管理页面只展示任务元数据（状态、绑定状态、文件信息、哈希、分片进度和时间字段），不提供临时内容的预览或下载。按哈希在绑定阶段复用已有正式内容不等于上传前“秒传”；秒传仍是未来范围。
+调度清理或手动删除任务时，会删除任务的 temp 主内容、分片 temp 内容、`storage_upload_part` 和 `storage_upload_task` 元数据，但**不会删除 `storage_file` 或正式文件内容**。到期范围包括 `COMPLETED`，以及长时间停在 `INIT`、`UPLOADING`、`FAILED` 的任务。上传本身失败时用独立事务把任务标成 `FAILED`，外层回滚不会把这个状态抹掉。任务管理页面只展示任务元数据（状态、绑定状态、文件信息、哈希、分片进度和时间字段），不提供临时内容的预览或下载。按哈希在转正阶段复用已有正式内容，不等于上传前跳过传输；后者已明确不做。
 
 > 现有实现 `listByTaskId` 已 `orderByAsc(partNumber)`，分片合并顺序正确，无需改动。
 

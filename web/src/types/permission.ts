@@ -18,6 +18,8 @@ export interface PermissionButtonResource {
   id: string;
   type: 'BUTTON';
   name: string;
+  /** 前端词条 key；有值时授权树用 `t(i18nKey)` 显示，为空回退 `name`。 */
+  i18nKey?: string;
   code: string;
   description?: string;
   menuId: string;
@@ -29,6 +31,8 @@ export interface PermissionMenuResource {
   parentId?: string;
   type: 'MENU';
   name: string;
+  /** 前端词条 key；有值时授权树用 `t(i18nKey)` 显示，为空回退 `name`。 */
+  i18nKey?: string;
   code: string;
   path?: string;
   description?: string;

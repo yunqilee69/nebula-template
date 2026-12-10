@@ -61,8 +61,8 @@ tags: [nebula, storage, configuration]
 
 ### 3.2 迁移期间拒写
 
-`StorageMigrationGuard` 在迁移进行中拒绝**正式写入**（`bindUploadTasks` 开头 `requireWritable()`，
-命中抛 `MIGRATION_IN_PROGRESS`，`24024`）。上传到临时区（简单上传 / 分片 / complete）不经过该闸门。
+`StorageMigrationGuard` 在迁移进行中拒绝**正式写入**（`applyFileChanges` 开头 `requireWritable()`，
+释放和删除正式文件同样拒绝，命中抛 `MIGRATION_IN_PROGRESS`，`24024`）。上传到临时区（简单上传 / 分片 / complete）不经过该闸门。
 守卫是**进程内状态**（`AtomicBoolean`），不跨实例共享——迁移的前提是迁移期间单实例运行。
 
 ### 3.3 分阶段步骤

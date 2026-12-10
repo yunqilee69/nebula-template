@@ -57,9 +57,8 @@ export const siteMessage = {
     mandatoryTag: '强制',
     channel: { site: '站内信', email: '邮件', push: 'App通知' },
     actions: {
-      refresh: '刷新',
-      save: '保存设置',
-      reset: '恢复默认',
+      /** 「恢复默认」与通用 `common.actions.reset`（重置筛选条件）语义不同，保留模块内 key。 */
+      resetDefaults: '恢复默认',
       resetConfirmTitle: '确认恢复默认消息设置？',
       resetConfirmContent: '将清除当前账号的渠道开关，恢复为系统默认。',
     },

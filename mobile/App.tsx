@@ -27,7 +27,7 @@ import {
   type FrontendLoginConfigResp,
   type LoginResp,
 } from '../packages/client-sdk/index.ts';
-import { runBootstrap, type BootstrapResult } from './src/bootstrap/index.ts';
+import { applyInitI18n, runBootstrap, type BootstrapResult } from './src/bootstrap/index.ts';
 import { createAppRuntimeConfig } from './src/config/app-config.ts';
 import {
   BindingRequiredError,
@@ -46,6 +46,7 @@ import { AccountSecurityScreen } from './src/screens/AccountSecurityScreen.tsx';
 import { BindingScreen } from './src/screens/BindingScreen.tsx';
 import { LoginScreen } from './src/screens/LoginScreen.tsx';
 import { ProfileScreen } from './src/screens/ProfileScreen.tsx';
+import { LanguageSettingsScreen } from './src/settings/LanguageSettingsScreen.tsx';
 import { RegisterScreen } from './src/screens/RegisterScreen.tsx';
 import { TabRoutesScreen } from './src/screens/TabRoutesScreen.tsx';
 import { TenantSwitchScreen } from './src/screens/TenantSwitchScreen.tsx';
@@ -53,6 +54,7 @@ import { createRequestClient } from './src/request/client.ts';
 import { createFetchTransport } from './src/request/transport.ts';
 import { createNativeSecureTokenStorage } from './src/session/secure-storage-rn.ts';
 import { createSessionManager } from './src/session/session-manager.ts';
+import { useI18n } from './src/i18n/use-i18n.ts';
 
 /**
  * 运行时配置：baseURL 按平台推导（Android 模拟器走 10.0.2.2），
@@ -118,6 +120,7 @@ interface ProfileTabProps {
 
 /** 「我的」Tab 内部栈：个人中心 → 账号安全 / 平台账号 / 切换企业。 */
 function ProfileTab({ bootstrap, onLogout, onSwitchTenant }: ProfileTabProps) {
+  const { t } = useI18n();
   const tenantCode = sessionManager.get()?.tenantCode;
   return (
     <ProfileStack.Navigator>
@@ -133,11 +136,15 @@ function ProfileTab({ bootstrap, onLogout, onSwitchTenant }: ProfileTabProps) {
             onSwitchTenant={onSwitchTenant}
             onOpenAccountSecurity={() => navigation.navigate('AccountSecurity')}
             onOpenTenantSwitch={() => navigation.navigate('TenantSwitch')}
+            onOpenLanguageSettings={() => navigation.navigate('LanguageSettings')}
           />
         )}
       </ProfileStack.Screen>
       <ProfileStack.Screen name="AccountSecurity" options={{ title: '账号安全' }}>
         {() => <AccountSecurityScreen profileService={profileService} />}
+      </ProfileStack.Screen>
+      <ProfileStack.Screen name="LanguageSettings" options={{ title: t('mobile.settings.languageTitle') }}>
+        {() => <LanguageSettingsScreen init={bootstrap.init} request={request.request} />}
       </ProfileStack.Screen>
       <ProfileStack.Screen name="TenantSwitch" options={{ title: '切换企业' }}>
         {() => (
@@ -194,6 +201,8 @@ export default function App() {
           ...(appConfig.channel ? { channel: appConfig.channel } : {}),
         },
       });
+      // 登录页也要按 init 下发切换语言/套用覆写（不额外请求任何 i18n 接口）
+      await applyInitI18n(init).catch(() => undefined);
       return init.loginConfig ?? null;
     } catch {
       return null;

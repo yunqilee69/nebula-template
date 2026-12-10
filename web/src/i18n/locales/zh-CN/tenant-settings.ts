@@ -19,10 +19,9 @@ export const tenantSettings: NebulaTenantSettingsMessages = {
     favicon: '推荐正方形，256×256 或 512×512 像素，PNG 格式，文件不超过 1 MB。',
     loginBackground: '推荐 16:9 横版，1920×1080 像素以上，JPG/PNG，文件不超过 5 MB。',
   },
+  /** 标准动词统一取 `common.actions.*`，此处只保留语义不同的动作。 */
   actions: {
-    save: '保存',
     saving: '保存中',
-    refresh: '刷新',
     upload: '上传图片',
     remove: '移除',
     openOAuth: '打开 OAuth2 配置',

@@ -4,7 +4,12 @@ vi.mock('@/request/request', () => ({
   request: vi.fn(),
 }));
 
+vi.mock('@/i18n/overrides', () => ({
+  applyI18nOverridesFromInit: vi.fn().mockReturnValue(true),
+}));
+
 import { request } from '@/request/request';
+import { applyI18nOverridesFromInit } from '@/i18n/overrides';
 import { authService } from './auth';
 import type {
   AuthInitResp,
@@ -28,6 +33,7 @@ import type {
 } from '@/types/auth';
 
 const mockedRequest = vi.mocked(request);
+const mockedApplyI18nOverridesFromInit = vi.mocked(applyI18nOverridesFromInit);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -54,6 +60,30 @@ describe('authService', () => {
       url: '/api/frontend/init',
       _nebulaSilent: true,
     });
+  });
+
+  it('getInit consumes the i18n overrides carried by the init response', async () => {
+    const i18n = { version: 'v1', namespaces: { common: { actions: { delete: '移除' } } } };
+    mockedRequest.mockResolvedValueOnce({ i18n } as FrontendInitResp);
+
+    await authService.getInit();
+
+    // 覆写只随 init 下发：没有任何独立的 overrides 请求，init 响应里的 i18n 节点被直接消费
+    expect(mockedApplyI18nOverridesFromInit).toHaveBeenCalledWith(i18n);
+    expect(mockedRequest).toHaveBeenCalledTimes(1);
+    expect(mockedRequest).toHaveBeenCalledWith({
+      method: 'GET',
+      url: '/api/frontend/init',
+      _nebulaSilent: true,
+    });
+  });
+
+  it('tolerates an init response without the i18n node', async () => {
+    mockedRequest.mockResolvedValueOnce({ loginConfig: {} } as FrontendInitResp);
+
+    await expect(authService.getInit()).resolves.toEqual({ loginConfig: {} });
+
+    expect(mockedApplyI18nOverridesFromInit).toHaveBeenCalledWith(undefined);
   });
 
   it('login calls POST /api/auth/login and returns accessToken/refreshToken with expiry', async () => {

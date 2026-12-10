@@ -228,9 +228,72 @@ export function CustomerDetailPage() {
 
 ---
 
-## 6. 用户偏好保存设计
+## 6. i18n 约定
 
-### 6.1 获取或创建偏好实体
+界面文案走 **i18next + react-i18next**（实例与初始化在 `web/src/i18n/index.ts`，React 入口在 `web/src/hooks/use-nebula-i18n.ts`）。后端错误消息走自己的 `i18n/{module}/messages_*.properties`（见 `docs/spec/07-exception.md`）：**两条通道互不加载对方资源**，前端不持有错误码文案，后端也不下发界面词表。
+
+### 6.1 namespace 与业务模块一一对应
+
+命名空间、词表文件与业务模块三者同构，找某段文案时按模块定位即可：
+
+| namespace | 词表文件（`web/src/i18n/locales/{zh-CN,en-US}/`） | 覆盖范围 |
+|---|---|---|
+| `common` | `common.ts` | 全局通用词条（跨模块复用的动词、状态、空态、分页），见 6.2 |
+| `layout` | `layout.ts` | 布局、侧边栏、标签页、头部菜单、站内信入口 |
+| `auth` | `auth.ts` | 用户 / 角色 / 组织 / 菜单 / 按钮 / API / 权限 / 个人资料 |
+| `system` | `system.ts` | 系统配置（字典、参数、通知） |
+| `tenantSettings` | `tenant-settings.ts` | 企业资料与品牌 |
+| `scheduler` | `scheduler.ts` | 调度任务与运行记录 |
+| `audit` | `audit.ts` | 审计日志 |
+| `onlineUser` | `online-user.ts` | 在线用户 |
+| `loginLog` | `login-log.ts` | 登录日志 |
+| `siteMessage` | `site-message.ts` | 站内信与公告 |
+| `storageManage` | `storage-manage.ts` | 文件与上传任务 |
+
+**key 形态**：`{namespace}.{group}.{element}`，例如 `auth.roleManagement.title`、`common.actions.delete`。
+
+- 调用点写完整点分路径，`t` 由 `toI18nKey` 按首段路由到真实 namespace，调用方不需要感知 ns 参数；
+- 新增模块 = 新增一个 ns（词表文件 + `NEBULA_I18N_NAMESPACES` 登记），不往既有 ns 里塞别人的文案；
+- `module_code` 与 ns 一致：`sys_i18n_message` 中 `scope=FRONTEND` 的行按首段拆分后分组，随 `GET /api/frontend/init` 的 `i18n` 节点一次下发（前端启动与登录/登出/切语言/切租户各一次 init），管理页也按 ns 筛选；
+- 运行期覆写在本地基线之上按 ns 深合并（`i18next.addResourceBundle(..., deep, overwrite)`），`version` 未变时不重复覆盖，避免闪烁。**基线永远来自本地词表**，管理页展示「基线原文」读的是 `nebulaI18nResources` 而不是 `i18n.t`，否则会把覆写值当成基线。
+
+### 6.2 `common` 全局词条收录三规则
+
+目标是「改一处，全局生效」——客户把「删除」改成「移除」，全站删除按钮一起变。收录规则：
+
+1. **标准 CRUD 动词一律用全局 key，且不带宾语**。新增 / 编辑 / 删除 / 保存 / 取消 / 查询 / 重置 / 刷新 / 导出收敛到 `common.actions.*`；即使原本文案带宾语（`新增角色`、`新增参数`…）也统一改为通用动词——宾语由页面、表头与行内位置提供。带宾语的写法本质是重复，不是差异化。
+2. **语义不同的动作保留模块 key**。`重置密码`（≠ 重置）、`批量删除`（≠ 删除）、`全部允许` / `清空` 这类是不同动作而不是不同措辞，继续留在模块 ns 内。
+3. **`common` 保持小而稳定**。新增全局 key 需满足「至少 2 个模块会用」；不满足就放模块自己的 ns。`common` 一旦膨胀成第二个大文件就失去意义。
+
+存量收敛是分批做的：已收敛的调用点写 `common.actions.*`，模块 ns 里残留的标准动词在改到对应页面时顺手切走，**新增页面不要再把动词复制进模块 ns**。
+
+> 弹窗标题这类需要上下文的元素**不并入全局**（`modal.createTitle` 继续留在模块内）：按钮通用、标题具体。全局 key 的代价是无法只改某一页——确需区分时为该页单独加模块 key，不能把 `common.actions.create` 退回成多份模块副本。因此管理页覆写 `common.*` 时必须提示「影响全站所有使用处」并列出受影响模块。
+
+### 6.3 占位符约定与 `{count}` 禁用
+
+- 词表统一写 **`{{var}}`**（i18next 插值语法），`interpolation.escapeValue=false`（React 侧已完成转义）；调用点传参而不是拼字符串：`t('common.pagination.total', { total })`，禁止 `.replace('{total}', ...)`。
+- **禁止用 `{count}` 作占位符**：`count` 是 i18next 的复数选择保留键，`t(key, { count: 3 })` 会触发 plural 逻辑去找 `key_one` / `key_other`，命中失败后界面直接显示 key。计数类占位符用 `{{total}}` / `{{selectedCount}}`（现有词表里的占位符只有 `{{total}}`、`{{selectedCount}}`、`{{fileName}}`、`{{expireAt}}`、`{{modules}}` 五种）。
+- 缺 key 时 `parseMissingKeyHandler` **返回 key 本身**（不静默兜底成中文）：开发期一眼看出漏配，运行期由请求层兜底（见 6.4）。
+
+### 6.4 `Accept-Language` 由请求层统一注入
+
+- 请求头只在 `web/src/request/create-request-client.ts` 一处写入：每次请求从 `locale-store` 取当前语言写 `Accept-Language`，与 `Authorization` / `X-Tenant-Code` / `X-Client-Type` 同级；token 刷新后的重试请求同样携带，避免重试退回后端默认语言。
+- **业务代码不手写这个头、也不传 `locale` 查询参数**：接口语言由界面语言决定，多一处来源就多一种「页面中文、报错英文」的错位。
+- 入口先 `await initNebulaI18n()` 再挂载，切语言调 `changeNebulaLanguage()`（i18next 实例与 locale-store 同步，antd / dayjs 由 `nebula-provider` 联动）。
+- 后端漏配词条时 `ApiResult.message` 是裸 key（如 `auth.10004`）：`web/src/request/business-error.ts` 按 `^[a-z][a-z0-9]*\.[0-9]{5,}$` 识别，界面显示通用文案「系统繁忙，请稍后重试」并 `console.warn` + 上报。**前端不做本地化补偿**（不用本地词表猜一条出来），否则漏配重新变成静默。
+
+### 6.5 菜单/按钮文案走 `i18n_key`
+
+- 后端只在 `auth_menu.i18n_key` / `auth_button.i18n_key`（`VARCHAR(150)`，可空）**存 key 字符串**，不校验、不联表：后端拿不到前端词表，只做长度约束（`@Size(max = 150)`）。
+- 前端渲染统一走 `resolveI18nName`：`i18nKey ? t(i18nKey) : name`，侧边栏、面包屑、标签页、授权树都适用；`i18nKey` 为空时与改造前完全一致。
+- 候选 key 由 `I18nKeyPicker`（`web/src/components/i18n-key-picker`）提供，候选集来自 `flattenI18nKeys(zhCN)`（`web/src/i18n/key-catalog.ts`）——存在性天然成立，选不出不存在的 key。
+- 菜单名不需要单独的覆写通道：它指向的 key 若被租户在 `sys_i18n_message`（`scope=FRONTEND`）覆写，切换语言与覆写都立即生效。
+
+---
+
+## 7. 用户偏好保存设计
+
+### 7.1 获取或创建偏好实体
 
 当前切换语言、主题、布局时，都会先调用：
 
@@ -241,7 +304,7 @@ export function CustomerDetailPage() {
 - 如果当前用户已有偏好记录，就直接更新
 - 如果没有，则创建一条新的偏好记录
 
-### 6.2 持久化策略
+### 7.2 持久化策略
 
 偏好保存时，当前采用：
 
@@ -250,7 +313,7 @@ export function CustomerDetailPage() {
 
 这样既支持首次设置，也支持后续反复修改。
 
-### 6.3 回退逻辑
+### 7.3 回退逻辑
 
 `toPreferenceDto(...)` 在返回偏好时会进行默认值回退：
 
@@ -263,13 +326,13 @@ export function CustomerDetailPage() {
 
 ---
 
-## 7. 平台配置保存设计
+## 8. 平台配置保存设计
 
-### 7.1 保存入口
+### 8.1 保存入口
 
 `saveFrontendConfig(SaveFrontendConfigCommand command)` 当前负责维护平台级配置。
 
-### 7.2 保存流程
+### 8.2 保存流程
 
 核心流程可以概括为：
 
@@ -282,7 +345,7 @@ export function CustomerDetailPage() {
 
 也就是说，frontend 模块并没有自己维护一张平台配置表，而是把这些平台默认项拆成多个稳定参数键写入 `nebula-param`。
 
-### 7.3 设计价值
+### 8.3 设计价值
 
 这样设计的好处是：
 
@@ -292,13 +355,13 @@ export function CustomerDetailPage() {
 
 ---
 
-## 8. 动态缓存治理设计
+## 9. 动态缓存治理设计
 
 frontend 模块当前还承担了一项很实用的后台治理能力：
 
 - 动态缓存查看（含全员命名空间清单与缓存模式）、按项删除与按命名空间整组清空
 
-### 8.1 缓存列表
+### 9.1 缓存列表
 
 `listCaches()` 当前会：
 
@@ -318,7 +381,7 @@ frontend 模块当前还承担了一项很实用的后台治理能力：
 
 第 1、3 步是两处刻意的取舍：只返回有数据的缓存会让「没注册」和「注册了但为空」在页面上无法区分；而把会话缓存的 Key 回传等于回传令牌（`authSessionCache::rt_xxx`），所以受保护命名空间只给数量、只允许整组清空。
 
-### 8.2 缓存删除
+### 9.2 缓存删除
 
 `deleteCache(cacheName, cacheKey)` 当前会先校验：
 
@@ -338,7 +401,7 @@ frontend 模块当前还承担了一项很实用的后台治理能力：
 - 用空 key 或空 cacheName 触发不明确行为
 - 动态缓存服务对未知命名空间的“按需兜底注册”被调用方顺手触发（传错名字会创建空缓存，且拼错的名字看起来像清空成功）
 
-### 8.3 设计价值
+### 9.3 设计价值
 
 这样设计的价值在于：
 
@@ -348,7 +411,7 @@ frontend 模块当前还承担了一项很实用的后台治理能力：
 
 ---
 
-## 9. 错误码与治理策略
+## 10. 错误码与治理策略
 
 从 `FrontendErrorInfo` 可确认，当前主要错误包括：
 
@@ -369,17 +432,17 @@ frontend 模块当前还承担了一项很实用的后台治理能力：
 
 ---
 
-## 10. 本地 / 远程模式切换设计
+## 11. 本地 / 远程模式切换设计
 
 从配置和模块守卫可以确认，frontend 模块明确支持两类运行方式。
 
-### 10.1 local
+### 11.1 local
 
 - Controller 在当前应用中直接生效
 - Service 使用本地实现
 - 适合单体应用或前端支撑能力不拆分的场景
 
-### 10.2 remote
+### 11.2 remote
 
 - 当前应用只依赖 remote 代理
 - 通过 `service-name` 或 `service-url` 访问独立 frontend 服务
@@ -391,7 +454,7 @@ frontend 模块当前还承担了一项很实用的后台治理能力：
 
 ---
 
-## 11. 小结
+## 12. 小结
 
 Nebula Frontend 的实现可以概括为下面几条：
 

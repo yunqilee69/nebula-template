@@ -3,14 +3,11 @@ import type { NebulaSystemMessages } from '../../types';
 export const system: NebulaSystemMessages = {
   config: {
     dict: {
+      /** 标准动词统一取 `common.actions.*`，此处只保留语义不同的动作。 */
       actions: {
         createType: '新增字典类型',
         createItem: '新增字典项',
         items: '字典项',
-        edit: '编辑',
-        delete: '删除',
-        save: '保存',
-        cancel: '取消',
       },
       columns: {
         code: '字典编码',
@@ -73,12 +70,8 @@ export const system: NebulaSystemMessages = {
       },
     },
     param: {
+      /** 标准动词统一取 `common.actions.*`，此处只保留语义不同的动作。 */
       actions: {
-        create: '新增参数',
-        edit: '编辑',
-        delete: '删除',
-        save: '保存',
-        cancel: '取消',
         revealValue: '显示值',
         hideValue: '隐藏值',
       },
@@ -156,7 +149,6 @@ export const system: NebulaSystemMessages = {
     },
     notify: {
       actions: {
-        create: '新增模板', edit: '编辑', delete: '删除', save: '保存', cancel: '取消', refresh: '刷新',
         view: '查看', retry: '重试', close: '关闭', addUser: '添加用户', addRole: '添加角色', addOrg: '添加组织',
         selectUser: '选择用户', selectOrg: '选择组织',
         remove: '移除', previewSend: '预览并发送', confirmSend: '确认发送', acknowledge: '知道了', viewAll: '查看全部消息',
@@ -225,6 +217,75 @@ export const system: NebulaSystemMessages = {
         noCustomVariables: '未发现自定义变量', customVariableInput: '发送时通过模板参数传入', systemVariable: '系统', yes: '是', no: '否',
         draft: '草稿', published: '已发布', withdrawn: '已撤回', success: '成功', failed: '失败', noRecords: '暂无发送记录',
         selectedSourceSummary: '发送前将按用户 ID 合并重复用户', inboxDescription: '查看站内通知并跟进未读消息', selectMessage: '选择一条消息查看详情',
+      },
+    },
+    i18n: {
+      title: '文案管理',
+      tabs: {
+        frontend: '界面文案',
+        backend: '错误消息',
+      },
+      filters: {
+        locale: '语言',
+        module: '模块',
+        keyword: '关键字',
+        keywordPlaceholder: '搜索 key 或文案',
+      },
+      columns: {
+        messageKey: 'Key',
+        locale: '语言',
+        module: '模块',
+        content: '覆写文案',
+        baseline: '基线原文',
+        remark: '备注',
+        updateTime: '更新时间',
+        actions: '操作',
+      },
+      actions: {
+        edit: '编辑',
+        delete: '删除',
+        save: '保存',
+        cancel: '取消',
+      },
+      modal: {
+        editTitle: '编辑覆写文案',
+      },
+      fields: {
+        messageKey: 'Key',
+        locale: '语言',
+        module: '模块',
+        content: '覆写文案',
+        baseline: '基线原文',
+        remark: '备注',
+      },
+      placeholders: {
+        content: '请输入覆写文案',
+        remark: '请输入备注（可选）',
+      },
+      validation: {
+        contentRequired: '覆写文案不能为空',
+        contentLength: '覆写文案长度不能超过 5000 个字符',
+        remarkLength: '备注长度不能超过 500 个字符',
+      },
+      feedback: {
+        listLoadFailed: '加载覆写列表失败',
+        updateFailed: '保存覆写失败',
+        updateSuccess: '覆写文案已保存',
+        deleteSuccess: '覆写已删除，已恢复基线文案',
+        deleteFailed: '删除覆写失败',
+        baselineLoadFailed: '加载基线原文失败',
+        refreshFailed: '刷新前端文案失败',
+      },
+      confirm: {
+        deleteTitle: '确定删除该覆写并恢复基线文案吗？',
+      },
+      commonImpact: {
+        warning: '该项影响全站所有使用处',
+        affectedModules: '受影响模块：{{modules}}',
+      },
+      empty: {
+        frontend: '暂无界面文案覆写',
+        backend: '暂无错误消息覆写',
       },
     },
   },

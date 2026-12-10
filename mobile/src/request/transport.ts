@@ -1,3 +1,4 @@
+import { translate } from '../i18n/index.ts';
 import { createHttpError, createNetworkError } from './errors.ts';
 import type { HttpTransport, QueryParams, TransportRequest, HttpResponse } from './types.ts';
 
@@ -46,6 +47,13 @@ function collectResponseHeaders(response: Response): Record<string, string> {
   return headers;
 }
 
+/**
+ * 读取错误响应的可展示文案。
+ *
+ * <p>优先用服务端 `message`：后端按请求头 `Accept-Language` 已把文案本地化，
+ * 直出即可，不在前端做 code → 文案的二次映射（否则界面语言与服务端语言会打架）。
+ * 只有响应没有 message 时才回落到词表里的通用兜底 key。</p>
+ */
 async function readErrorMessage(response: Response): Promise<string> {
   try {
     const text = await response.text();
@@ -58,9 +66,9 @@ async function readErrorMessage(response: Response): Promise<string> {
       }
     }
   } catch {
-    // 忽略读取失败，回落默认文案
+    // 忽略读取失败，回落词表兜底文案
   }
-  return `请求失败（HTTP ${response.status}）`;
+  return translate('mobile.request.httpError', { status: response.status });
 }
 
 /**
@@ -107,13 +115,14 @@ export function createFetchTransport(options: FetchTransportOptions = {}): HttpT
           ...(controller ? { signal: controller.signal } : {}),
         });
       } catch (error) {
-        throw createNetworkError('网络异常，请重试', error);
+        // 网络层没有服务端文案可用：取词表兜底（随界面语言变化）
+        throw createNetworkError(translate('mobile.app.networkError'), error);
       } finally {
         if (timer !== undefined) clearTimeout(timer);
       }
 
       if (response.status === 401) {
-        throw createHttpError(401, '登录状态已失效');
+        throw createHttpError(401, translate('mobile.request.sessionExpired'));
       }
       if (!response.ok) {
         throw createHttpError(response.status, await readErrorMessage(response));

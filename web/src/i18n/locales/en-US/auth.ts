@@ -5,17 +5,11 @@ export const auth: NebulaAuthMessages = {
     title: 'Role Management',
     unconfiguredTitle: 'Role service is not configured',
     unconfiguredDescription: 'Pass a role service through the RoleManagementPage roleService prop.',
+    /** Standard verbs all come from `common.actions.*`; only semantically distinct actions stay here. */
     actions: {
-      create: 'New Role',
-      edit: 'Edit',
-      delete: 'Delete',
       addUsers: 'Add Users',
       removeUsers: 'Remove Users',
       moreActions: 'More actions',
-      search: 'Search',
-      reset: 'Reset',
-      save: 'Save',
-      cancel: 'Cancel',
     },
     columns: {
       name: 'Role Name',
@@ -79,16 +73,10 @@ export const auth: NebulaAuthMessages = {
     title: 'Menu Management',
     unconfiguredTitle: 'Menu service is not configured',
     unconfiguredDescription: 'Pass a menu service through the MenuManagementPage menuService prop.',
+    /** Standard verbs all come from `common.actions.*`; only semantically distinct actions stay here. */
     actions: {
-      create: 'New Menu',
-      edit: 'Edit',
-      delete: 'Delete',
       manageButtons: 'Manage Buttons',
       createButton: 'New Button',
-      search: 'Search',
-      reset: 'Reset',
-      save: 'Save',
-      cancel: 'Cancel',
     },
     columns: {
       name: 'Menu Name',
@@ -105,6 +93,7 @@ export const auth: NebulaAuthMessages = {
       parentId: 'Parent Menu',
       rootMenu: 'Root Menu',
       name: 'Menu Name',
+      i18nKey: 'Message Key',
       code: 'Menu Code',
       type: 'Menu Type',
       path: 'Path',
@@ -131,6 +120,7 @@ export const auth: NebulaAuthMessages = {
     },
     placeholders: {
       name: 'Enter menu name',
+      i18nKey: 'Pick a key from local resources (empty uses the menu name)',
       code: 'Enter menu code',
       type: 'Select menu type',
       path: 'Enter path',
@@ -192,7 +182,7 @@ export const auth: NebulaAuthMessages = {
   },
   userManagement: {
     title: 'User Management',
-    actions: { create: 'Add User', invite: 'Invite Member', edit: 'Edit', delete: 'Delete', resetPassword: 'Reset Password', search: 'Search', reset: 'Reset', save: 'Save', cancel: 'Cancel' },
+    actions: { invite: 'Invite Member', resetPassword: 'Reset Password' },
     columns: { username: 'Account', nickname: 'Nickname', status: 'Status', role: 'Role', org: 'Organization', actions: 'Actions' },
     fields: { username: 'Username', password: 'Password', nickname: 'Nickname', email: 'Email', phone: 'Phone', roles: 'Roles', orgs: 'Organizations', status: 'Status' },
     modal: { createTitle: 'New User', editTitle: 'Edit User' },
@@ -215,7 +205,7 @@ export const auth: NebulaAuthMessages = {
   },
   orgManagement: {
     title: 'Organization Management',
-    actions: { create: 'New Organization', edit: 'Edit', rename: 'Rename', delete: 'Delete', move: 'Move', moreActions: 'More actions', addUsers: 'Add', search: 'Search', reset: 'Reset', save: 'Save', cancel: 'Cancel' },
+    actions: { rename: 'Rename', move: 'Move', moreActions: 'More actions', addUsers: 'Add' },
     columns: { name: 'Organization Name', code: 'Organization Code', type: 'Organization Type', status: 'Status', actions: 'Actions' },
     fields: { name: 'Organization Name', code: 'Organization Code', parentId: 'Parent Organization', type: 'Organization Type', status: 'Status' },
     modal: { createTitle: 'New Organization', editTitle: 'Edit Organization' },
@@ -230,7 +220,7 @@ export const auth: NebulaAuthMessages = {
   },
   assignment: {
     title: 'Batch User Assignments',
-    selectedUsers: '{count} users selected',
+    selectedUsers: '{{selectedCount}} users selected',
     tabs: { organizations: 'Organizations', orgUsers: 'Organization Users', childOrgs: 'Child Organizations', unassignedOrgUsers: 'Users without Organization', roles: 'Roles', globalRoleUsers: 'All Role Users', unassignedRoleUsers: 'Users without Role' },
     actions: { batchAssign: 'Batch Add', setRoles: 'Add Roles', setOrgs: 'Add Organizations', assign: 'Add Assignments' },
     fields: { roles: 'Roles', orgs: 'Organizations' },
@@ -248,13 +238,13 @@ export const auth: NebulaAuthMessages = {
     orgListTitle: 'Organization List',
     empty: { orgs: 'No organizations', subjects: 'No subjects', resources: 'No resources' },
     effects: { none: 'No Access', allow: 'Allow', deny: 'Deny', ariaLabel: 'permission effect' },
-    actions: { save: 'Save Permissions', bulkNone: 'Clear All', bulkAllow: 'Allow All' },
+    actions: { bulkNone: 'Clear All', bulkAllow: 'Allow All' },
     feedback: { loadFailed: 'Failed to load permission data', saveSuccess: 'Permission configuration saved' },
   },
   profileInfo: {
     title: 'Profile',
     sections: { basic: 'Basic Information', password: 'Change Password', oauth2: 'Third-party Accounts', loginRecords: 'Login Records' },
-    actions: { save: 'Save Profile', changePassword: 'Change Password', refresh: 'Refresh', bind: 'Bind', unbind: 'Unbind', uploadAvatar: 'Upload Avatar' },
+    actions: { changePassword: 'Change Password', bind: 'Bind', unbind: 'Unbind', uploadAvatar: 'Upload Avatar' },
     fields: { username: 'Username', accountName: 'Account', displayName: 'Display Name', nickname: 'Nickname', avatar: 'Avatar', email: 'Email', phone: 'Phone', status: 'Status', createTime: 'Created At', oldPassword: 'Current Password', newPassword: 'New Password', confirmPassword: 'Confirm New Password' },
     columns: { loginType: 'Login Method', clientType: 'Client Type', loginIp: 'Login IP', deviceInfo: 'Client', loginTime: 'Login Time', success: 'Result', failReason: 'Failure Reason' },
     placeholders: { nickname: 'Enter nickname', email: 'Enter email', phone: 'Enter phone', oldPassword: 'Enter current password', newPassword: 'Enter new password', confirmPassword: 'Enter new password again' },
@@ -298,15 +288,6 @@ export const auth: NebulaAuthMessages = {
   },
   buttonManagement: {
     title: 'Button Management',
-    actions: {
-      create: 'New Button',
-      edit: 'Edit',
-      delete: 'Delete',
-      search: 'Search',
-      reset: 'Reset',
-      save: 'Save',
-      cancel: 'Cancel',
-    },
     columns: {
       name: 'Button Name',
       code: 'Button Code',
@@ -317,6 +298,7 @@ export const auth: NebulaAuthMessages = {
     },
     fields: {
       name: 'Button Name',
+      i18nKey: 'Message Key',
       code: 'Button Code',
       type: 'Button Type',
       sort: 'Sort',
@@ -328,6 +310,7 @@ export const auth: NebulaAuthMessages = {
     },
     placeholders: {
       name: 'Enter button name',
+      i18nKey: 'Pick a key from local resources (empty uses the button name)',
       code: 'Enter button code',
       type: 'Select button type',
     },
@@ -369,16 +352,6 @@ export const auth: NebulaAuthMessages = {
     tabs: {
       list: 'API Permission List',
       reconciliation: 'Registry Reconciliation',
-    },
-    actions: {
-      create: 'New API Permission',
-      edit: 'Edit',
-      delete: 'Delete',
-      search: 'Search',
-      reset: 'Reset',
-      save: 'Save',
-      cancel: 'Cancel',
-      reload: 'Refresh',
     },
     columns: {
       name: 'API Permission Name',
@@ -453,7 +426,6 @@ export const auth: NebulaAuthMessages = {
     allModules: 'All Modules',
     modulePlaceholder: 'Select module',
     actions: {
-      save: 'Save',
       allowAll: 'Allow All',
       denyAll: 'Deny All',
       clearAll: 'Clear All',
@@ -474,7 +446,6 @@ export const auth: NebulaAuthMessages = {
     searchPlaceholder: 'Search buttons',
     emptyText: 'No button resources',
     actions: {
-      save: 'Save',
       allowAll: 'Allow All',
       denyAll: 'Deny All',
       clearAll: 'Clear All',
@@ -491,7 +462,7 @@ export const auth: NebulaAuthMessages = {
   },
   select: {
     selectedSingle: 'Selected',
-    selectedMultiple: 'Selected {count} items',
+    selectedMultiple: 'Selected {{selectedCount}} items',
     allRoles: 'All Roles',
     allOrgs: 'All Organizations',
   },

@@ -32,6 +32,6 @@ export const loginLog: NebulaLoginLogMessages = {
     listLoadFailed: '加载登录日志失败',
   },
   pagination: {
-    total: '共 {count} 条记录',
+    total: '共 {{total}} 条记录',
   },
 };

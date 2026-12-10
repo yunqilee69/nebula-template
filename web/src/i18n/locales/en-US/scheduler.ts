@@ -6,7 +6,7 @@ export const scheduler: NebulaSchedulerMessages = {
     runs: 'Run History',
   },
   pagination: {
-    total: '{total} items',
+    total: '{{total}} items',
   },
   job: {
     columns: {
@@ -21,9 +21,8 @@ export const scheduler: NebulaSchedulerMessages = {
       paramOverrideEnabled: 'Parameter Override',
       actions: 'Actions',
     },
+    /** Standard verbs all come from `common.actions.*`; only semantically distinct actions stay here. */
     actions: {
-      refresh: 'Refresh',
-      edit: 'Edit',
       trigger: 'Run Now',
       enable: 'Enable',
       disable: 'Disable',

@@ -6,7 +6,7 @@ export const scheduler: NebulaSchedulerMessages = {
     runs: '执行记录',
   },
   pagination: {
-    total: '共 {total} 条',
+    total: '共 {{total}} 条',
   },
   job: {
     columns: {
@@ -21,9 +21,8 @@ export const scheduler: NebulaSchedulerMessages = {
       paramOverrideEnabled: '允许参数覆盖',
       actions: '操作',
     },
+    /** 标准动词统一取 `common.actions.*`，此处只保留语义不同的动作。 */
     actions: {
-      refresh: '刷新',
-      edit: '编辑',
       trigger: '立即执行',
       enable: '启用',
       disable: '停用',

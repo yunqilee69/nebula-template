@@ -16,11 +16,11 @@ export const PARAM_MASKED_VALUE = '****';
 
 export const paramI18n = {
   actions: {
-    create: 'system.config.param.actions.create',
-    edit: 'system.config.param.actions.edit',
-    delete: 'system.config.param.actions.delete',
-    save: 'system.config.param.actions.save',
-    cancel: 'system.config.param.actions.cancel',
+    create: 'common.actions.create',
+    edit: 'common.actions.edit',
+    delete: 'common.actions.delete',
+    save: 'common.actions.save',
+    cancel: 'common.actions.cancel',
     revealValue: 'system.config.param.actions.revealValue',
     hideValue: 'system.config.param.actions.hideValue',
   },

@@ -5,6 +5,7 @@ import { Access } from '@/components/access';
 import { PermissionEffectCheckbox } from '@/components/permission-effect-checkbox';
 import { AUTH_BUTTON_PERMISSION_CODES } from '@/constants/auth-button-codes';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
+import { resolveI18nName } from '@/i18n/key-catalog';
 import { useNotice } from '@/hooks/use-notice';
 import { permissionService as defaultPermissionService } from '@/api/permission';
 import type { PermissionService } from '@/api/permission';
@@ -58,6 +59,7 @@ function mapButtonResource(button: unknown, menuId: string): PermissionButtonRes
     id,
     type: 'BUTTON',
     name,
+    i18nKey: getOptionalString(button, 'i18nKey'),
     code,
     description: getOptionalString(button, 'description') ?? getOptionalString(button, 'remark'),
     menuId: getOptionalString(button, 'menuId') ?? menuId,
@@ -83,6 +85,7 @@ function mapMenuResource(menu: MenuTreeResp, buttonsByMenuId: ButtonsByMenuId): 
     parentId: menu.parentId,
     type: 'MENU',
     name: menu.name,
+    i18nKey: menu.i18nKey,
     code: menu.code,
     path: menu.path,
     description: menu.remark,
@@ -287,7 +290,7 @@ export function ButtonPermissionPage({ service: serviceProp }: ButtonPermissionP
       selectable: false,
       title: (
         <span>
-          {menu.name} {menu.path ? <Tag color="blue">{menu.path}</Tag> : null}
+          {resolveI18nName(menu, t)} {menu.path ? <Tag color="blue">{menu.path}</Tag> : null}
         </span>
       ),
       children: [
@@ -303,12 +306,12 @@ export function ButtonPermissionPage({ service: serviceProp }: ButtonPermissionP
             title: (
               <Flex align="center" gap={8}>
                 <PermissionEffectCheckbox
-                  name={button.name}
+                  name={resolveI18nName(button, t)}
                   effect={effect}
                   effectLabel={effectLabel}
                   onToggle={() => handleToggleButton(button.id)}
                 />
-                <Typography.Text>{button.name}</Typography.Text>
+                <Typography.Text>{resolveI18nName(button, t)}</Typography.Text>
                 <Typography.Text type="secondary">{button.code}</Typography.Text>
                 <Tag color={effect === 'Allow' ? 'green' : effect === 'Deny' ? 'red' : 'default'}>
                   {effectLabel}
@@ -360,7 +363,7 @@ export function ButtonPermissionPage({ service: serviceProp }: ButtonPermissionP
           extra={
             <Access permission={AUTH_BUTTON_PERMISSION_CODES} mode="any" fallback={null}>
               <Button type="primary" loading={saving} onClick={handleSave}>
-                {t('auth.buttonPermission.actions.save')}
+                {t('common.actions.save')}
               </Button>
             </Access>
           }

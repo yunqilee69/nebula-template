@@ -257,7 +257,7 @@ export function OnlineUserPage({ service: serviceProp }: OnlineUserPageProps) {
         }}
         pagination={{
           showSizeChanger: true,
-          showTotal: (total) => t('onlineUser.pagination.total').replace('{count}', String(total)),
+          showTotal: (total) => t('onlineUser.pagination.total', { total }),
         }}
         scroll={{ x: 2600 }}
       />

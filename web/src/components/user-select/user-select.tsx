@@ -220,7 +220,7 @@ export function UserSelect({
             />
             {selectedKeys.length > 0 && (
               <Typography.Text type="secondary">
-                {mode === 'single' ? t('auth.select.selectedSingle') : `${t('auth.select.selectedMultiple').replace('{count}', String(selectedKeys.length))}`}
+                {mode === 'single' ? t('auth.select.selectedSingle') : t('auth.select.selectedMultiple', { selectedCount: selectedKeys.length })}
                 : {selectedDisplayNames}
               </Typography.Text>
             )}
@@ -236,7 +236,7 @@ export function UserSelect({
               pageSize: tablePagination.pageSize,
               total: tableTotal,
               showSizeChanger: true,
-              showTotal: (total) => `${t('common.pagination.total').replace('{total}', String(total))}`,
+              showTotal: (total) => t('common.pagination.total', { total }),
             }}
             onChange={handleTableChange}
             size="small"

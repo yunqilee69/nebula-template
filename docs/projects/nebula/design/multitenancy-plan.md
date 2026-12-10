@@ -1003,7 +1003,7 @@ nebula-auth/nebula-auth-local/.../controller/TenantOAuth2ProviderController.java
 - 表加 `tenant_id`；
 - key 前缀 `t/{tenantId}/`；
 - `DatabaseStorageBinaryStore` 四条 SQL 全部带 `tenant_id`；
-- 秒传/去重只在租户内；
+- 内容复用只在租户内；
 - 签名下载令牌带 `tenantId + storageKey`；
 - `storage_content` 租户级。
 

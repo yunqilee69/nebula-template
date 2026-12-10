@@ -140,29 +140,33 @@ bind 是 storage 模块里最关键的业务动作。
 
 - 前端只负责上传，拿到 `taskId` 与本地预览；
 - 业务保存接口（如 `PUT /api/auth/profile` 的 `uploadTaskIds`）在保存流程内调用 storage 完成绑定，并用返回的下载地址回填业务字段；
-- 服务端到服务端之间走内部端点 `POST /api/storage-internal/upload-tasks/bind`，**由服务间 HMAC 签名保护、不登记网关路由、不使用用户权限码**（普通用户没有 `STORAGE_UPLOAD` 也能保存头像，靠的是这个内部通道而不是放开公共端点）。
+- 服务端到服务端之间走内部端点 `POST /api/storage-internal/files/changes`，**由服务间 HMAC 签名保护、不登记网关路由、不使用用户权限码**（普通用户没有 `STORAGE_UPLOAD` 也能保存头像，靠的是这个内部通道而不是放开公共端点）。
 
 ### 5.2 归属与绑定字段
 
 绑定要求业务方提供：
 
-- `sourceScope`：`USER` / `TENANT`，决定 `sourceId` 从哪个上下文派生
-- `sourceEntity`：文件属于哪个业务对象类型，例如 `contract`、`notice`、`user-profile`
-- `sourceType`（可选，默认 `default`）：资源位或来源分组，例如 `avatar`、`logo`、`favicon`
-- `taskIds`：待绑定的上传任务 ID 列表
+- `sourceEntity`：业务主体类型，例如 `customer`、`knowledge-base`、`contract`
+- `sourceId`：业务主体 ID。它不是租户 ID，租户边界由租户上下文自动处理
+- `additions`：待转正的临时文件，每项带 `taskId` 和可选 `sourceType`（默认 `default`）
+- `removedFileIds`：本次要释放的正式文件 ID
 
-`sourceId` **由服务端派生，不接受客户端传入**：
+`sourceId` 由业务服务在确认主体后传入存储命令，不从当前用户或当前租户推导，也不由浏览器直接决定。绑定不再校验上传人；任务状态为 `COMPLETED` 即可转正，`uploadUserId` 只保留为实际上传人记录。
 
-- `sourceScope=USER` → `sourceId = 当前操作人`；
-- `sourceScope=TENANT` → `sourceId = 当前租户`。
+需要同时新增和删除时调用 `IStorageService#applyFileChanges`。它在一个事务内先转正 `additions`，再释放 `removedFileIds`：
 
-内部命令 `BindUploadTasksCommand` 从契约上不含 `sourceId` 字段，请求体里额外传 `sourceId` 会被忽略——伪造归属在契约层面就不成立。
+- 传入成对的 `sourceEntity/sourceId` 时，新文件写入该业务主体，待删除文件也必须属于该主体；
+- 两者都为空时，只创建正式文件并返回 `fileId`，业务表自行保存该 ID；
+- 返回新增文件详情、下载地址和逐条删除结果，任一失败全部回滚。
+- 两者都为空时，正式文件的归属列写入占位值 `__unbound__`，只为满足非空约束；按业务主体查询或释放不会把它当成真实归属。
+
+没有上传前秒传。客户端必须先完成普通上传或分片上传，转正时若正式区已有相同 `fileHash + fileSize` 才复用存储位置。
 
 ### 5.3 批量绑定语义
 
-- 一次可绑定多个 `taskId`：同一 `(sourceEntity, sourceId, sourceType)` **允许多条正式文件**（通用多文件能力，单值资源位的约束由业务层自己保证，例如头像只允许 1 个）。
-- **返回结果顺序 = 入参 `taskIds` 顺序**，调用方可按位置对应。
-- **单次上限 10 个**，超出抛 `BIND_TASK_LIMIT_EXCEEDED`（`24030`）；同批重复 ID 只处理一次并保持首次出现的位置。
+- 一次可转正多个 `addition`：同一 `(sourceEntity, sourceId, sourceType)` **允许多条正式文件**（通用多文件能力，单值资源位的约束由业务层自己保证，例如头像只允许 1 个）。
+- **返回结果顺序 = 入参 `additions` 顺序**，调用方可按位置对应。
+- **单次上限 10 个**，超出抛 `BIND_TASK_LIMIT_EXCEEDED`（`24030`）；同批重复 `taskId` 只处理一次并保持首次出现的位置。
 - 整批在同一事务内：任一任务失败则整批回滚，且**不修改任何任务状态**（任务保持 `COMPLETED` 可重试）。
 
 ### 5.4 幂等与归属校验
@@ -174,10 +178,9 @@ bind 是 storage 模块里最关键的业务动作。
 | 该 `taskId` 已有正式文件，且 `(sourceEntity, sourceId, sourceType)` 一致 | 直接返回**既有 `fileId`**（重试幂等，不会因为任务行已被清理而报「上传任务不存在」） |
 | 该 `taskId` 已有正式文件，但 source 三元组不一致 | 抛 `UPLOAD_TASK_ALREADY_BOUND`（`24003`）——改绑会被拒绝，不会静默返回旧文件 |
 | 该 `taskId` 未绑定，但任务不存在 | 抛 `UPLOAD_TASK_NOT_FOUND`（`24001`） |
-| 任务的上传人与 `operatorUserId` 不一致 | 抛 `UPLOAD_TASK_UPLOADER_MISMATCH`（`24029`）；历史任务未记上传人时不拦截 |
 | 批量接口签名不通过 | 抛 `INTERNAL_SIGNATURE_INVALID`（`24028`，响应不含密钥与期望值） |
 
-绑定成功后上传任务行、分片记录和临时内容继续保留，在保留期到期或显式删除任务时清理。这正是「必须先查正式文件」的原因：任务可能已被清理，但正式文件仍需支持幂等重试。并发双请求仍可能落两条正式文件（本次不补 `(tenant_id, upload_task_id)` 唯一索引，按已知残余风险接受），常规重试由幂等语义吸收。
+绑定成功后上传任务行、分片记录和临时内容继续保留，在保留期到期或显式删除任务时清理。这正是「必须先查正式文件」的原因：任务可能已被清理，但正式文件仍需支持幂等重试。`(tenant_id, upload_task_id)` 有唯一索引，同一任务并发转正不会落成两条正式文件。
 
 ### 5.5 业务价值
 
@@ -203,7 +206,7 @@ bind 把“文件内容”变成“业务附件”。
 - 查询文件基本元数据
 - 下载前先取信息
 
-**按业务归属查单条**（`IStorageService#getStorageFileBySource`）的语义是**返回最新一条**（`create_time DESC, id DESC`）：同一资源位允许多条正式文件（例如换过头像），取最新即当前生效的那条。此前多条时直接抛 `IllegalStateException`（违反 `docs/spec/07-exception.md`），也已一并修正。需要全集请用 `POST /api/storage/files/list-by-source`。
+**按业务归属查询**使用 `IStorageService#listStorageFiles`，返回该主体下的正式文件列表（可再按 `sourceType` 收窄），顺序为 `create_time DESC, id DESC`。同一资源位允许多条正式文件，调用方需要“当前一条”时取列表首项。没有按归属只返回单条的接口。公共查询入口是 `POST /api/storage/files/list-by-source`。
 
 当前可查询内容包括：
 
@@ -343,16 +346,16 @@ bind 把“文件内容”变成“业务附件”。
 | 项 | 说明 |
 | --- | --- |
 | 语义 | 只删 `storage_file` 记录，**不动二进制内容**；内容按 `storageKey` 引用计数回收，零引用才真正删除 |
-| 选择器 | ① 按 `fileIds` 逐条释放；② 按 `sourceEntity` + `sourceId` 释放该归属**全部类型**；③ 再加 `sourceType` 只释放该资源位 |
-| 归属校验 | **宽松**：给了 `sourceEntity` 就逐条校验，不符的那条返回 `SOURCE_MISMATCH` 且不删（不整批失败）；没给则只按租户边界——租户条件由多租户插件在 SQL 上附加，调用方无法跨租户释放 |
+| 选择器 | 只按 `removedFileIds` 逐条释放。要释放某个主体或某个资源位，先 `listStorageFiles` 取出文件 ID，再放进同一次 `applyFileChanges` |
+| 归属校验 | 带了 `sourceEntity/sourceId` 时，待删文件必须属于该主体，不符的那条返回 `SOURCE_MISMATCH` 且不删；两个归属参数都为空时只释放归属为占位值 `__unbound__` 的文件，不能用来删已归属的正式文件。租户条件由多租户插件在 SQL 上附加，调用方无法跨租户释放 |
 | 幂等 | 重复释放返回 `NOT_FOUND`，不算错误（并发删除、重试都会出现） |
 | 事务 | 行删除在业务保存的同一事务内；**内容回收在提交后由事件触发**，因此回滚不会丢内容 |
 | 顺序 | 必须先 `bind` 新文件、再释放旧文件：正式内容是 `(fileHash, fileName)` 确定性寻址，先删会让引用归零并回收内容，随后绑定同一份内容就会指向空 |
 
 入口两个：
 
-- `POST /api/storage-internal/files/release`（HMAC 签名，服务间调用）：业务保存在自己的事务里调用，普通用户不因缺 `STORAGE_FILE_DELETE` 被拒；
-- `DELETE /api/storage/files/{fileId}`（`STORAGE_FILE_DELETE` + 审计）：后台文件管理使用，内部复用同一实现。
+- `POST /api/storage-internal/files/changes`（HMAC 签名，服务间调用）：业务保存在自己的事务里同时提交新增和 `removedFileIds`，普通用户不因缺 `STORAGE_FILE_DELETE` 被拒；
+- `DELETE /api/storage/files/{fileId}`（`STORAGE_FILE_DELETE` + 审计）：后台文件管理使用，内部复用同一释放实现。
 
 业务侧契约：保存请求同时携带**新增**（`uploadTaskIds`，临时任务 ID）与**删除**（`deletedFileIds`，正式文件 ID），
 两者在同一事务里处理。单值资源位的“换图”由前端上传组件把被顶掉的旧文件 ID 一并放进删除列表，

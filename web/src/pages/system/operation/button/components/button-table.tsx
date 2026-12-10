@@ -6,6 +6,7 @@ import { NebulaProTable } from '@/components/nebula-pro-table';
 import type { NebulaPageReq, NebulaProColumns, NebulaProTableAction } from '@/components/nebula-pro-table';
 import { AUTH_BUTTON_CODES } from '@/constants/auth-button-codes';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
+import { resolveI18nName } from '@/i18n/key-catalog';
 import { useNotice } from '@/hooks/use-notice';
 import type { MenuService } from '@/api/menu';
 import type { ButtonResp, ButtonStatus } from '@/types/menu';
@@ -112,6 +113,7 @@ export const ButtonTable = forwardRef<ButtonTableHandle, ButtonTableProps>(funct
       dataIndex: 'name',
       width: 180,
       sorter: true,
+      render: (_, record) => resolveI18nName(record, t),
     },
     {
       title: t('auth.buttonManagement.columns.code'),
@@ -164,18 +166,18 @@ export const ButtonTable = forwardRef<ButtonTableHandle, ButtonTableProps>(funct
             icon={<EditOutlined />}
             onClick={() => onEdit(record)}
           >
-            {t('auth.buttonManagement.actions.edit')}
+            {t('common.actions.edit')}
           </Button>
         </Access>,
         <Access key="delete" permission={AUTH_BUTTON_CODES.BUTTON_DELETE} fallback={null}>
           <Popconfirm
             title={t('auth.buttonManagement.confirm.deleteTitle')}
-            okText={t('auth.buttonManagement.actions.delete')}
-            cancelText={t('auth.buttonManagement.actions.cancel')}
+            okText={t('common.actions.delete')}
+            cancelText={t('common.actions.cancel')}
             onConfirm={() => void removeButton(record)}
           >
             <Button type="link" danger icon={<DeleteOutlined />}>
-              {t('auth.buttonManagement.actions.delete')}
+              {t('common.actions.delete')}
             </Button>
           </Popconfirm>
         </Access>,
@@ -201,7 +203,7 @@ export const ButtonTable = forwardRef<ButtonTableHandle, ButtonTableProps>(funct
             disabled={!menuId}
             onClick={onCreate}
           >
-            {t('auth.buttonManagement.actions.create')}
+            {t('common.actions.create')}
           </Button>
         </Access>,
       ]}

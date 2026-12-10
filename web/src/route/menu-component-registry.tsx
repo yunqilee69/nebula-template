@@ -144,6 +144,14 @@ export const builtInMenuComponentRegistry = createMenuComponentRegistry({
     defaultPath: '/system/config/general',
     loader: () => import('@/pages/system/config/general').then((module) => ({ default: module.GeneralConfigPage })),
   },
+  I18nMessageManagementPage: {
+    component: 'I18nMessageManagementPage',
+    defaultName: '文案管理',
+    defaultCode: 'I18N_MESSAGE_MANAGEMENT',
+    defaultPath: '/system/config/i18n',
+    defaultIcon: 'TranslationOutlined',
+    loader: () => import('@/pages/system/config/i18n').then((module) => ({ default: module.I18nMessagePage })),
+  },
   // 系统管理 - 系统监控
   AuditLogPage: {
     component: 'AuditLogPage',

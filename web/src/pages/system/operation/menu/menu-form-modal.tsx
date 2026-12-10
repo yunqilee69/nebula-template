@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react';
 import { Cascader, Checkbox, Col, Form, Input, InputNumber, Modal, Row, Select, Switch } from 'antd';
 import type { FormInstance } from 'antd';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
+import { I18nKeyPicker } from '@/components/i18n-key-picker';
 import { NebulaIconPicker } from '@/components/ne-icon-picker';
 import type { MenuStatus, MenuType } from '@/types/menu';
 
@@ -9,6 +10,7 @@ export interface MenuFormValues {
   parentPath: string[];
   code: string;
   name: string;
+  i18nKey?: string;
   path?: string;
   icon?: string;
   component?: string;
@@ -127,8 +129,8 @@ export function MenuFormModal({
       open={open}
       width={860}
       confirmLoading={submitting}
-      okText={t('auth.menuManagement.actions.save')}
-      cancelText={t('auth.menuManagement.actions.cancel')}
+      okText={t('common.actions.save')}
+      cancelText={t('common.actions.cancel')}
       onOk={onSubmit}
       onCancel={onCancel}
     >
@@ -204,6 +206,18 @@ export function MenuFormModal({
               ]}
             >
               <Input placeholder={t('auth.menuManagement.placeholders.name')} />
+            </Form.Item>
+          </Col>
+          <Col xs={24} md={12}>
+            <Form.Item
+              name="i18nKey"
+              label={t('auth.menuManagement.fields.i18nKey')}
+              tooltip={t('auth.menuManagement.placeholders.i18nKey')}
+            >
+              <I18nKeyPicker
+                aria-label={t('auth.menuManagement.fields.i18nKey')}
+                placeholder={t('auth.menuManagement.placeholders.i18nKey')}
+              />
             </Form.Item>
           </Col>
           <Col xs={24} md={12}>

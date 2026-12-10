@@ -61,6 +61,36 @@ describe('general config helpers', () => {
     expect(paramKeys.some((key) => key.startsWith('storage.'))).toBe(false);
   });
 
+  it('renders the frontend tab with the platform locale params', () => {
+    const builtTabs = buildTabs({ defaultLocale: 'zh-CN', localeOptions: ['zh-CN', 'en-US'] });
+    const frontendTab = builtTabs.find((tab) => tab.tabName === '前端');
+
+    // 这两条此前完全没登记，页签因无参数被 getVisibleTabs 过滤掉，等于改不了
+    expect(getVisibleTabs(builtTabs).map((tab) => tab.tabName)).toContain('前端');
+    expect(frontendTab?.groups.flatMap((group) => group.params)
+      .map((param) => [param.paramKey, param.paramValue]))
+      .toEqual([
+        ['frontend.default-locale', 'zh-CN'],
+        ['frontend.locale-options', 'zh-CN,en-US'],
+      ]);
+  });
+
+  it('patches the frontend locale fields, turning the locale list into an array', () => {
+    const patch = buildGeneralConfigPatch({
+      'frontend.default-locale': 'en-US',
+      'frontend.locale-options': 'zh-CN, en-US',
+    });
+
+    // localeOptions 是数组字段：漏掉分支会被静默丢弃，保存后语言清单就丢了
+    expect(patch).toEqual({ defaultLocale: 'en-US', localeOptions: ['zh-CN', 'en-US'] });
+  });
+
+  it('accepts a JSON array typed into the locale options field', () => {
+    const patch = buildGeneralConfigPatch({ 'frontend.locale-options': '["ja-JP","zh-CN"]' });
+
+    expect(patch).toEqual({ localeOptions: ['ja-JP', 'zh-CN'] });
+  });
+
   it('updates saved values immutably after unified save', () => {
     const afterBatchSave = updateTabParamValues(tabs, { 'login.phone.enabled': 'true' });
 

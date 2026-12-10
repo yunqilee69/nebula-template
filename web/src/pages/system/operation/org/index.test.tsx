@@ -126,10 +126,10 @@ describe('OrgManagementPage', () => {
     const user = userEvent.setup();
     renderPage();
 
-    expect(screen.queryByRole('button', { name: /新增组织/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /新\s*增/ })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: /下级组织/ }));
-    await user.click(screen.getByRole('button', { name: /新增组织/ }));
+    await user.click(screen.getByRole('button', { name: /新\s*增/ }));
 
     const dialog = await screen.findByRole('dialog', { name: '新增组织' });
     expect(within(dialog).getByLabelText('组织名称')).toBeInTheDocument();
@@ -161,9 +161,9 @@ describe('OrgManagementPage', () => {
     renderPage();
 
     expect(await screen.findByRole('treeitem', { name: /Cludix Nebula/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /New Organization/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /New$/ })).not.toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole('tab', { name: /Child Organizations/ }));
-    expect(screen.getByRole('button', { name: /New Organization/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /New$/ })).toBeInTheDocument();
   });
 
   it('shows only rename for root organization tree actions', async () => {

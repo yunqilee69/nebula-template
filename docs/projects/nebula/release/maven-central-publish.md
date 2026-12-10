@@ -8,6 +8,8 @@ date: 2026-08-19 13:30
 
 Nebula 以 `cn.cloudomni:nebula-app-starter` 等坐标发布到 Maven Central。
 
+> **Central 只是正式版通道**：主干日常构建（`-SNAPSHOT`）由内网 Jenkins 发布到私服 Nexus，不消耗 Central 额度，见 [制品仓库与快照通道](./artifact-repositories.md)。
+
 账号注册、命名空间验证、GPG 签名、Portal 令牌、pom 要求与发布插件配置等**通用流程见 [发布管理](../../../tutorials/other/发布管理)**，本文只记录 nebula 特有信息与当前进度。
 
 ## 当前状态
@@ -25,7 +27,7 @@ Nebula 以 `cn.cloudomni:nebula-app-starter` 等坐标发布到 Maven Central。
 
 - **`release` profile**：sources / javadoc（doclint 已关闭）/ GPG 签名 / `central-publishing-maven-plugin`（`autoPublish=true`，上传通过校验后自动发布）
 - **pom 元数据**：`name/description/url/licenses/developers/scm` 齐全，子模块自动继承
-- **版本**：统一由 `<revision>` 属性管理（当前 `1.0.0`），Central 不接受 SNAPSHOT，发版前确认是正式版本号
+- **版本**：统一由 `<revision>` 属性管理（当前 `0.4.0-SNAPSHOT`，开发期主干始终是快照版本）。Central 不接受 SNAPSHOT，发版时先跑 `scripts/set-version.sh X.Y.Z --release` 把 revision 收口成正式版本号；`release.yml` 也会拦截 `-SNAPSHOT`。
 
 ## 执行发布
 

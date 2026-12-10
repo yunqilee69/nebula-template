@@ -31,6 +31,6 @@ export const audit: NebulaAuditMessages = {
     basicInfo: '基本信息',
   },
   pagination: {
-    total: '共 {count} 条记录',
+    total: '共 {{total}} 条记录',
   },
 };

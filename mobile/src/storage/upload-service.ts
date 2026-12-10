@@ -2,6 +2,7 @@ import {
   STORAGE_ENDPOINTS,
   type UploadTaskDetailResp,
 } from '../../../packages/client-sdk/index.ts';
+import { translate } from '../i18n/index.ts';
 import type { RequestConfig } from '../request/types.ts';
 import {
   MB_BYTES,
@@ -175,7 +176,7 @@ export function createStorageService(deps: StorageServiceDeps): StorageService {
     async upload(file, handlers) {
       const validation = validateFile(file, policy);
       if (!validation.ok) {
-        throw new Error(validation.message ?? '文件校验失败');
+        throw new Error(validation.message ?? translate('mobile.upload.validationFailed'));
       }
       const route = routeUpload(file.size, policy);
       return route === 'CHUNKED' ? uploadChunked(file, handlers) : uploadSimple(file, handlers);

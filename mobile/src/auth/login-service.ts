@@ -11,6 +11,7 @@ import {
   type SendEmailCodeReq,
   type SendPhoneCodeReq,
 } from '../../../packages/client-sdk/index.ts';
+import { translate } from '../i18n/index.ts';
 import type { RequestConfig } from '../request/types.ts';
 
 /**
@@ -31,6 +32,12 @@ import type { RequestConfig } from '../request/types.ts';
  *
  * <p>密码长度类参数（`usernamePasswordMinLength` 等）是<b>注册</b>口径，
  * 不在登录侧做长度校验——否则会拦掉历史遗留的短密码账号。</p>
+ *
+ * <p><b>文案口径（验收 `login-service-profile-service-request-tr`）</b>：
+ * 服务端返回的 message 已按请求头 `Accept-Language` 本地化，页面<b>优先展示它</b>；
+ * 本服务只承担「请求还没发出就失败」的本地校验兜底，兜底文案一律取词表 key
+ * （`mobile.auth.errors.*`），经 {@link translate} 在当前语言下取值，
+ * 服务层不再出现中文字面量。</p>
  */
 
 export interface LoginSessionStore {
@@ -104,34 +111,34 @@ export interface LoginInputValidation {
 export function validateLoginInput(credentials: Partial<LoginCredentials>): LoginInputValidation {
   const username = credentials.username?.trim() ?? '';
   const password = credentials.password ?? '';
-  if (!username) return { ok: false, message: '请输入用户名' };
-  if (!password) return { ok: false, message: '请输入密码' };
+  if (!username) return { ok: false, message: translate('mobile.auth.errors.usernameRequired') };
+  if (!password) return { ok: false, message: translate('mobile.auth.errors.passwordRequired') };
   return { ok: true };
 }
 
 /** 本地校验手机号验证码登录：只拦「空」，格式由服务端判定。 */
 export function validatePhoneLoginInput(credentials: Partial<PhoneLoginCredentials>): LoginInputValidation {
-  if (!credentials.phone?.trim()) return { ok: false, message: '请输入手机号' };
-  if (!credentials.code?.trim()) return { ok: false, message: '请输入验证码' };
+  if (!credentials.phone?.trim()) return { ok: false, message: translate('mobile.auth.errors.phoneRequired') };
+  if (!credentials.code?.trim()) return { ok: false, message: translate('mobile.auth.errors.codeRequired') };
   return { ok: true };
 }
 
 /** 本地校验邮箱验证码登录：只拦「空」，格式由服务端判定。 */
 export function validateEmailLoginInput(credentials: Partial<EmailLoginCredentials>): LoginInputValidation {
-  if (!credentials.email?.trim()) return { ok: false, message: '请输入邮箱' };
-  if (!credentials.code?.trim()) return { ok: false, message: '请输入验证码' };
+  if (!credentials.email?.trim()) return { ok: false, message: translate('mobile.auth.errors.emailRequired') };
+  if (!credentials.code?.trim()) return { ok: false, message: translate('mobile.auth.errors.codeRequired') };
   return { ok: true };
 }
 
 /** 发送手机验证码前的本地校验。 */
 export function validateSendPhoneCodeInput(phone: string | undefined | null): LoginInputValidation {
-  if (!phone?.trim()) return { ok: false, message: '请输入手机号' };
+  if (!phone?.trim()) return { ok: false, message: translate('mobile.auth.errors.phoneRequired') };
   return { ok: true };
 }
 
 /** 发送邮箱验证码前的本地校验。 */
 export function validateSendEmailCodeInput(email: string | undefined | null): LoginInputValidation {
-  if (!email?.trim()) return { ok: false, message: '请输入邮箱' };
+  if (!email?.trim()) return { ok: false, message: translate('mobile.auth.errors.emailRequired') };
   return { ok: true };
 }
 
@@ -147,19 +154,19 @@ export function validateRegisterInput(
 ): LoginInputValidation {
   const username = input.username?.trim() ?? '';
   const password = input.password ?? '';
-  if (!username) return { ok: false, message: '请输入用户名' };
-  if (!password) return { ok: false, message: '请输入密码' };
+  if (!username) return { ok: false, message: translate('mobile.auth.errors.usernameRequired') };
+  if (!password) return { ok: false, message: translate('mobile.auth.errors.passwordRequired') };
   if (input.confirmPassword !== undefined && password !== input.confirmPassword) {
-    return { ok: false, message: '两次密码不一致' };
+    return { ok: false, message: translate('mobile.auth.errors.passwordMismatch') };
   }
 
   const min = config?.usernamePasswordMinLength;
   if (typeof min === 'number' && min > 0 && password.length < min) {
-    return { ok: false, message: `密码长度不能少于${min}位` };
+    return { ok: false, message: translate('mobile.auth.errors.passwordTooShort', { min }) };
   }
   const max = config?.usernamePasswordMaxLength;
   if (typeof max === 'number' && max > 0 && password.length > max) {
-    return { ok: false, message: `密码长度不能超过${max}位` };
+    return { ok: false, message: translate('mobile.auth.errors.passwordTooLong', { max }) };
   }
   return { ok: true };
 }
@@ -237,7 +244,9 @@ export class BindingRequiredError extends Error {
   readonly challenge: BindingChallenge;
 
   constructor(challenge: BindingChallenge) {
-    super('需要先关联平台账号');
+    // 绑定/需要审批是「信号异常」而不是界面文案：这里给当前语言的兜底文本，
+    // 页面按 `challenge` 渲染专门的绑定页（见 BindingScreen），不直接展示这条 message。
+    super(translate('mobile.auth.errors.bindingRequired'));
     this.name = 'BindingRequiredError';
     this.challenge = challenge;
   }
@@ -261,14 +270,16 @@ export function createLoginService(deps: LoginServiceDeps): LoginService {
     const challenge = toBindingChallenge(response);
     if (challenge) throw new BindingRequiredError(challenge);
     const session = await deps.session.save(response);
-    if (!session) throw new Error('登录响应缺少令牌，请稍后重试');
+    if (!session) throw new Error(translate('mobile.auth.errors.missingToken'));
     return session;
   }
 
   return {
     async login(credentials) {
       const validation = validateLoginInput(credentials);
-      if (!validation.ok) throw new Error(validation.message ?? '登录参数不完整');
+      if (!validation.ok) {
+        throw new Error(validation.message ?? translate('mobile.auth.errors.loginIncomplete'));
+      }
 
       const body: LoginReq = {
         username: credentials.username.trim(),
@@ -288,7 +299,9 @@ export function createLoginService(deps: LoginServiceDeps): LoginService {
 
     async phoneLogin(credentials) {
       const validation = validatePhoneLoginInput(credentials);
-      if (!validation.ok) throw new Error(validation.message ?? '登录参数不完整');
+      if (!validation.ok) {
+        throw new Error(validation.message ?? translate('mobile.auth.errors.loginIncomplete'));
+      }
 
       const body: PhoneLoginReq = {
         phone: credentials.phone.trim(),
@@ -305,7 +318,9 @@ export function createLoginService(deps: LoginServiceDeps): LoginService {
 
     async emailLogin(credentials) {
       const validation = validateEmailLoginInput(credentials);
-      if (!validation.ok) throw new Error(validation.message ?? '登录参数不完整');
+      if (!validation.ok) {
+        throw new Error(validation.message ?? translate('mobile.auth.errors.loginIncomplete'));
+      }
 
       const body: EmailLoginReq = {
         email: credentials.email.trim(),
@@ -322,7 +337,9 @@ export function createLoginService(deps: LoginServiceDeps): LoginService {
 
     async sendPhoneCode(phone) {
       const validation = validateSendPhoneCodeInput(phone);
-      if (!validation.ok) throw new Error(validation.message ?? '请输入手机号');
+      if (!validation.ok) {
+        throw new Error(validation.message ?? translate('mobile.auth.errors.phoneRequired'));
+      }
 
       const body: SendPhoneCodeReq = { phone: phone.trim() };
       await deps.request<void>({
@@ -334,7 +351,9 @@ export function createLoginService(deps: LoginServiceDeps): LoginService {
 
     async sendEmailCode(email) {
       const validation = validateSendEmailCodeInput(email);
-      if (!validation.ok) throw new Error(validation.message ?? '请输入邮箱');
+      if (!validation.ok) {
+        throw new Error(validation.message ?? translate('mobile.auth.errors.emailRequired'));
+      }
 
       const body: SendEmailCodeReq = { email: email.trim() };
       await deps.request<void>({
@@ -346,7 +365,9 @@ export function createLoginService(deps: LoginServiceDeps): LoginService {
 
     async register(credentials) {
       const validation = validateRegisterInput(credentials);
-      if (!validation.ok) throw new Error(validation.message ?? '注册参数不完整');
+      if (!validation.ok) {
+        throw new Error(validation.message ?? translate('mobile.auth.errors.registerIncomplete'));
+      }
 
       const body: RegisterReq = {
         username: credentials.username.trim(),

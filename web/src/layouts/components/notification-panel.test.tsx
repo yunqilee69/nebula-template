@@ -126,7 +126,7 @@ describe('NotificationPanel', () => {
 
     expect(await screen.findByText('强制')).toBeInTheDocument();
     expect(preferenceService.getPreference).toHaveBeenCalledOnce();
-    expect(screen.getByRole('button', { name: /保存设置/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /保\s*存/ })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '返回' }));
 

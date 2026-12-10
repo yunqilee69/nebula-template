@@ -205,7 +205,7 @@ describe('ProfileInfoPage', () => {
     setStoredUser();
     await user.clear(nickname);
     await user.type(nickname, '新昵称');
-    await user.click(screen.getByRole('button', { name: /保存资料/ }));
+    await user.click(screen.getByRole('button', { name: /保\s*存/ }));
 
     await waitFor(() => {
       // 没有待提交的上传任务时只提交可编辑字段，不再提交头像地址
@@ -353,7 +353,7 @@ describe('ProfileInfoPage', () => {
     expect(screen.getByAltText('头像')).toHaveAttribute('src', 'blob:selected-avatar');
 
     // 再次保存资料：重试沿用同一个未提交的 taskId
-    await user.click(screen.getByRole('button', { name: /保存资料/ }));
+    await user.click(screen.getByRole('button', { name: /保\s*存/ }));
     await waitFor(() => {
       expect(service.updateProfile).toHaveBeenCalledTimes(2);
     });
@@ -362,7 +362,7 @@ describe('ProfileInfoPage', () => {
     });
 
     // 保存成功后清空待提交状态：再保存不再携带 uploadTaskIds
-    await user.click(screen.getByRole('button', { name: /保存资料/ }));
+    await user.click(screen.getByRole('button', { name: /保\s*存/ }));
     await waitFor(() => {
       expect(service.updateProfile).toHaveBeenCalledTimes(3);
     });
@@ -515,7 +515,7 @@ describe('ProfileInfoPage', () => {
     renderPage();
 
     expect(await screen.findByText('Basic Information')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Save Profile/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Save$/ })).toBeInTheDocument();
     expect(screen.getAllByText('Account')).not.toHaveLength(0);
     expect(screen.getByText('Display Name')).toBeInTheDocument();
     expect(await screen.findByText('Login Records')).toBeInTheDocument();

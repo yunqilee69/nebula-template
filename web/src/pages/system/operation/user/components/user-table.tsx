@@ -145,19 +145,19 @@ export const UserTable = forwardRef<UserTableHandle, UserTableProps>(function Us
       render: (_, record) => [
         <Access key="edit" permission={AUTH_BUTTON_CODES.USER_EDIT} fallback={null}>
           <Button type="link" icon={<EditOutlined />} onClick={() => onEditUser(record)}>
-            {t('auth.userManagement.actions.edit')}
+            {t('common.actions.edit')}
           </Button>
         </Access>,
         <Access key="delete" permission={AUTH_BUTTON_CODES.USER_DELETE} fallback={null}>
           <Popconfirm
           key="delete"
           title={t('auth.userManagement.confirm.deleteTitle')}
-          okText={t('auth.userManagement.actions.delete')}
-          cancelText={t('auth.userManagement.actions.cancel')}
+          okText={t('common.actions.delete')}
+          cancelText={t('common.actions.cancel')}
           onConfirm={() => void removeUser(record)}
           >
             <Button type="link" danger icon={<DeleteOutlined />}>
-              {t('auth.userManagement.actions.delete')}
+              {t('common.actions.delete')}
             </Button>
           </Popconfirm>
         </Access>,
@@ -185,7 +185,7 @@ export const UserTable = forwardRef<UserTableHandle, UserTableProps>(function Us
       toolBarRender={() => [
         <Access key="create" permission={AUTH_BUTTON_CODES.USER_CREATE} fallback={null}>
           <Button type="primary" icon={<PlusOutlined />} onClick={onAddUser}>
-            {t('auth.userManagement.actions.create')}
+            {t('common.actions.create')}
           </Button>
         </Access>,
         <Access key="invite" permission={AUTH_BUTTON_CODES.USER_CREATE} fallback={null}>
@@ -217,7 +217,7 @@ export const UserTable = forwardRef<UserTableHandle, UserTableProps>(function Us
           <Popconfirm
             title={t('auth.userManagement.confirm.resetPasswordTitle')}
             okText={t('auth.userManagement.actions.resetPassword')}
-            cancelText={t('auth.userManagement.actions.cancel')}
+            cancelText={t('common.actions.cancel')}
             onConfirm={() => void resetSelectedUsersPassword()}
             disabled={selectedUserIds.length === 0}
           >

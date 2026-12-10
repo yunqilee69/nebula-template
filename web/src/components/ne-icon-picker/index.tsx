@@ -100,7 +100,7 @@ export function NebulaIconPickerModal({ open, value, onConfirm, onCancel }: Nebu
             total={filteredNames.length}
             onChange={setPage}
             showSizeChanger={false}
-            showTotal={(total) => t('common.pagination.total').replace('{total}', String(total))}
+            showTotal={(total) => t('common.pagination.total', { total })}
           />
         </div>
       )}

@@ -210,7 +210,7 @@ Web 端每个子域独立使用 `localStorage` 存令牌；Mobile 同一时刻�
 | 幂等 | 消费幂等键带 `tenant_id` |
 | 调度 | 任务记录带 `tenant_id`；执行前校验租户状态，租户不可用时跳过并记录 `SKIPPED` |
 | 租户状态联动 | `TenantStatusListener` 在事务提交后暂停/恢复该租户的调度任务 |
-| 存储 | key 前缀 `t/{tenantId}/`；去重、秒传、签名下载都限定在租户内；`storage_content` 带 `tenant_id` |
+| 存储 | key 前缀 `t/{tenantId}/`；内容复用和签名下载都限定在租户内；`storage_content` 带 `tenant_id` |
 | 审计 | 记录 `tenant_id`、`person_id`、`operator_tenant_id`、`target_tenant_id` |
 | 服务调用 | 出站 Feign 传播租户头；入站 `UserContextFilter` 恢复租户，已认证请求仍以令牌为准 |
 

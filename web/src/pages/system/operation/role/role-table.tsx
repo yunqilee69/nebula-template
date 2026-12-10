@@ -101,18 +101,18 @@ export function RoleTable({ actionRef, request, defaultPageSize, actions }: Role
       render: (_, record) => [
         <Access key="edit" permission={AUTH_BUTTON_CODES.ROLE_EDIT} fallback={null}>
           <Button type="link" icon={<EditOutlined />} onClick={() => void actions.onEdit(record)}>
-            {t('auth.roleManagement.actions.edit')}
+            {t('common.actions.edit')}
           </Button>
         </Access>,
         <Access key="delete" permission={AUTH_BUTTON_CODES.ROLE_DELETE} fallback={null}>
           <Popconfirm
             title={t('auth.roleManagement.confirm.deleteTitle')}
-            okText={t('auth.roleManagement.actions.delete')}
-            cancelText={t('auth.roleManagement.actions.cancel')}
+            okText={t('common.actions.delete')}
+            cancelText={t('common.actions.cancel')}
             onConfirm={() => void actions.onDelete(record)}
           >
             <Button type="link" danger icon={<DeleteOutlined />}>
-              {t('auth.roleManagement.actions.delete')}
+              {t('common.actions.delete')}
             </Button>
           </Popconfirm>
         </Access>,
@@ -132,7 +132,7 @@ export function RoleTable({ actionRef, request, defaultPageSize, actions }: Role
       toolBarRender={() => [
         <Button key="unassigned" onClick={actions.onShowUnassigned}>{t('auth.assignment.tabs.unassignedRoleUsers')}</Button>,
         <Access key="create" permission={AUTH_BUTTON_CODES.ROLE_CREATE} fallback={null}>
-          <Button type="primary" icon={<PlusOutlined />} onClick={actions.onCreate}>{t('auth.roleManagement.actions.create')}</Button>
+          <Button type="primary" icon={<PlusOutlined />} onClick={actions.onCreate}>{t('common.actions.create')}</Button>
         </Access>,
       ]}
     />

@@ -6,17 +6,13 @@ import { NeImageUpload } from '@/components/ne-upload';
 import type { NeUploadFile } from '@/components/ne-upload';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
 import type { TenantAssetSlot } from '@/types/tenant-profile';
+import { toLocaleSelectOptions } from '../locale-options';
 import { uploadTenantAssetTask } from './tenant-asset-upload';
 import { useTenantProfile } from './tenant-profile-context';
 
 function formatDateTime(value: string | undefined) {
   return value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '-';
 }
-
-const localeOptions = [
-  { value: 'zh-CN', label: '简体中文（zh-CN）' },
-  { value: 'en-US', label: 'English（en-US）' },
-];
 
 // 与后端品牌资源位的图片类型白名单保持一致：不接受 SVG/HTML 等可执行内容。
 const assetImageTypes = ['image/png', 'image/jpeg', 'image/gif'] as const;
@@ -106,15 +102,24 @@ function useTenantAssetControls() {
   return { renderAsset };
 }
 
+interface TenantSettingsPanelProps {
+  /**
+   * 平台可选语言，来自后端下发的 `frontend.locale-options`（高级配置页「前端」页签同源）。
+   * 未下发时按参数中心的代码默认值兜底。
+   */
+  readonly localeOptions?: readonly string[];
+}
+
 /**
  * 品牌与站点：图片资源位放在最上方，企业资料与品牌资料按组排在下面，
  * 全部字段共用租户资料表单与同一次保存。
  */
-export function TenantSettingsPanel() {
+export function TenantSettingsPanel({ localeOptions }: TenantSettingsPanelProps = {}) {
   const { t } = useNebulaI18n();
   const { profile, canUpdate } = useTenantProfile();
   const { renderAsset } = useTenantAssetControls();
   const sourceId = profile?.id;
+  const localeSelectOptions = useMemo(() => toLocaleSelectOptions(localeOptions), [localeOptions]);
 
   return (
     <Space orientation="vertical" size={16} style={{ width: '100%' }}>
@@ -189,7 +194,7 @@ export function TenantSettingsPanel() {
               allowClear
               disabled={!canUpdate}
               showSearch
-              options={localeOptions}
+              options={localeSelectOptions}
               placeholder={t('tenantSettings.placeholders.locale')}
             />
           </Form.Item>

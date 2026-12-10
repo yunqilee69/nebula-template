@@ -53,8 +53,8 @@ export function ApiFormModal({
         : t('auth.apiManagement.modal.editTitle')}
       open={open}
       confirmLoading={submitting}
-      okText={t('auth.apiManagement.actions.save')}
-      cancelText={t('auth.apiManagement.actions.cancel')}
+      okText={t('common.actions.save')}
+      cancelText={t('common.actions.cancel')}
       onOk={onSubmit}
       onCancel={onCancel}
     >

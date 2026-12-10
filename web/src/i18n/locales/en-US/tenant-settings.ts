@@ -19,10 +19,9 @@ export const tenantSettings: NebulaTenantSettingsMessages = {
     favicon: 'Recommended: square, 256×256 or 512×512 px, PNG, up to 1 MB.',
     loginBackground: 'Recommended: 16:9 landscape, at least 1920×1080 px, JPG/PNG, up to 5 MB.',
   },
+  /** Standard verbs all come from `common.actions.*`; only semantically distinct actions stay here. */
   actions: {
-    save: 'Save',
     saving: 'Saving',
-    refresh: 'Refresh',
     upload: 'Upload image',
     remove: 'Remove',
     openOAuth: 'Open OAuth2 configuration',

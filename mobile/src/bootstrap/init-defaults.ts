@@ -2,6 +2,7 @@ import type {
   FrontendInitResp,
   FrontendLoginConfigResp,
 } from '../../../packages/client-sdk/index.ts';
+import { DEFAULT_LOCALE } from '../i18n/locale.ts';
 
 /**
  * init 拉取失败时的内置兜底默认值。
@@ -31,7 +32,8 @@ export function createFallbackInit(): FrontendInitResp {
   return {
     frontendConfig: {},
     loginConfig: createFallbackLoginConfig(),
-    defaultPreference: { localeTag: 'zh-CN' },
+    // 默认语言只从 i18n 层取，不在别处再写一份字面量
+    defaultPreference: { localeTag: DEFAULT_LOCALE },
     defaultTheme: { themeCode: 'default', builtin: true },
     storage: {
       upload: {
@@ -57,7 +59,7 @@ export function mergeInitWithDefaults(
 ): FrontendInitResp {
   const fallback = createFallbackInit();
   if (!init) return fallback;
-  return {
+  const merged: FrontendInitResp = {
     frontendConfig: { ...fallback.frontendConfig, ...init.frontendConfig },
     loginConfig: { ...fallback.loginConfig, ...init.loginConfig },
     defaultPreference: { ...fallback.defaultPreference, ...init.defaultPreference },
@@ -65,4 +67,11 @@ export function mergeInitWithDefaults(
     storage: { upload: { ...fallback.storage?.upload, ...init.storage?.upload } },
     push: init.push,
   };
+  // `i18n`（文案覆写）是后端新增字段，SDK 类型尚未包含；这里原样透传，
+  // 缺失即旧后端（由 i18n 层降级为纯基线），不参与兜底，客户端不自己造覆写。
+  const i18n = (init as { i18n?: unknown }).i18n;
+  if (i18n !== undefined) {
+    (merged as { i18n?: unknown }).i18n = i18n;
+  }
+  return merged;
 }

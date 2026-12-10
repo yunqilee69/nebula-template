@@ -87,14 +87,14 @@ nebula:
 | 前缀 | 服务 | 端点 | 注册条件 |
 | --- | --- | --- | --- |
 | `/api/auth/internal` | auth | `POST /api/auth/internal/users/batch` | `nebula.architecture.mode=remote` 时注册（单体不暴露）；路径由 `nebula.auth.internal-paths` 声明并放进安全链放行名单 |
-| `/api/storage-internal` | storage | `POST /api/storage-internal/upload-tasks/bind` | 常量路径，始终注册，由签名拦截器把关 |
+| `/api/storage-internal` | storage | `POST /api/storage-internal/files/changes`，以及租户品牌资源的读取端点 | 常量路径，始终注册，由签名拦截器把关 |
 
 出站 Feign 请求只在这两个前缀上计算并附加签名头；其它既有业务 Feign 调用不带头、行为不变（`InternalRequestSigner#isInternalPath`）。前缀匹配是「等于前缀或以 `前缀/` 开头」，因此 `/api/auth/internalxxx` 不会被误判为内部路径。
 
 ### 3.2 内部端点不使用用户权限码
 
 - 内部端点**不挂** `@NebulaApiPermission` / `@NebulaPermission`：调用方是服务而不是终端用户，鉴权靠签名。给 storage 内部绑定端点校验 `STORAGE_UPLOAD` 会让普通用户无法保存头像。
-- **必须做上下文一致性校验**：`StorageInternalController` 会把请求体里的 `operatorUserId` / `tenantId` 与当前调用上下文（由转发头还原）比对，不一致按 `INTERNAL_SIGNATURE_INVALID`（`24028`）拒绝——否则一个合法调用方可以替别的用户/租户绑定文件。
+- 文件变更命令不含 `operatorUserId`。归属由调用的业务服务传入 `sourceEntity/sourceId`，租户边界由签名请求还原出的租户上下文处理；签名不通过返回 `INTERNAL_SIGNATURE_INVALID`（`24028`）。
 - 内部端点照常记审计（`@NebulaAudit`），但审计不应记录响应快照中可能含凭据的地址。
 
 ### 3.3 网关：拦截 + 剥离

@@ -85,8 +85,11 @@ deleted     BOOLEAN
 | `nebula-param` | `sys_` | `sys_param` | 系统级配置参数 |
 | `nebula-notify` | `sys_` | `sys_notify_template`, `sys_announcement` | 系统级通知公告 |
 | `nebula-storage` | `storage_` | `storage_file`, `storage_upload_task` | 文件存储 |
-| `nebula-frontend` | `frontend_` | `frontend_user_preference` | 前端配置 |
+| `nebula-frontend` | `frontend_` | `frontend_user_preference`, `frontend_app_release` | 前端配置 |
+| `nebula-frontend` | `sys_` | `sys_i18n_message` | 国际化文案覆写：属系统级运行期配置，与 dict/param/notify 同用 `sys_` 共享前缀 |
 | `nebula-event` | `evt_` | `evt_outbox`, `evt_relay_log` | 事件总线（规划） |
+
+> 同一模块允许有两个前缀：表前缀表达的是「数据归属的性质」，不是「代码归属的模块」。`nebula-frontend` 自己的用户偏好、应用发布走 `frontend_`；国际化文案覆写是跨模块生效的系统级配置（同时承载 `FRONTEND` 界面文案与 `BACKEND` 错误消息），因此并入 `sys_` 共享前缀，与 `sys_param` 同类。
 
 ### 表类型命名规则
 
@@ -662,8 +665,8 @@ LEFT JOIN auth_permission p ON ...
 | `auth_org` | 组织表 | `id`, `name`, `parent_id`, `code`, `type` |
 | `auth_user_org` | 用户-组织关联 | `id`, `user_id`, `org_id`, `is_main_org` |
 | `auth_user_role` | 用户-角色关联 | `id`, `user_id`, `role_id` |
-| `auth_menu` | 菜单表 | `id`, `tenant_id`, `name`, `parent_id`, `code`, `path` |
-| `auth_button` | 按钮表 | `id`, `tenant_id`, `menu_id`, `code`, `name`, `type` |
+| `auth_menu` | 菜单表 | `id`, `tenant_id`, `name`, `parent_id`, `code`, `path`, `i18n_key` |
+| `auth_button` | 按钮表 | `id`, `tenant_id`, `menu_id`, `code`, `name`, `type`, `i18n_key` |
 | `auth_api` | 接口权限表 | `id`, `tenant_id`, `code`, `name`, `module`（无 `menu_id`：接口权限不挂界面） |
 | `auth_permission` | 权限表 | `id`, `subject_type`, `subject_id`, `resource_type`, `resource_id` |
 | `auth_oauth2_account` | OAuth2 账号 | `id`, `user_id`, `provider_id`, `provider_user_id` |
@@ -689,7 +692,21 @@ LEFT JOIN auth_permission p ON ...
 | 模块 | 表名 | 说明 |
 |---|---|---|
 | frontend | `frontend_user_preference` | 用户偏好设置 |
+| frontend | `sys_i18n_message` | 国际化文案覆写：`scope=FRONTEND` 为前端界面文案、`scope=BACKEND` 为后端错误消息 |
 | storage | `storage_file`, `storage_upload_task` | 文件存储 |
+
+### 国际化相关列说明
+
+| 表 / 列 | 类型 | 说明 |
+|---|---|---|
+| `auth_menu.i18n_key` | `VARCHAR(150)` 可空 | 前端词条 key（如 `layout.menu.userManagement`）。有值时前端渲染 `t(i18nKey)`，为空时渲染 `name`；存量行保持 `NULL`，行为不变，无需数据回填 |
+| `auth_button.i18n_key` | `VARCHAR(150)` 可空 | 同上，作用于按钮文案 |
+| `sys_i18n_message.scope` | `VARCHAR(20)` | `FRONTEND` / `BACKEND`；两条通道互不加载对方资源，查询永远带 `scope` |
+| `sys_i18n_message.module_code` | `VARCHAR(50)` 可空 | `BACKEND` 为后端模块名（同错误码 `getModule()`），`FRONTEND` 为前端 namespace（如 `common`、`auth`） |
+| `sys_i18n_message.locale` | `VARCHAR(20)` | 语言标签（如 `zh-CN`），取值受参数 `frontend.locale-options` 约束 |
+
+- `i18n_key` 只存 key 字符串，**不做存在性校验**：key 指向前端词表（`web/src/i18n/locales/*`），后端没有该词表，仅做 `@Size(max=150)` 约束，存在性由前端编辑页的 key 选择器保证（候选集即本地基线）。
+- `sys_i18n_message` 的唯一键是 `(tenant_id, scope, message_key, locale)`，另有 `(tenant_id, scope, module_code)` 索引；**不 seed 全量**（新租户 0 行，读不到即走基线），因此不需要 `TenantDataProvisioner` 实现。
 
 ---
 

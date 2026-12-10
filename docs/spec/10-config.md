@@ -533,6 +533,37 @@ ETag 必须把 `variant` 拼进去，否则缩略图与原图会共用同一个�
 已过期的直链。直链模式下 ETag 条件请求不生效（每次签发的 URL 都不同），重复下载的治理交由对象存储侧的
 CDN 与客户端缓存策略，不在本配置覆盖范围内。
 
+### 5.6 国际化（i18n）配置
+
+`nebula.web` 下的国际化配置项（`NebulaWebProperties`，默认值全部内置，不写 yml 也能正确运行）：
+
+| 配置项 | 类型 | 默认值 | 说明 |
+|---|---|---|---|
+| `nebula.web.default-locale` | String | `zh-CN` | 产品默认语言：`AcceptHeaderLocaleResolver` 的默认 Locale，请求没带 `Accept-Language` 时才用它（`fallbackToSystemLocale=false`，不做系统语言模糊匹配） |
+| `nebula.web.i18n.allow-override` | Boolean | `true` | 覆写总开关：关闭后 `NebulaMessageSource` 不查 `sys_i18n_message`，直接走基线 |
+| `nebula.web.message-basenames` | List | 空 | **显式追加**的 bundle 基名，不是主清单（语义见下） |
+
+```yaml
+nebula:
+  web:
+    default-locale: zh-CN
+    i18n:
+      # 只在排障或回归基线行为时关闭
+      allow-override: true
+```
+
+**`nebula.web.message-basenames` 已降级为「显式追加」**：主清单由 `NebulaWebAutoConfiguration`
+扫描 `classpath*:i18n/*/messages*.properties` 自动生成（`classpath:i18n/{module}/messages`），
+配置项只用于追加扫描不到的 jar 外资源（如 `file:` 路径）。
+
+- ❌ 不要把新增 bundle 登记到这里——把文件放进模块的 `src/main/resources/i18n/{module}/` 即可，改配置等于把「加一个模块要改框架代码」的旧耦合又装回去；
+- ❌ 不要写死 `classpath:i18n/{module}/messages` 清单去「补全」，扫描结果已经覆盖所有模块；硬编码清单会让漏注册（如历史上的 crypto bundle）无法被发现，`scripts/i18n-check.sh` 的 G4 会直接判失败；
+- 扫描不到任何 bundle 时启动会打 WARN：此时所有错误消息都返回裸 key（`auth.10004`），属部署故障，不是正常状态。
+
+> 覆写内容本身（`sys_i18n_message`）不是配置项，是租户数据，走参数中心之外的管理页维护；
+> 租户语言集合由参数 `frontend.default-locale` / `frontend.locale-options` 控制（见
+> `docs/projects/nebula/frontend/configuration.md`）。
+
 ---
 
 ## 六、敏感配置处理规范

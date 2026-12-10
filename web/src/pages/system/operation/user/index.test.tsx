@@ -221,7 +221,7 @@ describe('UserManagementPage', () => {
 
     renderPage();
 
-    expect(screen.getByRole('button', { name: /Add User/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /New$/ })).toBeInTheDocument();
     expect(await screen.findByText('yunqi')).toBeInTheDocument();
   });
 });

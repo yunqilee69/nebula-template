@@ -5,17 +5,11 @@ export const auth: NebulaAuthMessages = {
     title: '角色管理',
     unconfiguredTitle: '未配置角色服务',
     unconfiguredDescription: '请通过 RoleManagementPage 的 roleService 属性传入角色接口服务。',
+    /** 标准动词统一取 `common.actions.*`，此处只保留语义不同的动作。 */
     actions: {
-      create: '新增角色',
-      edit: '编辑',
-      delete: '删除',
       addUsers: '添加用户',
       removeUsers: '移除用户',
       moreActions: '更多操作',
-      search: '查询',
-      reset: '重置',
-      save: '保存',
-      cancel: '取消',
     },
     columns: {
       name: '角色名称',
@@ -79,16 +73,10 @@ export const auth: NebulaAuthMessages = {
     title: '菜单管理',
     unconfiguredTitle: '未配置菜单服务',
     unconfiguredDescription: '请通过 MenuManagementPage 的 menuService 属性传入菜单接口服务。',
+    /** 标准动词统一取 `common.actions.*`，此处只保留语义不同的动作。 */
     actions: {
-      create: '新增菜单',
-      edit: '编辑',
-      delete: '删除',
       manageButtons: '管理按钮',
       createButton: '新增按钮',
-      search: '查询',
-      reset: '重置',
-      save: '保存',
-      cancel: '取消',
     },
     columns: {
       name: '菜单名称',
@@ -105,6 +93,7 @@ export const auth: NebulaAuthMessages = {
       parentId: '上级菜单',
       rootMenu: '根菜单',
       name: '菜单名称',
+      i18nKey: '词条 Key',
       code: '菜单编码',
       type: '菜单类型',
       path: '路径',
@@ -131,6 +120,7 @@ export const auth: NebulaAuthMessages = {
     },
     placeholders: {
       name: '请输入菜单名称',
+      i18nKey: '从本地词表选择 key（留空则使用菜单名称）',
       code: '请输入菜单编码',
       type: '请选择菜单类型',
       path: '请输入路径',
@@ -192,7 +182,7 @@ export const auth: NebulaAuthMessages = {
   },
   userManagement: {
     title: '用户管理',
-    actions: { create: '新增', invite: '邀请成员', edit: '编辑', delete: '删除', resetPassword: '重置密码', search: '查询', reset: '重置', save: '保存', cancel: '取消' },
+    actions: { invite: '邀请成员', resetPassword: '重置密码' },
     columns: { username: '账号', nickname: '昵称', status: '状态', role: '角色', org: '组织', actions: '操作' },
     fields: { username: '用户名', password: '密码', nickname: '昵称', email: '邮箱', phone: '手机号', roles: '角色', orgs: '组织', status: '状态' },
     modal: { createTitle: '新增用户', editTitle: '编辑用户' },
@@ -215,7 +205,7 @@ export const auth: NebulaAuthMessages = {
   },
   orgManagement: {
     title: '组织管理',
-    actions: { create: '新增组织', edit: '编辑', rename: '重命名', delete: '删除', move: '移动', moreActions: '更多操作', addUsers: '新增', search: '查询', reset: '重置', save: '保存', cancel: '取消' },
+    actions: { rename: '重命名', move: '移动', moreActions: '更多操作', addUsers: '新增' },
     columns: { name: '组织名称', code: '组织编码', type: '组织类型', status: '状态', actions: '操作' },
     fields: { name: '组织名称', code: '组织编码', parentId: '上级组织', type: '组织类型', status: '状态' },
     modal: { createTitle: '新增组织', editTitle: '编辑组织' },
@@ -230,7 +220,7 @@ export const auth: NebulaAuthMessages = {
   },
   assignment: {
     title: '批量设置用户归属',
-    selectedUsers: '已选择 {count} 个用户',
+    selectedUsers: '已选择 {{selectedCount}} 个用户',
     tabs: { organizations: '组织列表', orgUsers: '组织用户', childOrgs: '下级组织', unassignedOrgUsers: '未分配组织用户', roles: '角色列表', globalRoleUsers: '全部角色用户', unassignedRoleUsers: '未分配角色用户' },
     actions: { batchAssign: '批量追加', setRoles: '追加角色', setOrgs: '追加组织', assign: '追加归属' },
     fields: { roles: '角色', orgs: '组织' },
@@ -248,13 +238,13 @@ export const auth: NebulaAuthMessages = {
     orgListTitle: '组织列表',
     empty: { orgs: '暂无组织', subjects: '暂无主体', resources: '暂无资源' },
     effects: { none: '不授权', allow: '允许', deny: '拒绝', ariaLabel: '授权类型' },
-    actions: { save: '保存全部授权', bulkNone: '全部不授权', bulkAllow: '全部允许' },
+    actions: { bulkNone: '全部不授权', bulkAllow: '全部允许' },
     feedback: { loadFailed: '权限数据加载失败', saveSuccess: '权限配置已保存' },
   },
   profileInfo: {
     title: '个人信息',
     sections: { basic: '基本资料', password: '修改密码', oauth2: '第三方账号绑定', loginRecords: '登录记录' },
-    actions: { save: '保存资料', changePassword: '修改密码', refresh: '刷新', bind: '绑定', unbind: '解绑', uploadAvatar: '上传头像' },
+    actions: { changePassword: '修改密码', bind: '绑定', unbind: '解绑', uploadAvatar: '上传头像' },
     fields: { username: '用户名', accountName: '账号', displayName: '显示名称', nickname: '昵称', avatar: '头像', email: '邮箱', phone: '手机号', status: '状态', createTime: '创建时间', oldPassword: '原密码', newPassword: '新密码', confirmPassword: '确认新密码' },
     columns: { loginType: '登录方式', clientType: '端类型', loginIp: '登录 IP', deviceInfo: '客户端', loginTime: '登录时间', success: '结果', failReason: '失败原因' },
     placeholders: { nickname: '请输入昵称', email: '请输入邮箱', phone: '请输入手机号', oldPassword: '请输入原密码', newPassword: '请输入新密码', confirmPassword: '请再次输入新密码' },
@@ -298,15 +288,6 @@ export const auth: NebulaAuthMessages = {
   },
   buttonManagement: {
     title: '按钮管理',
-    actions: {
-      create: '新增按钮',
-      edit: '编辑',
-      delete: '删除',
-      search: '查询',
-      reset: '重置',
-      save: '保存',
-      cancel: '取消',
-    },
     columns: {
       name: '按钮名称',
       code: '按钮编码',
@@ -317,6 +298,7 @@ export const auth: NebulaAuthMessages = {
     },
     fields: {
       name: '按钮名称',
+      i18nKey: '词条 Key',
       code: '按钮编码',
       type: '按钮类型',
       sort: '排序',
@@ -328,6 +310,7 @@ export const auth: NebulaAuthMessages = {
     },
     placeholders: {
       name: '请输入按钮名称',
+      i18nKey: '从本地词表选择 key（留空则使用按钮名称）',
       code: '请输入按钮编码',
       type: '请选择按钮类型',
     },
@@ -369,16 +352,6 @@ export const auth: NebulaAuthMessages = {
     tabs: {
       list: '接口权限列表',
       reconciliation: '权限登记对账',
-    },
-    actions: {
-      create: '新增接口权限',
-      edit: '编辑',
-      delete: '删除',
-      search: '查询',
-      reset: '重置',
-      save: '保存',
-      cancel: '取消',
-      reload: '刷新',
     },
     columns: {
       name: '接口权限名称',
@@ -453,7 +426,6 @@ export const auth: NebulaAuthMessages = {
     allModules: '全部模块',
     modulePlaceholder: '请选择模块',
     actions: {
-      save: '保存',
       allowAll: '全部授权',
       denyAll: '全部拒绝',
       clearAll: '全部取消',
@@ -474,7 +446,6 @@ export const auth: NebulaAuthMessages = {
     searchPlaceholder: '搜索按钮',
     emptyText: '暂无按钮资源',
     actions: {
-      save: '保存',
       allowAll: '全部授权',
       denyAll: '全部拒绝',
       clearAll: '全部取消',
@@ -491,7 +462,7 @@ export const auth: NebulaAuthMessages = {
   },
   select: {
     selectedSingle: '已选择',
-    selectedMultiple: '已选择 {count} 项',
+    selectedMultiple: '已选择 {{selectedCount}} 项',
     allRoles: '全部角色',
     allOrgs: '全部组织',
   },

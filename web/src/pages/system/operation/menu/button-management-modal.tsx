@@ -7,6 +7,8 @@ import { NebulaProTable } from '@/components/nebula-pro-table';
 import type { NebulaPageReq, NebulaProColumns, NebulaProTableAction } from '@/components/nebula-pro-table';
 import { AUTH_BUTTON_CODES } from '@/constants/auth-button-codes';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
+import { resolveI18nName } from '@/i18n/key-catalog';
+import { I18nKeyPicker } from '@/components/i18n-key-picker';
 import { useNotice } from '@/hooks/use-notice';
 import type { MenuService } from '@/api/menu';
 import type {
@@ -35,6 +37,7 @@ interface ButtonSearchValues {
 interface ButtonFormValues {
   code: string;
   name: string;
+  i18nKey?: string;
   type?: ButtonType;
   sort?: number;
   status?: ButtonStatus;
@@ -98,8 +101,8 @@ function ButtonFormModal({
       title={modalTitle}
       open={open}
       confirmLoading={submitting}
-      okText={t('auth.menuManagement.actions.save')}
-      cancelText={t('auth.menuManagement.actions.cancel')}
+      okText={t('common.actions.save')}
+      cancelText={t('common.actions.cancel')}
       onOk={onSubmit}
       onCancel={onCancel}
     >
@@ -126,6 +129,16 @@ function ButtonFormModal({
           ]}
         >
           <Input placeholder={t('auth.menuManagement.placeholders.buttonName')} />
+        </Form.Item>
+        <Form.Item
+          name="i18nKey"
+          label={t('auth.menuManagement.fields.i18nKey')}
+          tooltip={t('auth.menuManagement.placeholders.i18nKey')}
+        >
+          <I18nKeyPicker
+            aria-label={t('auth.menuManagement.fields.i18nKey')}
+            placeholder={t('auth.menuManagement.placeholders.i18nKey')}
+          />
         </Form.Item>
         <Form.Item name="type" label={t('auth.menuManagement.fields.buttonType')}>
           <Select
@@ -204,6 +217,7 @@ export function ButtonManagementModal({
         form.setFieldsValue({
           code: detail.code,
           name: detail.name,
+          i18nKey: detail.i18nKey,
           type: detail.type,
           sort: detail.sort,
           status: detail.status,
@@ -236,6 +250,7 @@ export function ButtonManagementModal({
           menuId: menu.id,
           code: values.code.trim(),
           name: values.name.trim(),
+          i18nKey: values.i18nKey?.trim() || undefined,
           type: values.type,
           sort: values.sort,
           status: values.status,
@@ -247,6 +262,7 @@ export function ButtonManagementModal({
           id: editingButtonId,
           code: values.code.trim(),
           name: values.name.trim(),
+          i18nKey: values.i18nKey?.trim() || undefined,
           type: values.type,
           sort: values.sort,
           status: values.status,
@@ -289,6 +305,7 @@ export function ButtonManagementModal({
       dataIndex: 'name',
       width: 180,
       sorter: true,
+      render: (_, record) => resolveI18nName(record, t),
     },
     {
       title: t('auth.menuManagement.fields.buttonCode'),
@@ -341,18 +358,18 @@ export function ButtonManagementModal({
             icon={<EditOutlined />}
             onClick={() => void openEditForm(record)}
           >
-            {t('auth.menuManagement.actions.edit')}
+            {t('common.actions.edit')}
           </Button>
         </Access>,
         <Access key="delete" permission={AUTH_BUTTON_CODES.BUTTON_DELETE} fallback={null}>
           <Popconfirm
             title={t('auth.menuManagement.confirm.buttonDeleteTitle')}
-            okText={t('auth.menuManagement.actions.delete')}
-            cancelText={t('auth.menuManagement.actions.cancel')}
+            okText={t('common.actions.delete')}
+            cancelText={t('common.actions.cancel')}
             onConfirm={() => void removeButton(record)}
           >
             <Button type="link" danger icon={<DeleteOutlined />}>
-              {t('auth.menuManagement.actions.delete')}
+              {t('common.actions.delete')}
             </Button>
           </Popconfirm>
         </Access>,

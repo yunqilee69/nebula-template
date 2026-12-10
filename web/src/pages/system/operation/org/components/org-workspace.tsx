@@ -98,7 +98,7 @@ export function OrgWorkspace({
                         onDeleteOrg(org);
                       }}
                     >
-                      {t('auth.orgManagement.actions.delete')}
+                      {t('common.actions.delete')}
                     </Button>
                   </Access>
                 </>

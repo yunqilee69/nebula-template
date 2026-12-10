@@ -43,6 +43,28 @@ describe('createRequestClient ApiResult compatibility', () => {
     expect(onBusinessError).toHaveBeenCalledWith('invalid request, accessToken or appname is empty.');
   });
 
+  it('replaces a bare i18n key with generic copy and warns instead of showing the key', async () => {
+    const onBusinessError = vi.fn();
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const client = createRequestClient({ onBusinessError });
+
+    client.defaults.adapter = mockAdapter((config) => makeResponse(config, {
+      code: 'auth.10004',
+      message: 'auth.10004',
+    }));
+
+    await expect(client.get('/api/auth/login')).rejects.toThrow('系统繁忙，请稍后重试');
+
+    expect(onBusinessError).toHaveBeenCalledWith('系统繁忙，请稍后重试');
+    expect(consoleWarn).toHaveBeenCalledWith(expect.stringContaining('auth.10004'));
+    expect(consoleError).toHaveBeenCalledWith('Nebula request business error', {
+      code: 'auth.10004',
+      message: '系统繁忙，请稍后重试',
+      url: '/api/auth/login',
+    });
+  });
+
   it('does not notify when the request is marked silent', async () => {
     const onBusinessError = vi.fn();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);

@@ -47,6 +47,6 @@ export const onlineUser: NebulaOnlineUserMessages = {
     kickOutAllFailed: 'Failed to kick out all sessions of the user',
   },
   pagination: {
-    total: '{count} records in total',
+    total: '{{total}} records in total',
   },
 };

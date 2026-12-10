@@ -39,8 +39,8 @@ export function RoleFormModal({
       title={modalTitle}
       open={open}
       confirmLoading={submitting}
-      okText={t('auth.roleManagement.actions.save')}
-      cancelText={t('auth.roleManagement.actions.cancel')}
+      okText={t('common.actions.save')}
+      cancelText={t('common.actions.cancel')}
       onOk={onSubmit}
       onCancel={onCancel}
     >

@@ -7,6 +7,7 @@ import { NebulaProTable } from '@/components/nebula-pro-table';
 import type { NebulaPageReq, NebulaProColumns, NebulaProTableAction } from '@/components/nebula-pro-table';
 import { AUTH_BUTTON_CODES } from '@/constants/auth-button-codes';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
+import { resolveI18nName } from '@/i18n/key-catalog';
 import { useNotice } from '@/hooks/use-notice';
 import type { MenuComponentRegistry } from '@/route/types';
 import { menuService as defaultMenuService } from '@/api/menu';
@@ -243,6 +244,7 @@ export function MenuManagementPage({
     form.setFieldsValue({
       parentPath: ['0'],
       type: 'MENU',
+      i18nKey: undefined,
       sort: 0,
       status: 1,
       hidden: false,
@@ -264,6 +266,7 @@ export function MenuManagementPage({
         form.setFieldsValue({
           parentPath: findMenuParentPath(menuTree, detail.parentId),
           name: detail.name,
+          i18nKey: detail.i18nKey,
           code: detail.code,
           type: detail.type,
           path: detail.path,
@@ -307,6 +310,7 @@ export function MenuManagementPage({
     const payload: CreateMenuReq = {
       parentId: getParentIdFromPath(values.parentPath),
       name: values.name.trim(),
+      i18nKey: normalizeOptionalText(values.i18nKey),
       code: values.code.trim(),
       type: values.type,
       path: isPage ? normalizeOptionalText(values.path) : undefined,
@@ -397,6 +401,7 @@ export function MenuManagementPage({
       fixed: 'left',
       width: 180,
       sorter: true,
+      render: (_, record) => resolveI18nName(record, t),
     },
     {
       title: t('auth.menuManagement.columns.code'),
@@ -463,18 +468,18 @@ export function MenuManagementPage({
       render: (_, record) => [
         <Access key="edit" permission={AUTH_BUTTON_CODES.MENU_EDIT} fallback={null}>
           <Button type="link" icon={<EditOutlined />} onClick={() => void openUpdateModal(record)}>
-            {t('auth.menuManagement.actions.edit')}
+            {t('common.actions.edit')}
           </Button>
         </Access>,
         <Access key="delete" permission={AUTH_BUTTON_CODES.MENU_DELETE} fallback={null}>
           <Popconfirm
             title={t('auth.menuManagement.confirm.deleteTitle')}
-            okText={t('auth.menuManagement.actions.delete')}
-            cancelText={t('auth.menuManagement.actions.cancel')}
+            okText={t('common.actions.delete')}
+            cancelText={t('common.actions.cancel')}
             onConfirm={() => void removeMenu(record)}
           >
             <Button type="link" danger icon={<DeleteOutlined />}>
-              {t('auth.menuManagement.actions.delete')}
+              {t('common.actions.delete')}
             </Button>
           </Popconfirm>
         </Access>,
@@ -500,7 +505,7 @@ export function MenuManagementPage({
         scroll={{ x: 1200 }}
         toolBarRender={() => [
           <Access key="create" permission={AUTH_BUTTON_CODES.MENU_CREATE} fallback={null}>
-            <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>{t('auth.menuManagement.actions.create')}</Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>{t('common.actions.create')}</Button>
           </Access>,
         ]}
       />

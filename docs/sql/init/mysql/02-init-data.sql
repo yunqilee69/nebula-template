@@ -853,6 +853,27 @@ INSERT INTO auth_menu (
         'Built-in api permission assignment page',
         NOW(),
         NOW()
+    ),
+    -- 国际化文案（高级配置 → 国际化文案：FRONTEND 界面文案与 BACKEND 错误消息的租户覆写管理）
+    (
+        '0196dbe0a6f17000a000000000000034', @default_tenant_id,
+        '国际化文案',
+        '0196dbe0a6f17000a000000000000014',
+        '/system/config/i18n',
+        34,
+        'system-config-i18n',
+        'TranslationOutlined',
+        'I18nMessageManagementPage',
+        'MENU',
+        1,
+        0,
+        NULL,
+        1,
+        1,
+        NULL,
+        'Tabs: FRONTEND 界面文案 / BACKEND 错误消息；列表按 scope/locale/module/keyword 筛选，编辑与删除恢复基线',
+        NOW(),
+        NOW()
     )
 AS new_values ON DUPLICATE KEY UPDATE
     name = new_values.name,
@@ -936,7 +957,9 @@ INSERT INTO auth_button (
     ('0196dbe0a6f17000a000000000000801', @default_tenant_id, '0196dbe0a6f17000a000000000000014', 'TENANT_PROFILE_QUERY', '查询企业资料', 'query', 2, 1, NOW(), NOW()),
     ('0196dbe0a6f17000a000000000000802', @default_tenant_id, '0196dbe0a6f17000a000000000000014', 'TENANT_PROFILE_UPDATE', '编辑企业资料', 'edit', 3, 1, NOW(), NOW()),
     -- 高级配置 → 存储（存储后端与上传策略在同一页维护，保存按钮走按钮权限码）
-    ('0196dbe0a6f17000a000000000000803', @default_tenant_id, '0196dbe0a6f17000a000000000000014', 'STORAGE_SETTINGS_UPDATE', '保存存储配置', 'edit', 4, 1, NOW(), NOW())
+    ('0196dbe0a6f17000a000000000000803', @default_tenant_id, '0196dbe0a6f17000a000000000000014', 'STORAGE_SETTINGS_UPDATE', '保存存储配置', 'edit', 4, 1, NOW(), NOW()),
+    -- 高级配置 → 国际化文案（保存覆写与删除恢复基线是同一个按钮权限：两处入口改同一份数据）
+    ('0196dbe0a6f17000a000000000000804', @default_tenant_id, '0196dbe0a6f17000a000000000000034', 'FRONTEND_I18N_MESSAGE_EDIT', '编辑国际化文案', 'edit', 1, 1, NOW(), NOW())
 AS new_values ON DUPLICATE KEY UPDATE
     menu_id = new_values.menu_id,
     name = new_values.name,
@@ -972,7 +995,8 @@ INSERT INTO auth_api (
     ('0196dbe0a6f17000a00000000000040c', @default_tenant_id, 'NOTIFY_PUSH_DEVICE_QUERY', '查询推送设备', 'notify', 12, '管理端查看全系统推送设备；面向当前用户的设备接口不加权限码', 1, NOW(), NOW()),
     ('0196dbe0a6f17000a00000000000040d', @default_tenant_id, 'NOTIFY_PUSH_TEST', '测试推送', 'notify', 13, '向指定用户或设备发起测试推送；会向真实终端下发通知，属运营动作', 1, NOW(), NOW()),
     ('0196dbe0a6f17000a00000000000040e', @default_tenant_id, 'STORAGE_SETTINGS_QUERY', '读取存储配置', 'storage', 14, '高级配置 → 存储 tab 读取两层配置；页面上没有独立查询按钮，属列表接口准入', 1, NOW(), NOW()),
-    ('0196dbe0a6f17000a00000000000040f', @default_tenant_id, 'STORAGE_UPLOAD_TASK_DELETE', '删除临时上传任务', 'storage', 15, '删除临时上传任务及临时内容；不删除绑定后的正式文件', 1, NOW(), NOW())
+    ('0196dbe0a6f17000a00000000000040f', @default_tenant_id, 'STORAGE_UPLOAD_TASK_DELETE', '删除临时上传任务', 'storage', 15, '删除临时上传任务及临时内容；不删除绑定后的正式文件', 1, NOW(), NOW()),
+    ('0196dbe0a6f17000a000000000000410', @default_tenant_id, 'FRONTEND_I18N_MESSAGE_QUERY', '查询国际化文案', 'frontend', 16, '国际化覆写列表与后端基线条目读取共用；页面上没有独立查询按钮，属列表接口准入', 1, NOW(), NOW())
 AS new_values ON DUPLICATE KEY UPDATE
     name = new_values.name,
     module = new_values.module,
@@ -1328,7 +1352,9 @@ INSERT INTO sys_param (
     ('01959f0aa4d37c0d91a7d9af9c7d1034', @default_tenant_id, 'storage.upload.chunk-threshold', '分片上传阈值(MB)', '文件超过该值必须走分片上传，单位 MB；不变式 chunk-size <= chunk-threshold <= max-file-size', '10', 'INT', NULL, 'storage', 1, NOW(), NOW()),
     ('01959f0aa4d37c0d91a7d9af9c7d1035', @default_tenant_id, 'storage.upload.chunk-size', '分片大小(MB)', '分片上传的单片大小，单位 MB；不变式 chunk-size <= chunk-threshold <= max-file-size，且不超过 2047（超过会溢出 Integer 字节数）', '5', 'INT', NULL, 'storage', 1, NOW(), NOW()),
     ('01959f0aa4d37c0d91a7d9af9c7d1036', @default_tenant_id, 'storage.upload.allowed-extensions', '允许的扩展名', '允许上传的文件扩展名，逗号分隔，可带或不带前导点（jpg,png 与 .jpg,.png 等价），大小写不敏感，留空表示不限制', '', 'STRING', NULL, 'storage', 1, NOW(), NOW()),
-    ('01959f0aa4d37c0d91a7d9af9c7d1037', @default_tenant_id, 'storage.upload.temp-retention-days', '临时任务保留天数', '临时上传任务及其临时文件的保留天数，超期由定时清理任务删除', '14', 'INT', NULL, 'storage', 1, NOW(), NOW())
+    ('01959f0aa4d37c0d91a7d9af9c7d1037', @default_tenant_id, 'storage.upload.temp-retention-days', '临时任务保留天数', '临时上传任务及其临时文件的保留天数，超期由定时清理任务删除', '14', 'INT', NULL, 'storage', 1, NOW(), NOW()),
+    ('01959f0aa4d37c0d91a7d9af9c7d1040', @default_tenant_id, 'frontend.default-locale', '默认语言', '平台默认语言标签（BCP 47，如 zh-CN），前端初始化时作为默认语言下发', 'zh-CN', 'STRING', NULL, 'frontend', 1, NOW(), NOW()),
+    ('01959f0aa4d37c0d91a7d9af9c7d1041', @default_tenant_id, 'frontend.locale-options', '可选语言列表', '平台允许切换的语言标签集合，JSON 数组字符串（如 ["zh-CN","en-US"]），前端初始化与语言下拉都读这一份', '["zh-CN","en-US"]', 'STRING', NULL, 'frontend', 1, NOW(), NOW())
 AS new_values ON DUPLICATE KEY UPDATE
     param_name = new_values.param_name,
     description = new_values.description,

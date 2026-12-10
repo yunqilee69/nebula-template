@@ -250,6 +250,60 @@ describe('NebulaLayout', () => {
     expect(screen.getByRole('main')).toHaveTextContent('用户内容');
   });
 
+  it('renders sidebar, breadcrumb and tabs from i18nKey and falls back to name when empty', async () => {
+    const keyedMenuItems: NebulaMenuItem[] = [
+      { key: '/', path: '/', name: '工作台', i18nKey: 'layout.menu.dashboard' },
+      { key: '/ops', path: '/ops', name: '运维中心' },
+      {
+        key: '/system',
+        path: '/system',
+        name: '系统管理',
+        type: 'CATALOG',
+        i18nKey: 'layout.menu.systemManagement',
+        children: [
+          { key: '/system/users', path: '/system/users', name: '用户管理', i18nKey: 'auth.userManagement.title' },
+        ],
+      },
+    ];
+
+    act(() => {
+      useLocaleStore.getState().setLocale('en-US');
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/system/users']}>
+        <NebulaLayout title="Nebula Web" menuItems={keyedMenuItems}>
+          <Routes>
+            <Route path="/" element={<h1>工作台内容</h1>} />
+            <Route path="/ops" element={<h1>运维内容</h1>} />
+            <Route path="/system/users" element={<h1>用户内容</h1>} />
+          </Routes>
+        </NebulaLayout>
+      </MemoryRouter>,
+    );
+
+    const sidebar = screen.getByRole('navigation', { name: 'Main navigation' });
+    expect(within(sidebar).getByText('Dashboard')).toBeInTheDocument();
+    expect(within(sidebar).getByText('User Management')).toBeInTheDocument();
+    // i18nKey 为空：继续显示后端下发的 name
+    expect(within(sidebar).getByText('运维中心')).toBeInTheDocument();
+
+    const breadcrumb = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(breadcrumb).toHaveTextContent('System');
+    expect(breadcrumb).toHaveTextContent('User Management');
+
+    expect(screen.getByRole('tab', { name: 'User Management' })).toHaveAttribute('aria-selected', 'true');
+
+    act(() => {
+      useLocaleStore.getState().setLocale('zh-CN');
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: '用户管理' })).toHaveAttribute('aria-selected', 'true');
+    });
+    expect(screen.getByRole('navigation', { name: '面包屑' })).toHaveTextContent('用户管理');
+  });
+
   it('renders the authenticated popup announcement from the layout root', async () => {
     const popupAnnouncement: CurrentAnnouncementResp = {
       id: 'layout-announcement',

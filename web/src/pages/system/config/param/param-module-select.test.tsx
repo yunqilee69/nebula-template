@@ -47,7 +47,7 @@ describe('ParamManagementPage module selector', () => {
     const user = userEvent.setup();
     renderParamManagementPage();
 
-    await user.click(await screen.findByRole('button', { name: /新增参数/ }));
+    await user.click(await screen.findByRole('button', { name: /新\s*增/ }));
     await waitFor(() => expect(getModalByTitle('新增参数')).toBeInTheDocument());
     const modal = getModalByTitle('新增参数');
 
@@ -89,7 +89,7 @@ describe('ParamManagementPage module selector', () => {
     });
     renderParamManagementPage();
 
-    await user.click(await screen.findByRole('button', { name: /新增参数/ }));
+    await user.click(await screen.findByRole('button', { name: /新\s*增/ }));
     await waitFor(() => expect(getModalByTitle('新增参数')).toBeInTheDocument());
 
     await waitFor(() => expect(listItemsByCode).toHaveBeenCalledWith(PARAM_MODULE_DICT_CODE));

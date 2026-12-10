@@ -59,7 +59,7 @@ export function BatchAssignmentModal({
   const orgOptions = useMemo(() => orgs.map((org) => ({ label: org.name, value: org.id })), [orgs]);
   const showRoles = mode !== 'orgs';
   const showOrgs = mode !== 'roles';
-  const selectedUsersText = t('auth.assignment.selectedUsers').replace('{count}', String(selectedUserIds.length));
+  const selectedUsersText = t('auth.assignment.selectedUsers', { selectedCount: selectedUserIds.length });
   const selectedUserNamesText = selectedUserNames.join('、');
 
   async function submit() {
@@ -86,7 +86,7 @@ export function BatchAssignmentModal({
       destroyOnHidden
       footer={[
         <Button key="cancel" onClick={onCancel} disabled={submitting}>
-          {t('auth.userManagement.actions.cancel')}
+          {t('common.actions.cancel')}
         </Button>,
         <Button key="submit" type="primary" loading={submitting} onClick={() => void submit()}>
           {t('auth.assignment.actions.assign')}

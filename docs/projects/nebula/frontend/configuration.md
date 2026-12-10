@@ -114,6 +114,12 @@ frontend 模块本身还依赖参数中心中的平台级配置键。
 
 - 控制默认语言
 
+界面入口：
+
+- 「系统管理 → 高级配置」(`/system/config/general`) → **「前端」tab** → 「默认语言」
+- 参数键即 `frontend.default-locale`，字段名 `defaultLocale`，`dataType=STRING`
+- 改完保存后刷新生效；切换语言后前端请求一律携带 `Accept-Language`，后端据此返回对应语言的错误消息
+
 ### 3.5 `frontend.locale-options`
 
 作用：
@@ -124,6 +130,16 @@ frontend 模块本身还依赖参数中心中的平台级配置键。
 
 - 当前实现将它保存为 JSON 数组字符串
 - 服务层会自动规范化语言标签，并确保默认语言出现在该集合中
+
+界面入口：
+
+- 「系统管理 → 高级配置」→ **「前端」tab** → 「可选语言列表」
+- 参数键即 `frontend.locale-options`，字段名 `localeOptions`，可填 JSON 数组（如 `["zh-CN","en-US"]`）或逗号分隔（`zh-CN,en-US`）
+- 该参数是数组，`advance-config-data.ts#assignConfigValue` 有对应的数组分支；遗漏这一分支会让保存被**静默丢弃**（改了不生效、不报错）
+- 企业设置里的语言下拉读的也是这一份，与平台配置同源；新增语言（如 `ja-JP`）只需扩这个集合 + 补前端词表
+
+> `frontend.default-locale` / `frontend.locale-options` 两条参数由 `SystemParamDefinitions` 登记（模块编码 `frontend`），
+> 新装环境由 `docs/sql/init/*/02-init-data.sql` 物化；租户级生效，不存在跨租户兜底。
 
 ---
 

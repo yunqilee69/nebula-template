@@ -85,21 +85,21 @@ export function RoleWorkspace({
                       void onEditRole(role.id);
                     }}
                   >
-                    {t('auth.roleManagement.actions.edit')}
+                    {t('common.actions.edit')}
                   </Button>
                 </Access>
                 <Access permission={AUTH_BUTTON_CODES.ROLE_DELETE} fallback={null}>
                   <Popconfirm
                     title={t('auth.roleManagement.confirm.deleteTitle')}
-                    okText={t('auth.roleManagement.actions.delete')}
-                    cancelText={t('auth.roleManagement.actions.cancel')}
+                    okText={t('common.actions.delete')}
+                    cancelText={t('common.actions.cancel')}
                     onConfirm={() => {
                       close();
                       void onDeleteRole(role.id);
                     }}
                   >
                     <Button size="small" type="text" danger block icon={<DeleteOutlined aria-hidden />}>
-                      {t('auth.roleManagement.actions.delete')}
+                      {t('common.actions.delete')}
                     </Button>
                   </Popconfirm>
                 </Access>
@@ -145,7 +145,7 @@ export function RoleWorkspace({
           extra={(
             <Access permission={AUTH_BUTTON_CODES.ROLE_CREATE} fallback={null}>
               <Button type="primary" icon={<PlusOutlined />} onClick={onCreateRole}>
-                {t('auth.roleManagement.actions.create')}
+                {t('common.actions.create')}
               </Button>
             </Access>
           )}

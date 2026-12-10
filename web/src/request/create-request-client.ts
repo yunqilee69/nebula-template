@@ -1,7 +1,7 @@
 import axios, { AxiosHeaders } from 'axios';
 import type { AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 import type { RequestClientOptions } from './types';
-import { NebulaBusinessError } from './business-error';
+import { NebulaBusinessError, normalizeBusinessErrorMessage } from './business-error';
 
 export { NebulaBusinessError, isNebulaBusinessError } from './business-error';
 
@@ -22,6 +22,7 @@ const defaultBusinessErrorMessage = '接口请求出错，请联系管理员';
 
 const CLIENT_TYPE_HEADER = 'X-Client-Type';
 const TENANT_CODE_HEADER = 'X-Tenant-Code';
+const ACCEPT_LANGUAGE_HEADER = 'Accept-Language';
 const DEFAULT_CLIENT_TYPE = 'WEB';
 
 function isApiResult(value: unknown): value is ApiResultPayload {
@@ -39,8 +40,9 @@ function getApiResultCode(result: ApiResultPayload): string {
 }
 
 function getApiResultMessage(result: ApiResultPayload): string {
-  const rawMessage = result.message ?? result.msg ?? '';
-  return rawMessage.trim() || defaultBusinessErrorMessage;
+  const rawMessage = (result.message ?? result.msg ?? '').trim() || defaultBusinessErrorMessage;
+  // 后端漏配词条时 message 是 `auth.10004` 这类裸 key：显示通用文案并上报，不能让用户看到 key
+  return normalizeBusinessErrorMessage(rawMessage);
 }
 
 function showBusinessError(message: string, options: RequestClientOptions) {
@@ -124,11 +126,19 @@ export function createRequestClient(options: RequestClientOptions = {}) {
   client.interceptors.request.use((config) => {
     const retriableConfig = config as RetriableRequestConfig;
 
-    if (retriableConfig._nebulaRetry) {
-      return config;
+    const headers = AxiosHeaders.from(config.headers);
+
+    // 语言协商：每次请求都按当前 locale-store 取值，切语言后下一个请求立即生效。
+    // 刷新重试（_nebulaRetry）也走这里，避免重试请求丢掉 Accept-Language 退回后端默认语言。
+    const acceptLanguage = options.getAcceptLanguage?.();
+    if (acceptLanguage) {
+      headers.set(ACCEPT_LANGUAGE_HEADER, acceptLanguage);
     }
 
-    const headers = AxiosHeaders.from(config.headers);
+    if (retriableConfig._nebulaRetry) {
+      config.headers = headers;
+      return config;
+    }
 
     const token = options.getToken?.();
     if (token) {

@@ -200,7 +200,7 @@ export function LoginLogTable({ service }: LoginLogTableProps) {
         defaultPageSize: 20,
         showSizeChanger: true,
         showQuickJumper: true,
-        showTotal: (total) => t('loginLog.pagination.total').replace('{count}', String(total)),
+        showTotal: (total) => t('loginLog.pagination.total', { total }),
       }}
     />
   );

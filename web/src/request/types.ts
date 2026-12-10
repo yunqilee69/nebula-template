@@ -30,6 +30,11 @@ export interface RequestClientOptions {
   getToken?: () => string | null | undefined;
   /** 匿名请求使用的租户编码；已认证请求只带 Authorization，不再发送租户头。 */
   getTenantCode?: () => string | undefined;
+  /**
+   * 当前界面语言，随请求头 `Accept-Language` 上报，供后端按语言返回错误消息。
+   * 每次请求现取（而非创建时快照），切换语言后下一个请求即生效；刷新重试同样携带。
+   */
+  getAcceptLanguage?: () => string | undefined;
   refreshToken?: () => Promise<string | null | undefined>;
   onRefreshFailed?: (error: unknown) => void;
   onUnauthorized?: () => void;

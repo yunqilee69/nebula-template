@@ -57,9 +57,8 @@ export const siteMessage = {
     mandatoryTag: 'Required',
     channel: { site: 'In-app', email: 'Email', push: 'App Notification' },
     actions: {
-      refresh: 'Refresh',
-      save: 'Save Preferences',
-      reset: 'Restore Defaults',
+      /** "Restore Defaults" is a distinct action from the shared `common.actions.reset` (clear filters). */
+      resetDefaults: 'Restore Defaults',
       resetConfirmTitle: 'Restore default notification preferences?',
       resetConfirmContent: 'This clears your channel switches, restoring system defaults.',
     },

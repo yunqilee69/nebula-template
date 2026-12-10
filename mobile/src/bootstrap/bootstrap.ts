@@ -5,6 +5,8 @@ import type {
   MenuTreeResp,
 } from '../../../packages/client-sdk/index.ts';
 import { createFallbackInit, mergeInitWithDefaults } from './init-defaults.ts';
+import { applyInitI18n, startMobileI18n } from './i18n-bridge.ts';
+import type { InitI18nResult } from './i18n-bridge.ts';
 
 /** 启动引导依赖（由 App 壳注入真实实现，便于测试）。 */
 export interface BootstrapDeps {
@@ -14,6 +16,13 @@ export interface BootstrapDeps {
   fetchCurrentUser: () => Promise<CurrentUserResp>;
   /** init 失败时的观测回调（上报诊断），不影响兜底流程。 */
   onInitFallback?: (error: unknown) => void;
+  /**
+   * init 到达后的 i18n 应用钩子（语言校正 + 覆写按 version 合并）。
+   *
+   * <p>默认接移动端 i18n 层；测试可注入假实现。钩子抛错<b>不得</b>影响引导
+   * （文案层出问题也要能进主界面）。</p>
+   */
+  applyI18n?: (init: FrontendInitResp) => void | Promise<void>;
 }
 
 /** 启动引导结果。 */
@@ -30,6 +39,8 @@ export interface BootstrapResult {
    * 供推送 SDK 初始化流程消费。
    */
   push?: FrontendPushInitResp;
+  /** init 触发的 i18n 应用结果（语言 + 覆写比对）；init 走兜底时为 `undefined`。 */
+  i18n?: InitI18nResult;
 }
 
 /**
@@ -43,6 +54,9 @@ export interface BootstrapResult {
  * </ul></p>
  */
 export async function runBootstrap(deps: BootstrapDeps): Promise<BootstrapResult> {
+  // 首屏之前先把上次的语言与覆写快照（本地缓存）同步套用，避免二次跳变
+  startMobileI18n();
+
   let init: FrontendInitResp;
   let initFromFallback = false;
 
@@ -54,6 +68,11 @@ export async function runBootstrap(deps: BootstrapDeps): Promise<BootstrapResult
     init = createFallbackInit();
   }
 
+  // 语言与覆写跟随 init（启动与登录后各一次），不新增任何请求
+  const i18nResult = initFromFallback
+    ? undefined
+    : await applyInitI18nSafely(deps, init);
+
   const currentUser = await deps.fetchCurrentUser();
 
   return {
@@ -64,5 +83,28 @@ export async function runBootstrap(deps: BootstrapDeps): Promise<BootstrapResult
     roleCodes: currentUser.roleCodeList ?? [],
     menuTree: currentUser.menuList ?? [],
     push: init.push,
+    ...(i18nResult ? { i18n: i18nResult } : {}),
   };
+}
+
+/**
+ * 应用 init 的 i18n 副作用：失败只降级为「界面用基线」，不影响引导流程。
+ *
+ * <p>典型失败场景：i18next 初始化异常、存储实现抛错；此时语言回退默认、覆写不合并。</p>
+ */
+async function applyInitI18nSafely(
+  deps: BootstrapDeps,
+  init: FrontendInitResp,
+): Promise<InitI18nResult | undefined> {
+  try {
+    if (deps.applyI18n) {
+      // 注入的钩子只负责副作用，不返回比对结果
+      await deps.applyI18n(init);
+      return undefined;
+    }
+    return await applyInitI18n(init);
+  } catch {
+    // 文案层失败不阻塞引导：语言回退默认、覆写保持基线/缓存
+    return undefined;
+  }
 }

@@ -162,7 +162,7 @@ describe('ParamManagementPage', () => {
     const user = userEvent.setup();
     const service = renderParamManagementPage();
 
-    await user.click(await screen.findByRole('button', { name: /新增参数/ }));
+    await user.click(await screen.findByRole('button', { name: /新\s*增/ }));
     await waitFor(() => expect(getModalByTitle('新增参数')).toBeInTheDocument());
     const modal = getModalByTitle('新增参数');
 
@@ -187,7 +187,7 @@ describe('ParamManagementPage', () => {
     const user = userEvent.setup();
     const service = renderParamManagementPage();
 
-    await user.click(await screen.findByRole('button', { name: /新增参数/ }));
+    await user.click(await screen.findByRole('button', { name: /新\s*增/ }));
     await waitFor(() => expect(getModalByTitle('新增参数')).toBeInTheDocument());
     const modal = getModalByTitle('新增参数');
 
@@ -257,7 +257,7 @@ describe('ParamManagementPage', () => {
     const user = userEvent.setup();
     const service = renderParamManagementPage();
 
-    await user.click(await screen.findByRole('button', { name: /新增参数/ }));
+    await user.click(await screen.findByRole('button', { name: /新\s*增/ }));
     await waitFor(() => expect(getModalByTitle('新增参数')).toBeInTheDocument());
     const modal = getModalByTitle('新增参数');
 
@@ -361,7 +361,7 @@ describe('ParamManagementPage', () => {
     const user = userEvent.setup();
     const service = renderParamManagementPage();
 
-    await user.click(await screen.findByRole('button', { name: /新增参数/ }));
+    await user.click(await screen.findByRole('button', { name: /新\s*增/ }));
     await waitFor(() => expect(getModalByTitle('新增参数')).toBeInTheDocument());
     const modal = getModalByTitle('新增参数');
     const paramKeyInput = within(modal).getByPlaceholderText('请输入参数键');

@@ -6,13 +6,10 @@ export const storageManage: NebulaStorageManageMessages = {
     files: 'Formal files',
     uploadTasks: 'Temporary upload tasks',
   },
+  /** Standard verbs all come from `common.actions.*`; only semantically distinct actions stay here. */
   actions: {
-    refresh: 'Refresh',
-    search: 'Search',
-    reset: 'Reset',
     download: 'Download',
     share: 'Share',
-    delete: 'Delete',
     upload: 'Upload temporary file',
     deleteTask: 'Delete temporary task',
   },
@@ -69,9 +66,9 @@ export const storageManage: NebulaStorageManageMessages = {
   },
   confirm: {
     deleteTitle: 'Delete file',
-    deleteContent: 'Delete "{fileName}"? Only this record is removed; the content is kept while other records still reference it.',
+    deleteContent: 'Delete "{{fileName}}"? Only this record is removed; the content is kept while other records still reference it.',
     deleteTaskTitle: 'Delete temporary upload task',
-    deleteTaskContent: 'Delete temporary upload task "{fileName}" and its temporary content? Bound formal files will not be deleted or affected.',
+    deleteTaskContent: 'Delete temporary upload task "{{fileName}}" and its temporary content? Bound formal files will not be deleted or affected.',
   },
   feedback: {
     loadFailed: 'Failed to load files',
@@ -79,7 +76,7 @@ export const storageManage: NebulaStorageManageMessages = {
     downloadFailed: 'Download failed',
     shareMissingUrl: 'Failed to create the share link',
     shareFailed: 'Failed to create the share link',
-    shareCopied: 'Share link copied, valid until {expireAt}',
+    shareCopied: 'Share link copied, valid until {{expireAt}}',
     deleteSuccess: 'Deleted',
     deleteFailed: 'Delete failed',
     uploadSuccess: 'Temporary file uploaded',

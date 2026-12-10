@@ -11,7 +11,41 @@ format: md
 
 ## [Unreleased]
 
+### ⚠️ 破坏性变更（Breaking）
+
+- `nebula-base-common`：**`IErrorInfo` 契约收缩，`BusinessException` 不再携带 `defaultMessage`**。错误码从此只描述「哪个模块的哪个错误码」，文案只存在于 `i18n/{module}/messages_*.properties`（或运行期覆写）：
+  - `IErrorInfo` 只剩 `getModule()` / `getCode()` / `getMessageKey()`，**`getMessage()` 已删除**；16 个实现枚举（285 个常量）同步删掉 `message` 字段与带文案的构造参数，行尾注释保留 properties 原文便于阅读；
+  - `BusinessException` 删除 `defaultMessage` 字段及全部相关传参，改为 `super(errorInfo.getMessageKey(), cause)`；
+  - 双参构造器 `new BusinessException(code, message)` 更名为 **`BusinessException.raw(code, translatedMessage)`**，语义是「跨服务拿到的、对方已经翻译好的文案，原样透传不二次翻译」——`RemoteServiceSupport` 等远程调用处已改用该路径；
+  - 解析语义固定为**覆写 → 基线 → key**：缺词条时 `ApiResult.message` 返回 key 本身（如 `auth.10004`），这是漏配信号；前端把裸 key 换成通用兜底文案「系统繁忙，请稍后重试」并上报，**不做本地化补偿**；
+  - **升级影响**：本仓库内调用方已全部改造；仓库外若有代码实现 `IErrorInfo`（必须实现 `getMessage()`）、依赖 `BusinessException#getDefaultMessage()` 或使用 `new BusinessException(code, message)`，升级后**编译期即失败**，需按上文改名/改实现。裸 key 在生产日志与浏览器控制台可见，属于刻意的可观测性设计，不要把它当缺陷兜回去。
+
 ### Added
+
+- 构建 / 发布：**新增内网私服快照通道，日常构建不再消耗 Maven Central 发布额度**。主干版本切到 `0.4.0-SNAPSHOT`，由内网 Jenkins 的 `nebula-snapshot` 流水线（仓库根 `Jenkinsfile`）在 master 推送后构建并发布到 Nexus `maven-snapshots`；正式版仍由 `v*` 标签触发 `release.yml` 发到 Central。根 `pom.xml` 与 `nebula-dependency` 同步改造：
+  - `maven-deploy-plugin` 的 skip 从字面量 `true` 改为 `${maven.deploy.skip}`——字面量写法无法被 `-Dmaven.deploy.skip=false` 覆盖，私服通道会静默失效；
+  - `central-publishing-maven-plugin` 从主 build 移入 `release` profile。它带 `extensions=true`，一旦出现在生效模型里，`DeployLifecycleParticipant` 就会清掉 `default-deploy` 绑定并注入 `publish`，放在主 build 时即使 `skip=false` + 配好 `distributionManagement` 也发不出任何文件（已实测）；
+  - 新增 `private-deploy` profile 承载 `distributionManagement`，只配 `snapshotRepository`（正式版本号误跑会快速失败），URL 由 `-Dnexus.snapshot.url` 注入，公开仓库里不出现任何内网地址；
+  - 每个 jar 的 `MANIFEST.MF` 增加 `Nebula-Version` / `Nebula-Build-Commit`，快照可以反查构建提交（快照内容随时间变化，没有这个标记无法定位问题版本）；
+  - `release.yml` 增加快照版本守卫，`-SNAPSHOT` 直接失败并提示走内网流水线。
+  - 接入方式、消费端 settings 与排障见 [`artifact-repositories.md`](./artifact-repositories.md)。
+- `nebula-frontend` / `nebula-base-web` / `nebula-auth` / `web` / `docs/sql`：**文案从代码变成数据——国际化运行期改造**。四条链路互不加载对方资源：后端错误消息（classpath bundle + `sys_i18n_message.scope=BACKEND`）、前端界面文案（`web/src/i18n/locales/*` + `scope=FRONTEND`）、平台语言参数（`frontend.*`）、菜单/按钮名称（`i18n_key`）。
+  - **新表 `sys_i18n_message`**（`tenant_id + scope + message_key + locale` 唯一键，`scope` 取 `FRONTEND` / `BACKEND`，`module_code` 对 `BACKEND` 是后端模块名、对 `FRONTEND` 是前端 namespace），归属 `nebula-frontend`、沿用 `sys_` 系统级前缀；只存差异、**不 seed 全量**，读不到即走基线，因此不需要 `TenantDataProvisioner`。
+  - **`FRONTEND` 覆写没有独立接口**：它随既有匿名端点 `GET /api/frontend/init` 的 `i18n` 节点（`{ version, namespaces }`）一次下发，前端启动时先同步套用 localStorage 缓存，init 返回后比对 `version`，变化才按 namespace 深合并并回写缓存；文案管理页保存/删除后本页签局部合并即生效，其他页签与其他设备靠下一次 init 自然生效（不引入 SSE / WebSocket / EventSource / 定时轮询，也没有 i18n 专属探测请求）。
+  - **管理接口**：`GET/PUT/DELETE /api/i18n/messages`（`scope` 必填，`BACKEND` 校验 key 在基线）、`GET /api/i18n/baseline-keys`、`GET /api/i18n/internal/backend-overrides`（服务间签名，供 `-remote` 取 `BACKEND` 覆写）。网关新增 `/api/i18n/**` 路由，`/api/i18n/internal` 已登记进 `InternalRequestSigner` 与网关 `InternalPathBlockFilter`（经网关访问直接 404）。
+  - **新菜单**「高级配置 → 国际化文案」（`/system/config/i18n`，component `I18nMessageManagementPage`，按钮码 `FRONTEND_I18N_MESSAGE_EDIT`、接口码 `FRONTEND_I18N_MESSAGE_QUERY`）：双 tab（界面文案 / 错误消息），按 `scope/locale/module/keyword` 筛选、并排显示基线原文，删除即恢复基线；保存/删除后本租户覆写缓存整体失效。
+  - **SPI 与装配**：`nebula-base-web` 新增 `I18nOverrideProvider`（`base-web` 只定义、不实现、不依赖业务模块）与 `NebulaMessageSource`；`-core` 与 `-remote` 各一份实现并都委托 `II18nMessageService`，微服务部署下覆写同样生效。实现内部吞异常并记 warn（防「异常处理器再次进入消息源」的递归），provider 用 `ObjectProvider` 延迟取用、不开事务（防循环依赖与回滚后解析）。
+  - **basename 自动化**：`NebulaWebAutoConfiguration` 用 `PathMatchingResourcePatternResolver` 扫 `classpath*:i18n/*/messages*.properties` 生成 basenames，新增 bundle 无需改 Java；`nebula.web.message-basenames` 降级为**显式追加**项。
+  - **CI 护栏** `scripts/i18n-check.sh`（bash + 内嵌 python3，零构建、秒级）：G1 枚举码 ↔ 词条双向对齐、G2 每个 bundle 中英 key 集合相等且文件成对、G3 中英 `{n}` 占位符集合一致、G4 所有 bundle 均被扫描清单覆盖。当前仓库 285 个常量 / 14 个 bundle / 289 条词条全绿。
+  - **补齐词条**：新增 `i18n/audit`（3 条）、`i18n/auth-github`（9 条）、`i18n/auth-wechat`（15 条）三个 bundle，其余按 G1 逐条补齐，中英成对。
+  - **配置项**：新增 `nebula.web.i18n.allow-override`（覆写总开关，默认 `true`，关闭后直接走基线）；`nebula.web.default-locale` 保留（`zh-CN`，请求未带 `Accept-Language` 时的默认语言）。
+  - **平台语言参数上架**：新增系统参数 `frontend.default-locale` / `frontend.locale-options`，界面入口在「高级配置 → 前端」tab；`localeOptions` 是数组，`advance-config-data.ts#assignConfigValue` 补了对应分支。
+  - **SQL 交付**：`docs/sql/init/{mysql,postgresql}/01-init-structure.sql` 加 `sys_i18n_message` 建表与 `auth_menu` / `auth_button` 的 `i18n_key` 列，`02-init-data.sql` 加两条参数、i18n 菜单与两个权限码；存量库走 `docs/sql/unreleased/{mysql,postgresql}/12-i18n-message.sql` 与 `13-auth-menu-button-i18n-key.sql`。
+- `nebula-auth` / `docs/sql`：**菜单/按钮支持多语言**。`auth_menu` / `auth_button` 各新增可空列 `i18n_key VARCHAR(150)`，前端渲染 `i18nKey ? t(i18nKey) : name`：有 key 走词表、为空用 `name`，**存量行保持 `NULL`，行为不变、无需数据回填**。后端只存 key 字符串并做 `@Size(max = 150)` 约束，**不校验存在性**（后端拿不到前端词表），候选 key 由前端编辑页的 `I18nKeyPicker` 从本地基线枚举保证。菜单名因此不需要第三条覆写通道：它指向的 key 被租户覆写后自动生效。
+- `web`：**前端词表换成 i18next + react-i18next**，11 个 namespace（`common` / `layout` / `auth` / `system` / `tenantSettings` / `scheduler` / `audit` / `onlineUser` / `loginLog` / `siteMessage` / `storageManage`），key 形态 `{namespace}.{group}.{element}`，调用点仍写完整点分路径（按首段路由 ns）；`parseMissingKeyHandler` 返回 key 本身，漏配在界面上即可见。插值统一走 i18next：`{{var}}` + 传参，原先手写的 `.replace('{...}')` 拼接全部改为传参（`grep -rn "\.replace('{" web/src` 已归零），5 处 `{count}` 改名为 `{{total}}` / `{{selectedCount}}`（`count` 是 i18next 的复数保留键，直接加花括号会触发 plural 逻辑）；`common` 命名空间补齐标准动词与状态/空态/分页词条，并把模块内重复的标准动词（`create` / `edit` / `delete` / `save` / `cancel` / `search` / `reset` / `refresh` / `export`）收敛到 `common.actions.*`——覆写 `common.actions.delete` 即全站删除按钮同变；`重置密码` / `批量删除` 这类是不同动作而不是不同措辞，继续保留模块 key。
+- `docs`：新增 `docs/projects/nebula/design/i18n-runtime-plan.md`（实施计划）与 `i18n-runtime.md`（设计稿），同步 `docs/spec/07-exception.md`（异常契约、覆写解析、`i18n-check` 护栏）、`04-database.md`（`nebula-frontend` 的 `sys_i18n_message`、`auth_menu`/`auth_button` 的 `i18n_key`）、`12-multitenancy.md`（租户级表清单与「国际化文案」入口）、`10-config.md`（`nebula.web.i18n.*` 与 basename 新语义）、`frontend/configuration.md`（`frontend.*` 的界面入口）、`frontend/design-and-implementation.md`（i18n 约定：ns 对应、key 形态、`common` 三规则、占位符与 `Accept-Language`、菜单 `i18n_key`）。
+
+- `nebula-storage`：**正式文件支持业务主体归属和原子变更**。`sourceId` 改为业务主体 ID（客户、知识库、合同等），不再从当前用户或当前租户推导；租户边界仍由租户上下文处理。新增 `IStorageService#applyFileChanges`，一次事务内转正新增临时文件并释放旧正式文件，可选择写入 `sourceEntity/sourceId/sourceType`，或不写归属而只返回 `fileId`。不写归属时，`source_entity` 与 `source_id` 落占位值 `__unbound__`，按主体查询和释放都不会把它当成业务归属。上传接口继续直接返回 `UploadTaskDetailDto`。补充按 `taskId`、`fileId` 的批量查询。绑定不再校验上传人。不做上传前按哈希跳过传输的秒传。
 
 - `nebula-auth` / `web` / `docs`：**登录页页脚支持租户级配置**。`auth_tenant.branding_json` 新增 `footerCopyright`、`footerIcp`、`footerContactEmail`、`footerContactPhone`、`footerWebsite` 五个字段，随公开品牌接口 `/api/frontend/init` 下发；租户资料里的 `contactEmail` / `contactPhone` / `website` / `address` 等私有字段仍不对外，只有这五项显式配置的页脚内容会公开。「高级配置 → 企业信息」在「品牌资料」之后新增「登录页页脚」分组，可维护版权文案、备案号、页脚联系邮箱/电话与官网，清空即删除对应项；官网必须是 `http(s)` 绝对地址。登录页页脚按配置渲染可点击链接（备案号跳工信部、邮箱 `mailto:`、电话 `tel:`、官网新窗口），未配置版权时回落到 `© 年份 企业名称`；无 DDL 变更。
 
@@ -35,10 +69,32 @@ format: md
   - 顺带修复：`ConfigurableStorageContentRepository` 的按租户缓存用 `TenantIdResolver.resolve()` 结果作 key，解析为 `null` 时会抛 NPE，现回退到既有的空串键。
 - `nebula-notify` / `web` / `docs/sql`：**通知记录支持批量删除**。此前通知记录页只能看不能清，投递日志会无限堆积。新增 `DELETE /api/notify/records/batch`（请求体 `{"ids": [...]}`，返回**实际删除条数**，不是提交条数——勾选后记录可能已被其他管理员删掉）、服务方法 `INotifyService#removeNotifyRecords`（local + remote 双实现）、前端 `notifyService.deleteNotifyRecords`，列表加勾选列与「批量删除」按钮（`Popconfirm` 二次确认，按 1~N 条如实回执）。删除范围是「记录 + 该记录下的逐设备推送明细」（`sys_notify_push_record_detail` 只按 `record_id` 关联、无外键，必须级联清理否则留孤儿行）；**已投递的站内信不随记录删除**——那是接收人收件箱里的消息，不属排障日志。新增按钮权限码 `NOTIFY_RECORD_DELETE`（菜单「通知记录」），`init/02-init-data.sql` 与 `unreleased/03-notify-record-delete-button.sql` 均已补登记并给 `ADMIN` 授权；无 DDL 变更。
 - `nebula-storage` / `docs`：腾讯云 COS 新增 `endpoint` 配置（env `NEBULA_STORAGE_TENCENT_COS_ENDPOINT`，租户级复用 `storage.backend.endpoint`）；留空仍按 region 推导官方域名，非空时正式区读写与预签名直链统一走该自定义域名，`region` 仍必填；上传与分片只写本地临时区不受影响；无 DDL、无前端改动。
-- `nebula-storage` / `web` / `docs`：**临时上传任务管理生命周期已确认**。绑定成功后保留上传任务、分片记录和 temp 内容，并把任务 `updateTime` 更新为新的保留期基线；不再发布 `StorageUploadTaskBoundEvent`，也不再由绑定处理器立即清理。`storage.upload.task.cleanup` 后续扫描过期的 `COMPLETED` 任务，删除 temp 主内容、分片内容及任务/分片元数据；管理页面支持查看任务元数据并手动删除临时任务，但删除永远不触碰 `storage_file` 或正式文件内容。绑定阶段已有的正式内容复用不等于“秒传”，上传前按哈希跳过传输仍是未来范围。
+- `nebula-storage` / `web` / `docs`：**临时上传任务管理生命周期已确认**。绑定成功后保留上传任务、分片记录和 temp 内容，并把任务 `updateTime` 更新为新的保留期基线；不再发布 `StorageUploadTaskBoundEvent`，也不再由绑定处理器立即清理。`storage.upload.task.cleanup` 后续扫描过期的 `COMPLETED` 任务，删除 temp 主内容、分片内容及任务/分片元数据；管理页面支持查看任务元数据并手动删除临时任务，但删除永远不触碰 `storage_file` 或正式文件内容。转正阶段已有的正式内容复用不等于上传前跳过传输；后者已明确不做。
+
+### Fixed
+
+- `nebula-param` / `nebula-storage`：**修掉两处让默认构建全红的缺陷**（此前发布流水线用 `-DskipTests` 绕开，快照通道恢复"测试不过不发布"后暴露）。
+  - `param`：`GeneralConfigController` 注入的是 Jackson 2 的 `com.fasterxml.jackson.databind.ObjectMapper`，而 Spring Boot 4 只装配 Jackson 3（`tools.jackson`），应用上下文启动即失败（`NoSuchBeanDefinitionException`），`SystemParamIntegrationTest` 3 个用例全红。新增 `ParamJacksonAutoConfiguration` 按需补一个 Jackson 2 实例，做法与 `nebula-frontend` 的 `FrontendJacksonConfiguration` 一致；对外 REST 序列化仍由 Jackson 3 承担。
+  - `storage`：`applyFileChanges(additions, fileIds)`（按 fileId 释放、不声明归属）把绑定落库用的 `__unbound__` 占位当成了"声明归属"传给释放逻辑，任何已绑定文件都会被判 `SOURCE_MISMATCH`（`shouldReleaseSharedContentOnlyAfterLastReference` / `shouldTreatRepeatedReleaseAsNotFound` 等用例红）。释放逻辑现在只在调用方真的声明了归属时才校验 source；同批把分片上传用例的分片内容补足到声明的 10MB（原先声明 10MB 只传 10 字节，命中 `24039` 大小校验）。
+- `nebula-base-web` / `web` / `nebula-frontend` / `nebula-gateway-service`：**i18n 链路上暴露的 6 个缺陷一并修掉**。
+  - **浏览器端请求从不带 `Accept-Language`**：`create-request-client.ts` 只设 `Authorization` / `X-Tenant-Code` / `X-Client-Type`，后端 i18n 对 web 端恒返回中文，整条链路在浏览器上等于没生效。改为请求拦截器每次从 `locale-store` 取值写 `Accept-Language`（含 token 刷新后的重试请求），并补请求层单测。
+  - **`localeOptions` 被静默丢弃**：「高级配置」的 `assignConfigValue` 只有 boolean / number / string 分支且无 `default`，数组类型的可选语言列表保存后不生效也不报错。补数组分支（编辑框支持逗号分隔或 JSON 数组）并加单测。
+  - **网关缺 `/api/i18n/**` 路由**：微服务部署下覆写接口与新管理页 404；已补路由，并把 `/api/i18n/internal` 同时登记进签名器与网关拦截前缀。
+  - **`crypto` bundle 从未被加载**：`messageBasenames` 硬编码 10 条、漏了 `classpath:i18n/crypto/messages`，7 条词条一直靠枚举兜底文案「看起来正常」。改为扫描 `classpath*:i18n/*/messages*.properties` 后一次性根治，并由 `scripts/i18n-check.sh` 的 G4 兜住同类漏注册。
+  - **「高级配置 → 前端」tab 永不渲染**：`TAB_CONFIGS` 里该 tab 的 `fields` 为空，`hasTabParams()` 判 false 后被 `getVisibleTabs()` 过滤，`frontend.*` 参数在界面上根本不存在。补上 `defaultLocale` / `localeOptions` 两个字段后 tab 自动出现，企业设置的语言下拉也改为读同一份 `localeOptions`。
+  - **≥44 个错误码没有词条**（`audit`、GitHub/微信 OAuth2 三个模块完全缺 bundle，其余零散缺失）：补齐后当前 285 个常量全部有中英词条，英文环境不再返回中文。
+- `nebula-storage`：**收紧临时任务、内容复用和下载边界**。
+  - 上传失败用独立事务把任务标成 `FAILED`，外层回滚不会抹掉这个状态。临时任务清理除了过期的 `COMPLETED`，也清理长时间停在 `INIT`、`UPLOADING`、`FAILED` 的任务。
+  - 转正前按 `fileHash + fileSize` 锁定一条可复用正式文件（`FOR UPDATE LIMIT 1`）。`storage_file` 增加唯一索引 `(tenant_id, upload_task_id)`，同一上传任务不会并发落成两条正式文件。存量库见 `docs/sql/unreleased/{mysql,postgresql}/11-storage-file-upload-task-unique.sql`，执行前需确认没有重复行。
+  - 签名下载次数不再因缓存未命中从 0 重新计数，达到上限后继续拒绝，不再把已耗尽的计数清掉。计数仍是进程内的，多实例之间不共享。
+  - 文件系统存储键必须落在配置的根目录内；带其它租户前缀、`..`、反斜杠或空字符的键会被拒绝。代理下载和内部品牌资源下载共用同一套文件名响应头。
+  - 浏览器直接预览只放行可安全内联的类型，其余类型改为下载。
 
 ### Changed
 
+- 构建 / 发布：**模板仓同步改为 master 每次提交触发**（此前只在打 `v*` tag 时同步）。下游 fork 每次 merge `upstream/main` 就能拿到最新前端代码与后端源码；`backend/pom.xml` 的 `<nebula.version>` 仍锁在最近正式版（打 tag 时取 tag 版本），保证公开模板仓的 fork 用户能从 Maven Central 解析依赖。
+  - 发版提交那一刻版本还没上 Central 时，master 触发的同步会在 1 分钟内快速确认并**跳过本次同步**（tag 流水线会把同一份代码同步过去），不会占用 runner 干等一小时；tag/手动触发仍保留 60 分钟等待窗口。
+  - 同一个 tag 会同时触发 master 与 tag 两次运行，两者都要写模板仓 `main`，已加 `concurrency: sync-nebula-template` 串行，避免并发推送撞非快进。
 - `nebula-auth` / `nebula-frontend` / `nebula-storage` / `web` / `control` / `packages/client-sdk` / `docs/spec`：**下线独立的「登录页 Logo」资源位，登录页直接复用企业 Logo**。企业 Logo 已是 1:1，登录页再维护一份 3:1 横版只是多一次上传和一处不一致；认证页现在渲染 `auth_tenant.logo`（40px 高）+ 登录页标题。企业资料的图片资源位从 4 个减为 `logo` / `favicon` / `login-background` 3 个，`branding_json` 不再写入 `loginLogo`，公开品牌接口的 `assetUrls` 同步去掉 `login-logo`。存量 `branding_json` 里的 `loginLogo` 由 `TenantBrandingConfig` 的 `@JsonIgnoreProperties(ignoreUnknown = true)` 忽略，不会让整份品牌配置解析失败；已上传的登录页 Logo 文件不会被自动删除，需要清理时可在存储管理页手动处理。
 - `web`：**登录页改为 Ant Design Pro 风格，并让「自动登录」真正生效**。去掉卡片与页面渐变块，所有认证页（登录、注册、找回密码、绑定、邀请、OAuth 回调）共用一块 420px 宽、`backdrop-filter` 半透明面板，企业背景图可直接透出；头部 Logo 与系统标题同行、副标题居中在下方。登录页页签只保留「账号密码登录 / 手机号登录」，平台账号、邮箱、GitHub、微信与扩展登录收进「其他登录方式」圆形图标行（带 Tooltip）；点击平台账号/邮箱在原位展示表单并给出「返回」，GitHub 仍直接跳转；输入框补用户名/锁图标，账号密码表单下新增「自动登录 + 忘记密码」行，登录按钮整宽。自动登录勾选时令牌写 `localStorage`、取消时写 `sessionStorage`（`nebula-web.token-persistence` 标记当前选择），刷新令牌沿用选择不会被悄悄升级；默认勾选，行为与改造前一致。
 - `nebula-auth` / `nebula-frontend` / `nebula-storage` / `web` / `docs/spec`：**公开品牌资源与租户解析边界收紧**。`/api/frontend/init` 与 `/api/frontend/brand-assets/{slot}` 仅在精确公开路径上允许匿名品牌兜底，裸基域或未知子域只使用 ACTIVE 的配置默认租户；显式无效租户选择不回退，普通 API 严格要求有效租户上下文。品牌资源只通过 `logo`、`favicon`、`login-background` 三个固定槽位 URL 提供，缺失或非法资源返回真实 HTTP `404`；通用 `/api/storage/download` 继续要求登录态、`STORAGE_FILE_QUERY` 权限和当前租户归属校验，不因品牌接口而公开任意文件。
@@ -54,8 +110,8 @@ format: md
 - `nebula-storage` / `nebula-auth` / `web` / `mobile` / `packages/client-sdk`：**文件绑定重构——绑定只在后端业务保存流程内完成（破坏性变更）**。此前文件绑定是「上传成功后前端立刻二次调用」的独立步骤，正确性依赖前端时序：会在业务保存成功之前就产生正式文件，且缺幂等、缺归属校验。本次改为：
   - **删除公共端点 `POST /api/storage/upload-tasks/{taskId}/bind`**，同时删除 `StorageFeignClient` 中 `POST /files/by-source` 的声明（服务端从未实现该端点，remote 模式调用是 latent 404，按「删声明不补实现」处理）。`/api/storage/**` 其余接口不变。
   - 业务保存接口改用 `uploadTaskIds`：`PUT /api/auth/profile` 收 `{"uploadTaskIds":{"avatar":["<taskId>"]}}`（唯一合法 key 为 `avatar`，且必须恰好 1 个）；`PUT /api/auth/tenant/profile` 收 `logo` / `favicon` / `login-background` 三个资源位（各恰好 1 个）。绑定与用户/租户资料保存在同一事务内，绑定失败整单回滚；多值或未知资源位分别返回 `10033`（个人）/ `19024`（租户）。不传 `uploadTaskIds` 时行为与改造前完全一致。
-  - 归属由服务端派生，客户端不可传入：`sourceScope=USER` → `sourceId=当前用户`，`TENANT` → `sourceId=当前租户`；内部命令 `BindUploadTasksCommand` 从契约上不含 `sourceId` 字段。批量绑定走新内部端点 `POST /api/storage-internal/upload-tasks/bind`（服务间 HMAC 签名认证、不登记网关路由、不使用用户权限码），一次最多 10 个 `taskId`，返回顺序与入参一致，整批同一事务；幂等键为 `taskId`（重复绑定返回原 `fileId`，改归属 `24003`，上传人不符 `24029`，超上限 `24030`），失败不再把任务置 `FAILED`、可重试。
-  - `getStorageFileBySource` 在同一归属存在多条正式文件时不再抛 `IllegalStateException`（违反异常规范），改为返回最新一条（`create_time DESC, id DESC`）。
+  - 归属由调用的业务服务传入：`applyFileChanges(sourceEntity, sourceId, additions, removedFileIds)` 写入该主体，待删文件也必须属于该主体；两个归属参数都为空时只返回 `fileId`，记录上写占位值 `__unbound__`。服务间走 `POST /api/storage-internal/files/changes`（HMAC 签名、不登记网关路由、不使用用户权限码）。一次最多 10 个新增，返回顺序与入参一致，整批同一事务；幂等键为 `taskId`（重复转正返回原 `fileId`，改归属 `24003`，超上限 `24030`），失败不再把任务置 `FAILED`、可重试。不校验上传人。
+  - 按归属查询改为 `listStorageFiles`，返回该主体下的正式文件列表（`create_time DESC, id DESC`）。同一资源位可以有多条，需要当前一条时取列表首项；不再提供只返回单条、多条就抛异常的查询。
   - 前端 / 移动端 / 共享包移除 bind 能力：`web/src/api/storage.ts`、`web/src/types/storage.ts`、`mobile/src/storage/upload-service.ts`、`packages/client-sdk` 中的 `bindUploadTask` 与 `BindUploadTaskReq` 全部删除；`ne-upload` 组件改为「上传后返回 `taskId` + 本地预览，业务保存时提交 `uploadTaskIds`」。
   - **升级注意事项**：仓库内调用方已全部改造；仓库外自研前端、脚本或第三方集成若仍在调 `POST /api/storage/upload-tasks/{taskId}/bind`，**会直接 404**，必须改为在业务保存接口提交 `uploadTaskIds`（已确认仓库外无调用方，因此不做 deprecated 过渡）。remote 模式下「绑定成功但业务保存失败」会遗留无人引用的正式文件（local 模式同事务无此问题），属已知残余风险，靠上传临时区保留期与运维核对处理。
 - `web` / `nebula-auth`：**企业 OAuth2 配置从「看起来能配」变成「配了就生效」**。此前企业设置里的第三方登录表单只有 Provider/渠道必填，Client ID、Secret、回调地址等真正必需的字段既无必填标识也无用途说明；`TenantOAuth2ProviderConfigResolver` 在单租户下直接返回 `null`，界面保存的凭据从未被读取；`frontendCallbackUri` 保存成功但 Controller 启动时固定吃 YAML，登录后的 302 仍跳 YAML 里的前端承接页。本次改造：

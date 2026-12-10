@@ -3,14 +3,11 @@ import type { NebulaSystemMessages } from '../../types';
 export const system: NebulaSystemMessages = {
   config: {
     dict: {
+      /** Standard verbs all come from `common.actions.*`; only semantically distinct actions stay here. */
       actions: {
         createType: 'Create Dictionary Type',
         createItem: 'Create Dictionary Item',
         items: 'Items',
-        edit: 'Edit',
-        delete: 'Delete',
-        save: 'Save',
-        cancel: 'Cancel',
       },
       columns: {
         code: 'Dictionary Code',
@@ -73,12 +70,8 @@ export const system: NebulaSystemMessages = {
       },
     },
     param: {
+      /** Standard verbs all come from `common.actions.*`; only semantically distinct actions stay here. */
       actions: {
-        create: 'Create Parameter',
-        edit: 'Edit',
-        delete: 'Delete',
-        save: 'Save',
-        cancel: 'Cancel',
         revealValue: 'Reveal Value',
         hideValue: 'Hide Value',
       },
@@ -156,7 +149,6 @@ export const system: NebulaSystemMessages = {
     },
     notify: {
       actions: {
-        create: 'Create Template', edit: 'Edit', delete: 'Delete', save: 'Save', cancel: 'Cancel', refresh: 'Refresh',
         view: 'View', retry: 'Retry', close: 'Close', addUser: 'Add User', addRole: 'Add Role', addOrg: 'Add Organization',
         selectUser: 'Select User', selectOrg: 'Select Organization',
         remove: 'Remove', previewSend: 'Preview and Send', confirmSend: 'Confirm Send', acknowledge: 'Got It', viewAll: 'View All Messages',
@@ -225,6 +217,75 @@ export const system: NebulaSystemMessages = {
         noCustomVariables: 'No custom variables found', customVariableInput: 'Provided through template parameters when sending', systemVariable: 'System', yes: 'Yes', no: 'No',
         draft: 'Draft', published: 'Published', withdrawn: 'Withdrawn', success: 'Success', failed: 'Failed', noRecords: 'No send records',
         selectedSourceSummary: 'Duplicate users are merged by user ID before sending', inboxDescription: 'Review site notifications and follow up on unread messages', selectMessage: 'Select a message to view details',
+      },
+    },
+    i18n: {
+      title: 'Message Overrides',
+      tabs: {
+        frontend: 'UI Messages',
+        backend: 'Error Messages',
+      },
+      filters: {
+        locale: 'Language',
+        module: 'Module',
+        keyword: 'Keyword',
+        keywordPlaceholder: 'Search key or text',
+      },
+      columns: {
+        messageKey: 'Key',
+        locale: 'Language',
+        module: 'Module',
+        content: 'Override',
+        baseline: 'Baseline',
+        remark: 'Remark',
+        updateTime: 'Updated At',
+        actions: 'Actions',
+      },
+      actions: {
+        edit: 'Edit',
+        delete: 'Delete',
+        save: 'Save',
+        cancel: 'Cancel',
+      },
+      modal: {
+        editTitle: 'Edit Override',
+      },
+      fields: {
+        messageKey: 'Key',
+        locale: 'Language',
+        module: 'Module',
+        content: 'Override',
+        baseline: 'Baseline',
+        remark: 'Remark',
+      },
+      placeholders: {
+        content: 'Enter override text',
+        remark: 'Enter a remark (optional)',
+      },
+      validation: {
+        contentRequired: 'Override text is required',
+        contentLength: 'Override text cannot exceed 5000 characters',
+        remarkLength: 'Remark cannot exceed 500 characters',
+      },
+      feedback: {
+        listLoadFailed: 'Failed to load overrides',
+        updateFailed: 'Failed to save override',
+        updateSuccess: 'Override saved',
+        deleteSuccess: 'Override deleted and baseline restored',
+        deleteFailed: 'Failed to delete override',
+        baselineLoadFailed: 'Failed to load baseline text',
+        refreshFailed: 'Failed to refresh UI messages',
+      },
+      confirm: {
+        deleteTitle: 'Delete this override and restore the baseline text?',
+      },
+      commonImpact: {
+        warning: 'This change affects every place that uses this message',
+        affectedModules: 'Affected modules: {{modules}}',
+      },
+      empty: {
+        frontend: 'No UI message overrides',
+        backend: 'No error message overrides',
       },
     },
   },

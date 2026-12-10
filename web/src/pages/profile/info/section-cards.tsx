@@ -101,7 +101,7 @@ export function OAuth2BindingsCard({ bindings, loading, unbindProviderId, bindPr
   const notProvided = t('auth.profileInfo.empty.notProvided');
 
   return (
-    <Card title={t('auth.profileInfo.sections.oauth2')} loading={loading} extra={<Button icon={<ReloadOutlined />} onClick={() => void onRefresh()}>{t('auth.profileInfo.actions.refresh')}</Button>}>
+    <Card title={t('auth.profileInfo.sections.oauth2')} loading={loading} extra={<Button icon={<ReloadOutlined />} onClick={() => void onRefresh()}>{t('common.actions.refresh')}</Button>}>
       {bindings.length > 0 ? (
         <div className={styles.oauthGrid}>
           {bindings.map((binding) => (

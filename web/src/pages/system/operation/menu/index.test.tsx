@@ -450,4 +450,36 @@ describe('MenuManagementPage', () => {
 
     expect(dialog.getByPlaceholderText('请输入图标')).toHaveValue('AlertOutlined');
   });
+
+  it('submits i18nKey chosen from the local baseline picker', async () => {
+    const user = userEvent.setup();
+    const createMenu = vi.fn().mockResolvedValue('menu-keyed');
+    const menuService = createMenuService({
+      getMenuTree: vi.fn().mockResolvedValue([]),
+      createMenu,
+    });
+
+    renderMenuManagementPage(menuService);
+
+    await screen.findByRole('button', { name: /新增/ });
+    await user.click(screen.getByRole('button', { name: /新增/ }));
+    const dialog = within(screen.getByRole('dialog', { name: '新增菜单' }));
+
+    const picker = dialog.getByRole('combobox', { name: '词条 Key' });
+    await user.click(picker);
+    await user.type(picker, 'layout.menu.userManagement');
+    const options = await screen.findAllByText(/layout\.menu\.userManagement/);
+    await user.click(options[options.length - 1]);
+
+    await user.type(dialog.getByPlaceholderText('请输入菜单名称'), '用户管理');
+    await user.type(dialog.getByPlaceholderText('请输入菜单编码'), 'USER_MANAGEMENT');
+    await user.type(dialog.getByPlaceholderText('请输入路径'), '/system/user');
+    await user.click(getSaveButton());
+
+    await waitFor(() => {
+      expect(createMenu).toHaveBeenCalledWith(expect.objectContaining({
+        i18nKey: 'layout.menu.userManagement',
+      }));
+    });
+  });
 });

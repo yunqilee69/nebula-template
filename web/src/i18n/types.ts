@@ -8,16 +8,39 @@
  */
 export type NebulaLocale = 'zh-CN' | 'en-US';
 
+/**
+ * 通用词条：标准动词与状态词。
+ *
+ * <p>约定：`common.actions.*` 是全站唯一的标准动词来源，各业务模块不再持有
+ * `create` / `edit` / `delete` / `save` / `cancel` / `search` / `reset` / `refresh` / `export`
+ * 的同名词条；语义不同的动作（重置密码、批量删除、清空、全部允许等）仍留在模块内。
+ * 覆写 `common.actions.delete` 即可让全站删除按钮同步变化。</p>
+ */
 export interface NebulaCommonMessages {
   languageZh: string;
   languageEn: string;
   empty: {
     noModules: string;
+    noData: string;
   };
   actions: {
     confirm: string;
+    create: string;
+    edit: string;
+    delete: string;
+    save: string;
     cancel: string;
+    search: string;
+    reset: string;
+    refresh: string;
+    export: string;
   };
+  status: {
+    enabled: string;
+    disabled: string;
+  };
+  yes: string;
+  no: string;
   pagination: {
     total: string;
   };
@@ -55,12 +78,20 @@ export interface NebulaCommonMessages {
     userAgent: string;
   };
   notProvided: string;
+  error: {
+    generic: string;
+  };
   iconPicker: {
     title: string;
     searchPlaceholder: string;
     empty: string;
     inputPlaceholder: string;
     triggerAriaLabel: string;
+  };
+  i18nKeyPicker: {
+    placeholder: string;
+    searchPlaceholder: string;
+    empty: string;
   };
 }
 
@@ -110,23 +141,46 @@ export interface NebulaLayoutMessages {
   notificationInbox: string;
   tabRenameAriaLabel: string;
   tabReorderHandleAriaLabel: string;
+  /** 常用菜单名候选词条：菜单行的 `i18nKey` 从这里选择，切语言后侧边栏/面包屑/标签页同步变化。 */
+  menu: {
+    dashboard: string;
+    systemManagement: string;
+    userManagement: string;
+    orgManagement: string;
+    roleManagement: string;
+    menuManagement: string;
+    buttonManagement: string;
+    apiManagement: string;
+    menuPermission: string;
+    buttonPermission: string;
+    apiPermission: string;
+    dictManagement: string;
+    paramManagement: string;
+    generalConfig: string;
+    auditLog: string;
+    scheduledTask: string;
+    cacheManagement: string;
+    onlineUser: string;
+    loginLog: string;
+    notifyTemplate: string;
+    announcementManagement: string;
+    notifyRecord: string;
+    storageManagement: string;
+    profile: string;
+    enterpriseSettings: string;
+    notifications: string;
+  };
 }
 
 export interface NebulaRoleManagementMessages {
   title: string;
   unconfiguredTitle: string;
   unconfiguredDescription: string;
+  /** 语义不同的角色专属动作；标准动词统一取 `common.actions.*`。 */
   actions: {
-    create: string;
-    edit: string;
-    delete: string;
     addUsers: string;
     removeUsers: string;
     moreActions: string;
-    search: string;
-    reset: string;
-    save: string;
-    cancel: string;
   };
   columns: {
     name: string;
@@ -191,16 +245,10 @@ export interface NebulaMenuManagementMessages {
   title: string;
   unconfiguredTitle: string;
   unconfiguredDescription: string;
+  /** 语义不同的菜单专属动作；标准动词统一取 `common.actions.*`。 */
   actions: {
-    create: string;
-    edit: string;
-    delete: string;
     manageButtons: string;
     createButton: string;
-    search: string;
-    reset: string;
-    save: string;
-    cancel: string;
   };
   columns: {
     name: string;
@@ -217,6 +265,7 @@ export interface NebulaMenuManagementMessages {
     parentId: string;
     rootMenu: string;
     name: string;
+    i18nKey: string;
     code: string;
     type: string;
     path: string;
@@ -243,6 +292,7 @@ export interface NebulaMenuManagementMessages {
   };
   placeholders: {
     name: string;
+    i18nKey: string;
     code: string;
     type: string;
     path: string;
@@ -305,16 +355,10 @@ export interface NebulaMenuManagementMessages {
 
 export interface NebulaUserManagementMessages {
   title: string;
+  /** 语义不同的用户专属动作；标准动词统一取 `common.actions.*`。 */
   actions: {
-    create: string;
     invite: string;
-    edit: string;
-    delete: string;
     resetPassword: string;
-    search: string;
-    reset: string;
-    save: string;
-    cancel: string;
   };
   columns: {
     username: string;
@@ -387,18 +431,12 @@ export interface NebulaUserManagementMessages {
 
 export interface NebulaOrgManagementMessages {
   title: string;
+  /** 语义不同的组织专属动作；标准动词统一取 `common.actions.*`。 */
   actions: {
-    create: string;
-    edit: string;
     rename: string;
-    delete: string;
     move: string;
     moreActions: string;
     addUsers: string;
-    search: string;
-    reset: string;
-    save: string;
-    cancel: string;
   };
   columns: {
     name: string;
@@ -538,8 +576,8 @@ export interface NebulaPermissionConfigMessages {
     deny: string;
     ariaLabel: string;
   };
+  /** 批量授权动作语义独立，不与 `common.actions.*` 合并。 */
   actions: {
-    save: string;
     bulkNone: string;
     bulkAllow: string;
   };
@@ -557,10 +595,9 @@ export interface NebulaProfileInfoMessages {
     oauth2: string;
     loginRecords: string;
   };
+  /** 语义不同的资料专属动作；标准动词统一取 `common.actions.*`。 */
   actions: {
-    save: string;
     changePassword: string;
-    refresh: string;
     bind: string;
     unbind: string;
     uploadAvatar: string;
@@ -657,15 +694,6 @@ export interface NebulaProfileInfoMessages {
 
 export interface NebulaButtonManagementMessages {
   title: string;
-  actions: {
-    create: string;
-    edit: string;
-    delete: string;
-    search: string;
-    reset: string;
-    save: string;
-    cancel: string;
-  };
   columns: {
     name: string;
     code: string;
@@ -676,6 +704,7 @@ export interface NebulaButtonManagementMessages {
   };
   fields: {
     name: string;
+    i18nKey: string;
     code: string;
     type: string;
     sort: string;
@@ -687,6 +716,7 @@ export interface NebulaButtonManagementMessages {
   };
   placeholders: {
     name: string;
+    i18nKey: string;
     code: string;
     type: string;
   };
@@ -728,8 +758,8 @@ export interface NebulaButtonPermissionMessages {
   title: string;
   searchPlaceholder: string;
   emptyText: string;
+  /** 批量授权动作语义独立，不与 `common.actions.*` 合并。 */
   actions: {
-    save: string;
     allowAll: string;
     denyAll: string;
     clearAll: string;
@@ -746,14 +776,11 @@ export interface NebulaButtonPermissionMessages {
 }
 
 export interface NebulaDictMessages {
+  /** 语义不同的字典专属动作；标准动词统一取 `common.actions.*`。 */
   actions: {
     createType: string;
     createItem: string;
     items: string;
-    edit: string;
-    delete: string;
-    save: string;
-    cancel: string;
   };
   columns: {
     code: string;
@@ -817,12 +844,8 @@ export interface NebulaDictMessages {
 }
 
 export interface NebulaParamMessages {
+  /** 语义不同的参数专属动作；标准动词统一取 `common.actions.*`。 */
   actions: {
-    create: string;
-    edit: string;
-    delete: string;
-    save: string;
-    cancel: string;
     revealValue: string;
     hideValue: string;
   };
@@ -900,13 +923,8 @@ export interface NebulaParamMessages {
 }
 
 export interface NebulaNotifyMessages {
+  /** 语义不同的通知专属动作；标准动词统一取 `common.actions.*`。 */
   actions: {
-    create: string;
-    edit: string;
-    delete: string;
-    save: string;
-    cancel: string;
-    refresh: string;
     view: string;
     retry: string;
     close: string;
@@ -1122,10 +1140,81 @@ export interface NebulaNotifyMessages {
   };
 }
 
+export interface NebulaI18nManagementMessages {
+  title: string;
+  tabs: {
+    frontend: string;
+    backend: string;
+  };
+  filters: {
+    locale: string;
+    module: string;
+    keyword: string;
+    keywordPlaceholder: string;
+  };
+  columns: {
+    messageKey: string;
+    locale: string;
+    module: string;
+    content: string;
+    baseline: string;
+    remark: string;
+    updateTime: string;
+    actions: string;
+  };
+  actions: {
+    edit: string;
+    delete: string;
+    save: string;
+    cancel: string;
+  };
+  modal: {
+    editTitle: string;
+  };
+  fields: {
+    messageKey: string;
+    locale: string;
+    module: string;
+    content: string;
+    baseline: string;
+    remark: string;
+  };
+  placeholders: {
+    content: string;
+    remark: string;
+  };
+  validation: {
+    contentRequired: string;
+    contentLength: string;
+    remarkLength: string;
+  };
+  feedback: {
+    listLoadFailed: string;
+    updateFailed: string;
+    updateSuccess: string;
+    deleteSuccess: string;
+    deleteFailed: string;
+    baselineLoadFailed: string;
+    refreshFailed: string;
+  };
+  confirm: {
+    deleteTitle: string;
+  };
+  commonImpact: {
+    warning: string;
+    affectedModules: string;
+  };
+  empty: {
+    frontend: string;
+    backend: string;
+  };
+}
+
 export interface NebulaSystemConfigMessages {
   dict: NebulaDictMessages;
   param: NebulaParamMessages;
   notify: NebulaNotifyMessages;
+  i18n: NebulaI18nManagementMessages;
 }
 
 export interface NebulaSystemMessages {
@@ -1145,9 +1234,8 @@ export interface NebulaSchedulerJobMessages {
     paramOverrideEnabled: string;
     actions: string;
   };
+  /** 语义不同的调度动作；标准动词统一取 `common.actions.*`。 */
   actions: {
-    refresh: string;
-    edit: string;
     trigger: string;
     enable: string;
     disable: string;
@@ -1446,16 +1534,6 @@ export interface NebulaApiManagementMessages {
     list: string;
     reconciliation: string;
   };
-  actions: {
-    create: string;
-    edit: string;
-    delete: string;
-    search: string;
-    reset: string;
-    save: string;
-    cancel: string;
-    reload: string;
-  };
   columns: {
     name: string;
     code: string;
@@ -1529,8 +1607,8 @@ export interface NebulaApiPermissionMessages {
   ungroupedModule: string;
   allModules: string;
   modulePlaceholder: string;
+  /** 批量授权动作语义独立，不与 `common.actions.*` 合并。 */
   actions: {
-    save: string;
     allowAll: string;
     denyAll: string;
     clearAll: string;
@@ -1617,9 +1695,8 @@ export interface NebulaSiteMessageMessages {
       push: string;
     };
     actions: {
-      refresh: string;
-      save: string;
-      reset: string;
+      /** 「恢复默认」与通用 `common.actions.reset`（重置筛选条件）语义不同，保留模块内 key。 */
+      resetDefaults: string;
       resetConfirmTitle: string;
       resetConfirmContent: string;
     };
@@ -1653,10 +1730,9 @@ export interface NebulaTenantSettingsMessages {
     favicon: string;
     loginBackground: string;
   };
+  /** 语义不同的企业设置专属动作；标准动词统一取 `common.actions.*`。 */
   actions: {
-    save: string;
     saving: string;
-    refresh: string;
     upload: string;
     remove: string;
     openOAuth: string;
@@ -1746,13 +1822,10 @@ export interface NebulaStorageManageMessages {
     files: string;
     uploadTasks: string;
   };
+  /** 语义不同的存储专属动作；标准动词统一取 `common.actions.*`。 */
   actions: {
-    refresh: string;
-    search: string;
-    reset: string;
     download: string;
     share: string;
-    delete: string;
     upload: string;
     deleteTask: string;
   };

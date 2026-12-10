@@ -31,6 +31,6 @@ export const audit: NebulaAuditMessages = {
     basicInfo: 'Basic Information',
   },
   pagination: {
-    total: 'Total {count} records',
+    total: 'Total {{total}} records',
   },
 };

@@ -150,18 +150,18 @@ export const ApiTable = forwardRef<ApiTableHandle, ApiTableProps>(function ApiTa
       render: (_, record) => [
         <Access key="edit" permission={AUTH_BUTTON_CODES.API_EDIT} fallback={null}>
           <Button type="link" icon={<EditOutlined />} onClick={() => onEdit(record)}>
-            {t('auth.apiManagement.actions.edit')}
+            {t('common.actions.edit')}
           </Button>
         </Access>,
         <Access key="delete" permission={AUTH_BUTTON_CODES.API_DELETE} fallback={null}>
           <Popconfirm
             title={t('auth.apiManagement.confirm.deleteTitle')}
-            okText={t('auth.apiManagement.actions.delete')}
-            cancelText={t('auth.apiManagement.actions.cancel')}
+            okText={t('common.actions.delete')}
+            cancelText={t('common.actions.cancel')}
             onConfirm={() => void removeApi(record)}
           >
             <Button type="link" danger icon={<DeleteOutlined />}>
-              {t('auth.apiManagement.actions.delete')}
+              {t('common.actions.delete')}
             </Button>
           </Popconfirm>
         </Access>,
@@ -202,7 +202,7 @@ export const ApiTable = forwardRef<ApiTableHandle, ApiTableProps>(function ApiTa
       toolBarRender={() => [
         <Access key="create" permission={AUTH_BUTTON_CODES.API_CREATE} fallback={null}>
           <Button type="primary" icon={<PlusOutlined />} onClick={onCreate}>
-            {t('auth.apiManagement.actions.create')}
+            {t('common.actions.create')}
           </Button>
         </Access>,
       ]}

@@ -950,7 +950,7 @@ UNIQUE (tenant_id, provider_config_id, provider_user_id)
 ### 9.3 表分类
 
 - **G（全局）**：`auth_tenant`、`auth_tenant_domain`、`auth_person`、`auth_person_user`、`auth_oauth2_provider`、`frontend_app_release`。
-- **T（租户）**：`auth_user`、`auth_role`、`auth_org`、`auth_user_role`、`auth_user_org`、`auth_menu`、`auth_button`、`auth_api`、`auth_permission`、`auth_data_scope`、`auth_oauth2_account`、`auth_login_record`、`auth_tenant_oauth2_provider`、`auth_tenant_invitation`、`sys_dict_type`、`sys_dict_item`、`sys_param`、`sys_notify_*`、`sys_site_message`、`sys_announcement*`、`scheduler_*`、`audit_record`、`storage_*`（含 `storage_content`）、`event_outbox`、`event_consume_record`、`frontend_user_preference`。
+- **T（租户）**：`auth_user`、`auth_role`、`auth_org`、`auth_user_role`、`auth_user_org`、`auth_menu`、`auth_button`、`auth_api`、`auth_permission`、`auth_data_scope`、`auth_oauth2_account`、`auth_login_record`、`auth_tenant_oauth2_provider`、`auth_tenant_invitation`、`sys_dict_type`、`sys_dict_item`、`sys_param`、`sys_notify_*`、`sys_site_message`、`sys_announcement*`、`sys_i18n_message`、`scheduler_*`、`audit_record`、`storage_*`（含 `storage_content`）、`event_outbox`、`event_consume_record`、`frontend_user_preference`。
 - **只有 G / T 两类，没有继承类。** 租户表查不到就是没有，运行时不回退 `__system__`。系统租户只作为新建租户的模板源。
 - **`sys_param` 专用规则**：读取时只读当前租户自己的行；租户没有该行时使用代码默认值（代码默认值不查库、不跨租户）。建租户时把全部内建参数的默认值物化成该租户自己的行。验证码通道 `auth.code.*`、邮件通知 `notify.email.*`、存储后端 `storage.backend.*` 都是租户级配置，每个租户各有一份，不存在跨租户兜底。认证/租户事务邮件复用同一组 `notify.email.*`，由 `auth.code.email.provider` 控制开关；邮件中的企业入口由部署级 `nebula.tenant.entry-url-template` 生成。默认租户只是一个普通租户，不代表控制平面；数据平面事务邮件只用当前租户自己的配置，控制平面邀请等平台级邮件使用部署级 `nebula.tenant.email.*`，不读取默认租户参数。
 - **Q（Quartz 物理表）**：`QRTZ_*`，不加 `tenant_id`，租户进 JobKey/TriggerKey。
@@ -958,6 +958,8 @@ UNIQUE (tenant_id, provider_config_id, provider_user_id)
 > `auth_person_user` 是 G，但含 `tenant_id`。禁止让租户拦截器自动填充/过滤它；租户侧查询显式 `tenant_id = ?`，平台侧用 `ignore` 或显式条件。
 >
 > `auth_menu` / `auth_button` / `auth_api` 是 T：菜单排序、显隐、删除、按钮和接口权限码都属于租户自己的资源。一个租户删除或调整菜单不能影响其他租户；各自拥有独立的 `auth_permission` 授权行。
+>
+> `sys_i18n_message` 也按 T 处理：每个租户只读自己那几行覆写（唯一键以 `tenant_id` 开头），查不到就用代码基线（后端 `i18n/{module}/messages_*.properties`、前端 `web/src/i18n/locales/*`），**不跨租户也不回退系统租户**。因此该表**不需要** `TenantDataProvisioner`——新租户 0 行即为正确初始状态。前端的 `scope=FRONTEND` 覆写随 `GET /api/frontend/init` 的 `i18n` 节点下发（按 `X-Tenant-Code` / 域名解析租户，无独立覆写接口），`scope=BACKEND` 的行只走服务端解析链，绝不出现在该匿名响应里。
 
 ### 9.4 不做迁移
 
@@ -976,7 +978,7 @@ UNIQUE (tenant_id, provider_config_id, provider_user_id)
 - 默认租户保留内置 `admin` 账号（`ADMIN` 角色、`ROOT` 组织），是普通租户管理员；`admin` 首次登录会进入绑定页，绑定后仍不能登录控制平面；
 - 新建租户的模板管理员没有平台账号关联，首次登录仍需按第 5 章完成绑定；
 - provider 目录：GitHub、微信 web/mini；
-- 新增菜单/按钮/API：租户 OAuth 配置、成员邀请；企业资料相关按钮 `TENANT_PROFILE_QUERY` / `TENANT_PROFILE_UPDATE` 与存储配置按钮 `STORAGE_SETTINGS_UPDATE`、接口码 `STORAGE_SETTINGS_QUERY` 都挂在既有「高级配置」（`GENERAL_CONFIG`）菜单下——企业资料、登录方式、存储参数同属运行期可调的管理面配置，不各自占一个菜单。`ADMIN` 默认获得上述全部权限，自定义角色可由租户管理员授予；数据平面不再种下「租户配置」菜单组，控制平面 `control/` 不依赖租户菜单。
+- 新增菜单/按钮/API：租户 OAuth 配置、成员邀请；企业资料相关按钮 `TENANT_PROFILE_QUERY` / `TENANT_PROFILE_UPDATE` 与存储配置按钮 `STORAGE_SETTINGS_UPDATE`、接口码 `STORAGE_SETTINGS_QUERY` 都挂在既有「高级配置」（`GENERAL_CONFIG`）菜单下——企业资料、登录方式、存储参数同属运行期可调的管理面配置，不各自占一个菜单。**「国际化文案」同理挂在「高级配置」下**（`/system/config/i18n`，component `I18nMessageManagementPage`，按钮码 `FRONTEND_I18N_MESSAGE_EDIT`、接口码 `FRONTEND_I18N_MESSAGE_QUERY`）。`ADMIN` 默认获得上述全部权限，自定义角色可由租户管理员授予；数据平面不再种下「租户配置」菜单组，控制平面 `control/` 不依赖租户菜单。
 
 ---
 
@@ -1030,7 +1032,7 @@ public final class TenantContext {
 - 消费幂等键带 `tenant_id`；
 - Quartz `JobKey/TriggerKey = tenantId:jobCode`，`JobDataMap` 带 `tenantId`；
 - 租户状态离开 `ACTIVE` 时暂停该租户全部 Trigger，恢复 `ACTIVE` 时只恢复仍启用且配置了 Cron 的任务；执行前再次校验租户状态，不可用时本次运行记为 `SKIPPED`，作为暂停遗漏的兜底；
-- 存储 key 前缀 `t/{tenantId}/`，去重/秒传只在租户内；
+- 存储 key 前缀 `t/{tenantId}/`，内容复用只在租户内；
 - `storage_content` 带 `tenant_id`；
 - 审计记录 `tenant_id`、`person_id`、`targetTenantId`；
 - MDC 增加 `tenantId`、`personId`，禁止打印令牌/密码/secret。
@@ -1156,11 +1158,13 @@ PUT    /api/auth/oauth2-providers/{id}
 - 租户登录页支持绑定挑战，展示“设置平台账号”表单；
 - 多租户下登录页额外提供独立的「平台账号登录」方式（仅用户名 + 密码）；页签只保留「账号密码登录 / 手机号登录」，平台账号、邮箱、GitHub、微信与扩展登录统一收进「其他登录方式」图标行，点击账号类图标在原位展示表单并提供「返回」；
 - 个人详情页 `/profile/info` 在多租户模式下显示「企业个人信息 / 平台个人信息」页签；
-- 「系统管理 → 高级配置」(`/system/config/general`) 是租户管理员自助维护运行期配置的唯一入口，页签依次为「企业信息 / 认证 / 审计、通知等参数页签 / 存储」；
+- 「系统管理 → 高级配置」(`/system/config/general`) 是租户管理员自助维护运行期配置的唯一入口，页签依次为「企业信息 / 认证 / 审计、通知、前端等参数页签 / 存储」；「高级配置」菜单下另有「国际化文案」(`/system/config/i18n`，component `I18nMessageManagementPage`) 一个独立子页面；
   - 「企业信息」把企业资料、登录页品牌与企业标识合到一块，企业代码、域名、状态只读；保存走 `PUT /api/auth/tenant/profile`，成功后写回品牌 store，布局与登录页品牌即时生效；
   - 「认证」同屏放企业第三方登录（`/api/auth/tenant/oauth2-providers`）与登录/注册策略参数；
+  - 「前端」放平台语言参数 `frontend.default-locale` / `frontend.locale-options`（参数中心同源，企业设置里的语言下拉读同一份）；
   - 「存储」放正式内容后端的在线配置与上传策略（`/api/storage/settings`）；
-  - 各页签按权限显隐：无 `TENANT_PROFILE_QUERY` 不显示「企业信息」，无 `STORAGE_SETTINGS_QUERY` 不显示「存储」；
+  - 「国际化文案」是 `sys_i18n_message` 的管理入口：双 tab（`FRONTEND` 界面文案 / `BACKEND` 错误消息），按 `scope/locale/module/keyword` 筛选，编辑即新增或覆盖本租户文案，删除即恢复基线；读写走 `GET/PUT/DELETE /api/i18n/messages` 与 `GET /api/i18n/baseline-keys`，保存/删除后本租户覆写缓存整体失效。`common.*` 这类全局 key 覆写会提示「影响全站所有使用处」；
+  - 各页签按权限显隐：无 `TENANT_PROFILE_QUERY` 不显示「企业信息」，无 `STORAGE_SETTINGS_QUERY` 不显示「存储」；「国际化文案」的列表接口走接口权限 `FRONTEND_I18N_MESSAGE_QUERY`，保存/删除走按钮权限 `FRONTEND_I18N_MESSAGE_EDIT`；
 - 登录页与布局从 `/api/frontend/init` 的 `tenant` 节点读取名称、Logo、登录页标题/欢迎语/背景、主题色、favicon 与登录页页脚（版权、备案号、联系邮箱、联系电话、官网）；未配置时回落到企业名称与默认品牌，页脚只显示版权；图片资源统一使用 `/api/frontend/brand-assets/{slot}?v={version}` 的固定槽位 URL，不把通用 `/api/storage/download` URL 写入公开品牌响应；
 - `/api/frontend/init` 与固定品牌资源路径在裸基域或未知租户子域上按第 3.3 节使用 ACTIVE 默认租户兜底；显式无效 `X-Tenant-Code`、非法槽位、缺失或无效资源不触发兜底，分别返回租户错误或真实 HTTP `404`；
 - 切换企业菜单只展示已关联租户，点击导航；
@@ -1377,7 +1381,7 @@ VITE_TENANT_ENTRY_URL_TEMPLATE=https://{code}.app.example.com
 | Quartz 任务 | `tenantId:jobCode` 隔离 |
 | 固定品牌资源槽位 | 仅四个公开槽位可匿名读取；缺失或无效资源返回真实 HTTP `404` |
 | 通用 `/api/storage/download` | 仍需登录态、`STORAGE_FILE_QUERY` 权限和当前租户文件归属校验，不因品牌公开接口而公开任意文件 |
-| 文件 | 不跨租户秒传/下载 |
+| 文件 | 不跨租户复用内容或下载 |
 | 删除/更新 | 只影响当前租户 |
 
 ### 15.5 OAuth

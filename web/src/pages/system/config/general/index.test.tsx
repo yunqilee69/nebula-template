@@ -46,8 +46,8 @@ const getGeneralConfig = vi.mocked(paramService.getGeneralConfig);
 const getStorageSettings = vi.mocked(storageSettingsService.getSettings);
 const getTenantProfile = vi.mocked(tenantProfileService.getProfile);
 
-function renderPage() {
-  getGeneralConfig.mockResolvedValue({ usernameRegisterEnabled: true });
+function renderPage(config: Record<string, unknown> = { usernameRegisterEnabled: true }) {
+  getGeneralConfig.mockResolvedValue(config);
   getStorageSettings.mockResolvedValue({
     source: 'APPLICATION',
     mode: 'local',
@@ -162,6 +162,39 @@ describe('GeneralConfigPage', () => {
     expect(await screen.findByRole('tab', { name: '认证' })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: '登录与注册' })).not.toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '审计' })).toBeInTheDocument();
+  });
+
+  it('renders the 前端 tab with the platform locale params from the general-config DTO', async () => {
+    const user = userEvent.setup();
+    renderPage({
+      usernameRegisterEnabled: true,
+      defaultLocale: 'zh-CN',
+      localeOptions: ['zh-CN', 'en-US'],
+    });
+
+    await user.click(await screen.findByRole('tab', { name: '前端' }));
+
+    // 两条参数都登记后 tab 才不为空；缺失时整个页签会被 getVisibleTabs 过滤掉
+    expect(await screen.findByText('frontend.default-locale')).toBeInTheDocument();
+    expect(screen.getByText('frontend.locale-options')).toBeInTheDocument();
+    expect(screen.getAllByDisplayValue('zh-CN').length).toBeGreaterThan(0);
+  });
+
+  it('feeds the tenant language dropdown from the backend locale options', async () => {
+    const user = userEvent.setup();
+    renderPage({
+      usernameRegisterEnabled: true,
+      defaultLocale: 'zh-CN',
+      // 后端下发了非默认语言：下拉必须按它渲染，而不是页面里的写死清单
+      localeOptions: ['zh-CN', 'ja-JP'],
+    });
+
+    await waitFor(() => expect(tenantProfileService.getProfile).toHaveBeenCalled());
+
+    const localeSelect = await screen.findByLabelText('默认语言');
+    await user.click(localeSelect);
+
+    expect(await screen.findByText('日本語（ja-JP）')).toBeInTheDocument();
   });
 
   it('renders tenant profile and branding in one 品牌与站点 tab while keeping 认证 separate', async () => {

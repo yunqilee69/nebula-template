@@ -11,7 +11,8 @@ import type {
 import type { DictItemQuery } from '../dict-page-params';
 import { buildDictItemPageReq } from '../dict-page-params';
 
-type DictMessageKey = `system.config.dict.${string}.${string}`;
+/** 模块内词条 + 通用动词词条（`common.actions.*`）；两者都从同一份 messages 树里解析。 */
+type DictMessageKey = `system.config.dict.${string}.${string}` | `common.actions.${string}`;
 
 function dictKey(key: DictMessageKey): DictMessageKey {
   return key;
@@ -42,10 +43,10 @@ export function useDictItemI18n() {
 export const dictI18n = {
   actions: {
     createItem: dictKey('system.config.dict.actions.createItem'),
-    edit: dictKey('system.config.dict.actions.edit'),
-    delete: dictKey('system.config.dict.actions.delete'),
-    save: dictKey('system.config.dict.actions.save'),
-    cancel: dictKey('system.config.dict.actions.cancel'),
+    edit: dictKey('common.actions.edit'),
+    delete: dictKey('common.actions.delete'),
+    save: dictKey('common.actions.save'),
+    cancel: dictKey('common.actions.cancel'),
   },
   columns: {
     code: dictKey('system.config.dict.columns.code'),

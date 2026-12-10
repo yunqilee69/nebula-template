@@ -8,6 +8,8 @@ export interface BackendMenuItem {
   code: string;
   permissionCode?: string;
   name: string;
+  /** 前端词条 key；有值时侧边栏/面包屑/标签页用 `t(i18nKey)` 渲染，为空回退 `name`。 */
+  i18nKey?: string;
   path: string;
   icon?: string;
   component?: string;

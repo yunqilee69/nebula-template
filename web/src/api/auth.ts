@@ -1,4 +1,5 @@
 import { request } from '@/request/request';
+import { applyI18nOverridesFromInit } from '@/i18n/overrides';
 import { cacheUploadPolicyFromInit } from '@/stores/upload-policy-store';
 import type {
   AuthInitResp,
@@ -64,6 +65,9 @@ export const authService: AuthService = {
     });
     // init 响应同时携带上传策略，顺手写入缓存，后续上传无需再请求该端点
     cacheUploadPolicyFromInit(resp);
+    // 前端界面文案覆写同样只随 init 下发：版本变化才按 namespace 深合并并回写 localStorage 缓存。
+    // 登录、登出、切换语言、切换租户都复用这条 init 调用链，故不需要任何 i18n 专属请求。
+    applyI18nOverridesFromInit(resp?.i18n);
     return resp;
   },
 

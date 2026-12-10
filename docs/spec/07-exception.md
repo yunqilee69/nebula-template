@@ -12,7 +12,8 @@
 | `errorCode` | `String` | 错误码（如 `10001`） |
 | `messageKey` | `String` | 国际化消息Key（如 `auth.10001`） |
 | `messageArgs` | `Object[]` | 消息参数（支持占位符） |
-| `defaultMessage` | `String` | 默认消息（兜底） |
+
+> 类里**没有** `defaultMessage` 字段：文案不随异常携带，一律由 MessageSource 按 `messageKey` 解析（枚举里也不再写中文）。`messageKey` 为空表示走「原始文案路径」，此时运行时消息就是调用方传入的已翻译文案。
 
 **构造方法**:
 ```java
@@ -31,13 +32,30 @@ new BusinessException(AuthErrorInfo.USER_NOT_FOUND, userId)
 // 5. 标准错误码 + 原因链 + 动态参数
 new BusinessException(AuthErrorInfo.USER_NOT_FOUND, cause, userId)
 
-// 6. 自定义错误码 + 消息（特殊场景）
-new BusinessException("99999", "系统内部错误")
+// 6. 跨服务已翻译文案（原始文案路径，不再二次翻译）
+BusinessException.raw("99999", "系统内部错误")
+```
+
+**`BusinessException.raw(code, translatedMessage)` 原始文案路径**：
+
+| 项 | 说明 |
+|---|---|
+| 语义 | `translatedMessage` 是调用方**已经翻译好**的文案，构造时 `messageKey` 置空，`ErrorMessageResolver` 原样透传，不进 MessageSource |
+| 典型场景 | 服务间调用把下游 `ApiResult#message` 原样上抛（`RemoteServiceSupport`），此时再按自己的 bundle 翻译一次会把文案换成另一种语言，甚至翻译不到而退回裸 key |
+| 与错误码路径的区别 | 错误码路径只带 `messageKey` + `messageArgs`，文案在**响应时**按请求语言解析；原始文案路径在**抛出时**文案已确定 |
+| 不要用它 | 本服务自己产生的错误、想按请求语言变化的错误——那必须走 `new BusinessException(ErrorInfo.XXX, args...)` |
+
+```java
+// ✅ 正确 - 跨服务透传对方已翻译文案
+throw BusinessException.raw(result.getCode(), result.getMessage());
+
+// ❌ 错误 - 把对方文案当成本地错误码再翻译一次
+throw new BusinessException(SomeErrorInfo.REMOTE_FAILED, result.getMessage());
 ```
 
 **BusinessException(String) 弱构造器约束**：
 
-构造器 1 `new BusinessException(String message)` 仅接受字符串消息，缺少错误码和国际化支持，存在以下问题：
+构造器 1 `new BusinessException(String message)` 仅接受字符串消息（内部按**已翻译文案**处理、`messageKey` 为空、错误码为占位值 `unknown error code`），缺少错误码和国际化支持，存在以下问题：
 
 | 问题 | 影响 |
 |------|------|
@@ -79,19 +97,21 @@ if (debugMode) {
 
 ### 1.2 IErrorInfo 错误码契约
 
-所有错误码必须实现 `IErrorInfo` 接口：
+所有错误码必须实现 `IErrorInfo` 接口。接口是**纯契约**：只描述「哪个模块的哪个错误码」，不携带任何文案。
 
 ```java
 public interface IErrorInfo {
     String getModule();    // 模块标识（国际化key前缀）
     String getCode();      // 错误码
-    String getMessage();   // 默认消息
-    
+
     default String getMessageKey() {
         return getModule() + "." + getCode();  // 如 auth.10001
     }
 }
 ```
+
+> `getMessage()` 已删除。文案只存在于 `i18n/{module}/messages_*.properties`（或运行期覆写），
+> 枚举里写中文会让「漏配词条」被兜底文案掩盖——这正是改造前 ≥44 个错误码没有英文词条却长期无人发现的原因。
 
 ---
 
@@ -132,47 +152,44 @@ public interface IErrorInfo {
 ```java
 // ✅ 正确 - nebula-auth-api/constant/AuthErrorInfo.java
 public enum AuthErrorInfo implements IErrorInfo {
-    
+
     // 用户模块 (10000-10999)
-    USERNAME_ALREADY_EXISTS("10001", "用户名已存在"),
-    USER_NOT_FOUND("10002", "用户不存在"),
-    INVALID_CREDENTIALS("10004", "用户名或密码错误"),
-    ACCOUNT_DISABLED("10005", "账号已被禁用"),
-    ACCOUNT_LOCKED("10011", "账号已被锁定，请稍后再试"),
-    
+    USERNAME_ALREADY_EXISTS("10001"),  // 用户名已存在
+    USER_NOT_FOUND("10002"),           // 用户不存在
+    INVALID_CREDENTIALS("10004"),      // 用户名或密码错误
+    ACCOUNT_DISABLED("10005"),         // 账号已被禁用
+    ACCOUNT_LOCKED("10011"),           // 账号已被锁定，请稍后再试
+
     // 角色模块 (11000-11999)
-    ROLE_CODE_EXISTS("11001", "角色编码已存在"),
-    ROLE_NOT_FOUND("11002", "角色不存在"),
-    ROLE_IN_USE("11003", "角色正在使用，无法删除"),
-    
-    // 组织模块 (12000-11999)
-    ORG_CODE_EXISTS("12001", "组织编码已存在"),
-    ORG_NOT_FOUND("12002", "组织不存在"),
-    
+    ROLE_CODE_EXISTS("11001"),         // 角色编码已存在
+    ROLE_NOT_FOUND("11002"),           // 角色不存在
+    ROLE_IN_USE("11003"),              // 角色正在使用，无法删除
+
+    // 组织模块 (12000-12999)
+    ORG_CODE_EXISTS("12001"),          // 组织编码已存在
+    ORG_NOT_FOUND("12002");            // 组织不存在
+
     private final String code;
-    private final String message;
-    
-    AuthErrorInfo(String code, String message) {
+
+    AuthErrorInfo(String code) {
         this.code = code;
-        this.message = message;
     }
-    
+
     @Override
     public String getModule() {
         return "auth";
     }
-    
+
     @Override
     public String getCode() {
         return code;
     }
-    
-    @Override
-    public String getMessage() {
-        return message;
-    }
 }
 ```
+
+- 枚举只带 **code**，不带文案字段，也不带带文案的构造参数；
+- 行尾注释写 properties 里的中文原文，**仅为阅读方便**，运行时一律读 properties；
+- 同名 key 在 `i18n/auth/messages_zh_CN.properties` / `messages_en_US.properties` 中必须成对存在，缺一条 `scripts/i18n-check.sh` 就会失败（见 5.3）。
 
 ### 2.3 错误消息命名规范
 
@@ -180,15 +197,25 @@ public enum AuthErrorInfo implements IErrorInfo {
 - 避免使用**疑问句**或**感叹句**，如 `用户名已存在？`、`用户不存在！`
 - 避免使用**技术术语**暴露实现细节，如 `SQLException occurred`
 - 消息应**面向用户**，而非面向开发者
+- 文案写在 `i18n/{module}/messages_zh_CN.properties` 与 `messages_en_US.properties`，**中英成对新增**；占位符用 `{0}`、`{1}`（后端 `MessageFormat` 口径，与前端 `{{var}}` 不同）
 
+```properties
+# ✅ 正确 - i18n/auth/messages_zh_CN.properties
+auth.10001=用户名已存在
+storage.24004=文件不存在
+
+# ✅ 正确 - i18n/auth/messages_en_US.properties（key 集合必须与中文完全一致）
+auth.10001=Username already exists
+storage.24004=File not found
 ```
-// ✅ 正确
-USERNAME_ALREADY_EXISTS("10001", "用户名已存在")
-FILE_NOT_FOUND("24004", "文件不存在")
 
-// ❌ 错误
-USERNAME_ALREADY_EXISTS("10001", "Duplicate key exception")
-FILE_NOT_FOUND("24004", "File not found in database table storage_file")
+```properties
+# ❌ 错误 - 技术术语与实现细节
+auth.10001=Duplicate key exception
+storage.24004=File not found in database table storage_file
+
+# ❌ 错误 - 只加中文、不加英文（G2 会失败）
+# 只改 messages_zh_CN.properties，漏掉 messages_en_US.properties
 ```
 
 ---
@@ -535,10 +562,15 @@ log.warn("数值解析失败，返回默认值: input={}, default={}", input, de
 
 | 异常类型 | 处理逻辑 | 返回格式 |
 |---|---|---|
-| `BusinessException` | 解析国际化消息 | `ApiResult.fail(code, message)` |
-| `SQLException` | 隐藏细节，返回统一消息 | `ApiResult.fail(FAIL_CODE, "数据库异常,请联系管理员")` |
-| `HttpMediaTypeNotSupportedException` | 返回 415 状态码 | `ApiResult.fail(FAIL_CODE, "Content-Type不合法")` |
-| `Exception` (兜底) | 隐藏细节，返回统一消息 | `ApiResult.fail(FAIL_CODE, "系统异常,请联系管理员")` |
+| `BusinessException` | 解析国际化消息（`messageKey` 为空则透传原始文案） | `ApiResult.fail(code, message)` |
+| `SQLException` | 隐藏细节，按 `RequestResultConstant.SQL_ERROR_MESSAGE_KEY`（`common.sql.error`）解析 | `ApiResult.fail(FAIL_CODE, message)` |
+| `HttpMessageNotReadableException` | 请求体解析失败按 `PARAM_INVALID_MESSAGE_KEY`（`common.param.invalid`）解析 | `ApiResult.fail(FAIL_CODE, message)` |
+| `HttpMediaTypeNotSupportedException` | 返回 415 状态码，按 `INVALID_CONTENT_TYPE_MESSAGE_KEY`（`common.content-type.invalid`）解析 | `ApiResult.fail(FAIL_CODE, message)` |
+| `MethodArgumentNotValidException` | 拼接各字段的 `@Valid` 错误文案 | `ApiResult.fail(FAIL_CODE, message)` |
+| `AsyncRequestNotUsableException` | 客户端已断开（SSE / 异步），只记 `debug`，不写响应体 | 无响应体 |
+| `Exception` (兜底) | 隐藏细节，按 `SYSTEM_ERROR_MESSAGE_KEY`（`common.system.error`）解析 | `ApiResult.fail(FAIL_CODE, message)` |
+
+> 处理器内**不再持有任何中文常量**：`common.system.error`、`common.sql.error`、`common.param.invalid`、`common.content-type.invalid` 四条系统文案已下沉到 `i18n/common/messages_*.properties`，`RequestResultConstant` 只保留 key 常量。
 
 **关键代码**:
 ```java
@@ -548,48 +580,97 @@ public class ExceptionHandlerAdvice {
     private final ErrorMessageResolver errorMessageResolver;
 
     @ExceptionHandler(BusinessException.class)
-    public ApiResult<?> handleBusinessException(BusinessException e) {
-        log.error("BusinessException: code={}, message={}", e.getErrorCode(), e.getMessage(), e);
+    public ApiResult<?> handleNebulaException(BusinessException e) {
+        log.error("BusinessException: {}", e.getMessage(), e);
         return ApiResult.fail(e.getErrorCode(), errorMessageResolver.resolve(e));
     }
 
     @ExceptionHandler(Exception.class)
     public ApiResult<?> handleException(Exception e) {
-        log.error("系统异常: {}", e.getMessage(), e);
-        return ApiResult.fail(FAIL_CODE, "系统异常,请联系管理员");
+        log.error("Exception: {}", e.getMessage(), e);
+        return ApiResult.fail(RequestResultConstant.FAIL_CODE, errorMessageResolver.resolve(
+                RequestResultConstant.SYSTEM_ERROR_MESSAGE_KEY, null, null));
     }
 }
 ```
 
 ### 5.2 国际化消息解析
 
-**ErrorMessageResolver** 根据当前 Locale 解析国际化消息：
+**ErrorMessageResolver** 按当前请求语言（`LocaleContextHolder`，来自 `Accept-Language`）解析国际化消息，解析链固定为三级：
 
 ```
-工作流程:
-1. 异常携带 messageKey = "auth.10001"
-2. 查找 messages_zh_CN.properties 中的 auth.10001=用户名{0}已存在
-3. 使用 messageArgs 替换占位符
-4. 返回组装后的消息
+① 租户覆写（sys_i18n_message，scope=BACKEND，按 tenant + locale 懒加载并缓存）
+     └─ 未命中 ↓
+② 基线（classpath i18n/{module}/messages_{zh_CN,en_US}.properties，ReloadableResourceBundleMessageSource）
+     └─ 未命中 ↓
+③ 返回 key 本身（如 auth.10004）—— 这是「漏配」信号，不再有中文兜底
 ```
 
-**配置文件位置**:
+工作流程：
+
 ```
-nebula-app-starter/src/main/resources/
-├── messages.properties          # 默认消息（兜底）
-├── messages_zh_CN.properties    # 中文消息
-└── messages_en_US.properties    # 英文消息
+1. 异常携带 messageKey = "auth.10004"（由 IErrorInfo#getMessageKey 拼出 module + code）
+2. 查当前租户 scope=BACKEND 的覆写 → 命中即用 MessageFormat 套 messageArgs 返回
+3. 未命中查基线 auth/messages_zh_CN.properties → 用户名或密码错误
+4. 都未命中 → ApiResult.message 就是 "auth.10004"
 ```
+
+**为什么缺词条返回 key**：`NebulaMessageSource` 的基线开了 `useCodeAsDefaultMessage=true`。返回通顺中文的兜底看起来更"友好"，但它把漏配变成了不可见——改造前 crypto 模块 7 条词条从未被加载，正是因为枚举兜底返回了中文。裸 key 在界面上是可被发现的异常，因此把「返回 key」定为唯一兜底。
+
+**裸 key 的兜底在哪一层**：前端。`web/src/request/business-error.ts` 用 `^[a-z][a-z0-9]*\.[0-9]{5,}$` 判定裸 key，命中后展示通用文案「系统繁忙，请稍后重试」并 `console.warn` + 上报；**前端不做任何本地化补偿**（不用本地词表猜一条文案出来），否则漏配重新变成静默。
+
+**配置文件位置**：文案随各模块 jar 走，按模块分目录，**不再集中在 starter 的 resources 根目录**：
+
+```
+nebula-auth-api/src/main/resources/i18n/auth/messages_zh_CN.properties
+nebula-auth-api/src/main/resources/i18n/auth/messages_en_US.properties
+nebula-base-common/src/main/resources/i18n/common/messages_zh_CN.properties
+nebula-base-common/src/main/resources/i18n/common/messages_en_US.properties
+nebula-storage-api/src/main/resources/i18n/storage/messages_zh_CN.properties
+...
+```
+
+- bundle 基名由 `NebulaWebAutoConfiguration` 扫描 `classpath*:i18n/*/messages*.properties` **自动生成**：新增模块只要把文件放进 `i18n/{module}/`，**不需要改任何 Java 配置**；
+- `nebula.web.message-basenames` 降级为「显式追加」项，只用于追加扫描不到的 jar 外资源（如 `file:` 路径），正常新增 bundle 不要改它；
+- 基线追加项见 `docs/spec/10-config.md`。
 
 **配置示例**:
 ```properties
-# messages_zh_CN.properties
+# i18n/auth/messages_zh_CN.properties
 auth.10001=用户名已存在
-auth.10002=用户{0}不存在
+auth.10002=用户不存在
 auth.10004=用户名或密码错误
+# i18n/storage/messages_zh_CN.properties
+storage.24031=存储配置不合法：{0}
 storage.24001=上传任务不存在
 storage.24014=签名下载签名已过期
 ```
+
+**租户覆写（运行期，不改 jar）**：租户管理员可在「高级配置 → 国际化文案」维护 `sys_i18n_message` 中 `scope=BACKEND` 的行，按 `tenant_id + scope + message_key + locale` 唯一；`locale` 必须在参数 `frontend.locale-options` 内，`messageKey` 必须命中**基线 key**（`I18N_MESSAGE_KEY_NOT_IN_BASELINE`），否则保存失败。总开关 `nebula.web.i18n.allow-override`（默认 `true`）关闭后 `NebulaMessageSource` 直接走基线；登录前（无租户上下文）也一律走基线。
+
+### 5.3 词条护栏（`scripts/i18n-check.sh`）
+
+文案从枚举搬进 properties 后，"漏配"不再有编译期信号，必须由校验脚本兜住。**新增/修改任何错误码或词条都要跑一遍**：
+
+```bash
+scripts/i18n-check.sh            # 校验当前仓库
+scripts/i18n-check.sh --root DIR # 校验指定目录
+```
+
+四道检查（bash + 内嵌 python3，零构建、秒级，退出码 0 通过 / 1 失败）：
+
+| 检查 | 内容 |
+|---|---|
+| **G1** | 枚举码 ↔ 词条双向对齐：每个 `implements IErrorInfo` 枚举常量的 `module + code` 在中英 properties 中都存在且非空；properties 里形如 `{module}.{数字码}` 的 key 也必须能在枚举中找到；行尾注释标注的文案与 properties 中文一致 |
+| **G2** | 每个 bundle 的 `zh_CN` / `en_US` key 集合相等，且两种语言文件成对存在 |
+| **G3** | 同一 key 的中英占位符集合 `{n}` 相等（漏一个占位符会让 `MessageFormat` 抛异常或吞参数） |
+| **G4** | 所有 bundle 都被自动加载清单覆盖：文件必须落在 `i18n/{module}/messages*.properties` 这一层（即扫描能扫到），且加载处不得回退到硬编码清单 |
+
+要求：
+
+- **新增错误码必须同时补中英词条**，否则 G1/G2 直接失败；
+- **不得把 bundle 放到 `i18n/` 之外的路径**，否则 G4 失败（该 bundle 实际不会加载，错误消息会退化成裸 key）；
+- 脚本失败就是阻断项，不允许以「先合进去再补」的方式绕过。
 
 ---
 
@@ -600,13 +681,18 @@ storage.24014=签名下载签名已过期
 ```java
 // nebula-auth-api/constant/AuthErrorInfo.java
 public enum AuthErrorInfo implements IErrorInfo {
-    USER_NOT_FOUND("10002", "用户不存在"),
-    LOGIN_FAILED("10010", "登录失败"),
-    
+    USER_NOT_FOUND("10002"),      // 用户不存在
+    INVALID_CREDENTIALS("10004"); // 用户名或密码错误
+
     private final String code;
-    private final String message;
-    
+
+    AuthErrorInfo(String code) {
+        this.code = code;
+    }
+
     @Override public String getModule() { return "auth"; }
+
+    @Override public String getCode() { return code; }
 }
 ```
 
@@ -646,9 +732,9 @@ public LoginResultDto login(LoginCommand command) {
 ### 6.4 配置国际化消息
 
 ```properties
-# messages_zh_CN.properties
-auth.10002=用户{0}不存在
-auth.10010=用户{0}登录失败
+# i18n/auth/messages_zh_CN.properties
+auth.10002=用户不存在
+auth.10004=用户名或密码错误
 ```
 
 ---
@@ -661,12 +747,16 @@ auth.10010=用户{0}登录失败
 - ❌ 消息包含技术实现细节
 - ❌ 多模块共用同一错误码区间
 - ❌ 消息使用疑问句或感叹句
+- ❌ 在实现 `IErrorInfo` 的枚举里保留文案字段/构造参数（`IErrorInfo` 已无 `getMessage()`，文案只认 properties）
+- ❌ 只加 `messages_zh_CN.properties` 不加 `messages_en_US.properties`（`scripts/i18n-check.sh` 的 G1/G2 会失败）
+- ❌ 把 bundle 放到 `i18n/{module}/messages*.properties` 之外（G4 会失败，且该 bundle 实际不会被加载）
 
 ### 7.2 异常抛出禁止
 
 - ❌ 抛出 `new BusinessException("字符串消息")`（缺少错误码）
 - ❌ 抛出技术异常给上层（如 `throw new SQLException()`）
 - ❌ 异常中包含敏感信息（如密码、密钥）
+- ❌ 用错误码构造器承载跨服务拿到的已翻译文案（会二次翻译甚至翻不出；应使用 `BusinessException.raw(code, translatedMessage)`）
 
 ### 7.3 异常捕获禁止
 

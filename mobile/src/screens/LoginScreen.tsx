@@ -13,7 +13,8 @@
  * 这样不会把用户引到一个与当前登录方式不一致的注册表单。</p>
  *
  * <p>依赖 React Native 运行时，按基座约定不进入 `tsc` 编译图；
- * 表单校验、开关判定等纯逻辑在 `auth/login-service.ts` 并被单测覆盖。</p>
+ * 表单校验、开关判定等纯逻辑在 `auth/login-service.ts` 并被单测覆盖。
+ * 文案全部走 `useI18n()`（`mobile.auth.*`），页面内不留中文界面字面量。</p>
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -42,6 +43,7 @@ import {
   validateSendPhoneCodeInput,
   type FormLoginMethod,
 } from '../auth/login-service.ts';
+import { useI18n } from '../i18n/use-i18n.ts';
 
 export interface LoginScreenProps {
   /** 登录开关（get-auth-config 或 init 兜底）。 */
@@ -63,15 +65,27 @@ export interface LoginScreenProps {
   onTenantCodeChange?: (value: string) => void;
 }
 
-const METHOD_META: Record<FormLoginMethod, { label: string; hint: string; icon: string }> = {
-  phone: { label: '手机号登录', hint: '验证码快速登录', icon: '📱' },
-  username: { label: '账号密码登录', hint: '用户名 + 密码', icon: '🔑' },
-  email: { label: '邮箱登录', hint: '邮箱验证码登录', icon: '✉️' },
+/** 登录方式的图标与词条 key（名称/说明一律取词表，不写死文案）。 */
+const METHOD_META: Record<
+  FormLoginMethod,
+  { labelKey: string; hintKey: string; icon: string }
+> = {
+  phone: {
+    labelKey: 'mobile.auth.methodPhoneLabel',
+    hintKey: 'mobile.auth.methodPhoneHint',
+    icon: '📱',
+  },
+  username: {
+    labelKey: 'mobile.auth.methodUsernameLabel',
+    hintKey: 'mobile.auth.methodUsernameHint',
+    icon: '🔑',
+  },
+  email: {
+    labelKey: 'mobile.auth.methodEmailLabel',
+    hintKey: 'mobile.auth.methodEmailHint',
+    icon: '✉️',
+  },
 };
-
-function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message ? error.message : fallback;
-}
 
 export function LoginScreen({
   loginConfig,
@@ -84,6 +98,7 @@ export function LoginScreen({
   tenantCode = '',
   onTenantCodeChange,
 }: LoginScreenProps) {
+  const { t } = useI18n();
   const enabledMethods = useMemo(() => getEnabledFormLoginMethods(loginConfig), [loginConfig]);
   const [activeMethod, setActiveMethod] = useState<FormLoginMethod>(
     () => enabledMethods[0] ?? 'username',
@@ -122,6 +137,18 @@ export function LoginScreen({
 
   const activeCountdown = activeMethod === 'phone' ? phoneCountdown : activeMethod === 'email' ? emailCountdown : 0;
 
+  /**
+   * 异常 → 展示文案。
+   *
+   * <p>服务端 message 已按 `Accept-Language` 本地化，优先展示；只有服务端没给文案时
+   * 才用词表兜底 key（`fallbackKey`），页面里不出现中文字面量。</p>
+   */
+  const errorMessage = useCallback(
+    (caught: unknown, fallbackKey: string): string =>
+      caught instanceof Error && caught.message ? caught.message : t(fallbackKey),
+    [t],
+  );
+
   const handleSendCode = useCallback(async () => {
     if (sendingCode || activeCountdown > 0) return;
     setError(null);
@@ -129,7 +156,7 @@ export function LoginScreen({
     if (activeMethod === 'phone') {
       const validation = validateSendPhoneCodeInput(phone);
       if (!validation.ok) {
-        setError(validation.message ?? '请输入手机号');
+        setError(validation.message ?? t('mobile.auth.errors.phoneRequired'));
         return;
       }
 
@@ -138,7 +165,7 @@ export function LoginScreen({
         await onSendPhoneCode(phone.trim());
         setPhoneCountdown(loginConfig?.phoneSendIntervalSeconds ?? 60);
       } catch (caught) {
-        setError(errorMessage(caught, '验证码发送失败，请稍后重试'));
+        setError(errorMessage(caught, 'mobile.auth.sendCodeFailed'));
       } finally {
         setSendingCode(false);
       }
@@ -148,7 +175,7 @@ export function LoginScreen({
     if (activeMethod === 'email') {
       const validation = validateSendEmailCodeInput(email);
       if (!validation.ok) {
-        setError(validation.message ?? '请输入邮箱');
+        setError(validation.message ?? t('mobile.auth.errors.emailRequired'));
         return;
       }
 
@@ -157,7 +184,7 @@ export function LoginScreen({
         await onSendEmailCode(email.trim());
         setEmailCountdown(loginConfig?.emailSendIntervalSeconds ?? 60);
       } catch (caught) {
-        setError(errorMessage(caught, '验证码发送失败，请稍后重试'));
+        setError(errorMessage(caught, 'mobile.auth.sendCodeFailed'));
       } finally {
         setSendingCode(false);
       }
@@ -166,12 +193,14 @@ export function LoginScreen({
     activeCountdown,
     activeMethod,
     email,
+    errorMessage,
     loginConfig?.emailSendIntervalSeconds,
     loginConfig?.phoneSendIntervalSeconds,
     onSendEmailCode,
     onSendPhoneCode,
     phone,
     sendingCode,
+    t,
   ]);
 
   const handleSubmit = useCallback(async () => {
@@ -181,7 +210,7 @@ export function LoginScreen({
     if (activeMethod === 'phone') {
       const validation = validatePhoneLoginInput({ phone, code: phoneCode });
       if (!validation.ok) {
-        setError(validation.message ?? '请检查输入');
+        setError(validation.message ?? t('mobile.auth.checkInput'));
         return;
       }
 
@@ -189,7 +218,7 @@ export function LoginScreen({
       try {
         await onPhoneLogin(phone.trim(), phoneCode.trim());
       } catch (caught) {
-        setError(errorMessage(caught, '登录失败，请稍后重试'));
+        setError(errorMessage(caught, 'mobile.auth.loginFailed'));
       } finally {
         setSubmitting(false);
       }
@@ -199,7 +228,7 @@ export function LoginScreen({
     if (activeMethod === 'email') {
       const validation = validateEmailLoginInput({ email, code: emailCode });
       if (!validation.ok) {
-        setError(validation.message ?? '请检查输入');
+        setError(validation.message ?? t('mobile.auth.checkInput'));
         return;
       }
 
@@ -207,7 +236,7 @@ export function LoginScreen({
       try {
         await onEmailLogin(email.trim(), emailCode.trim());
       } catch (caught) {
-        setError(errorMessage(caught, '登录失败，请稍后重试'));
+        setError(errorMessage(caught, 'mobile.auth.loginFailed'));
       } finally {
         setSubmitting(false);
       }
@@ -216,7 +245,7 @@ export function LoginScreen({
 
     const validation = validateLoginInput({ username, password });
     if (!validation.ok) {
-      setError(validation.message ?? '请检查输入');
+      setError(validation.message ?? t('mobile.auth.checkInput'));
       return;
     }
 
@@ -224,7 +253,7 @@ export function LoginScreen({
     try {
       await onLogin(username, password);
     } catch (caught) {
-      setError(errorMessage(caught, '登录失败，请稍后重试'));
+      setError(errorMessage(caught, 'mobile.auth.loginFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -233,6 +262,7 @@ export function LoginScreen({
     email,
     emailCode,
     enabledMethods.length,
+    errorMessage,
     onEmailLogin,
     onLogin,
     onPhoneLogin,
@@ -240,6 +270,7 @@ export function LoginScreen({
     phone,
     phoneCode,
     submitting,
+    t,
     username,
   ]);
 
@@ -254,13 +285,19 @@ export function LoginScreen({
     setSheetVisible(true);
   };
 
+  /** 发送验证码按钮上的文案：倒计时中显示剩余秒数，否则显示「获取验证码」。 */
+  const sendCodeLabel =
+    activeCountdown > 0
+      ? t('mobile.auth.resendIn', { seconds: activeCountdown })
+      : t('mobile.auth.sendCode');
+
   const renderRegisterLink = () => {
     if (!isUsernameRegisterAllowed(loginConfig) || !onRegister) return null;
     return (
       <View style={styles.registerRow}>
-        <Text style={styles.hint}>没有账号？</Text>
+        <Text style={styles.hint}>{t('mobile.auth.registerHint')}</Text>
         <Pressable onPress={onRegister} hitSlop={8} testID="login-register">
-          <Text style={styles.link}>注册</Text>
+          <Text style={styles.link}>{t('mobile.auth.registerAction')}</Text>
         </Pressable>
       </View>
     );
@@ -269,14 +306,14 @@ export function LoginScreen({
   const renderRegistrationHint = () => {
     if (activeMethod === 'phone') {
       if (isPhoneRegisterAllowed(loginConfig)) {
-        return <Text style={styles.hint}>未注册手机号验证通过后将自动创建账号</Text>;
+        return <Text style={styles.hint}>{t('mobile.auth.autoCreatePhoneHint')}</Text>;
       }
       return renderRegisterLink();
     }
 
     if (activeMethod === 'email') {
       if (isEmailRegisterAllowed(loginConfig)) {
-        return <Text style={styles.hint}>未注册邮箱验证通过后将自动创建账号</Text>;
+        return <Text style={styles.hint}>{t('mobile.auth.autoCreateEmailHint')}</Text>;
       }
       return renderRegisterLink();
     }
@@ -284,21 +321,64 @@ export function LoginScreen({
     return renderRegisterLink();
   };
 
+  const renderCodeRow = (
+    value: string,
+    onChangeText: (next: string) => void,
+    testID: string,
+    sendTestID: string,
+  ) => (
+    <View style={styles.field}>
+      <Text style={styles.label}>{t('mobile.auth.codeLabel')}</Text>
+      <View style={styles.row}>
+        <TextInput
+          style={[styles.input, styles.codeInput]}
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={t('mobile.auth.codePlaceholder')}
+          keyboardType="number-pad"
+          autoCapitalize="none"
+          autoCorrect={false}
+          editable={!submitting}
+          onSubmitEditing={() => void handleSubmit()}
+          testID={testID}
+        />
+        <Pressable
+          style={[
+            styles.sendButton,
+            (sendingCode || activeCountdown > 0) && styles.sendButtonDisabled,
+          ]}
+          disabled={sendingCode || activeCountdown > 0}
+          onPress={() => void handleSendCode()}
+          testID={sendTestID}
+        >
+          {sendingCode ? (
+            <ActivityIndicator color="#1f6feb" size="small" />
+          ) : (
+            // 英文「Resend in 60s」比中文长：允许两行 + 可收缩，避免把输入框挤没
+            <Text style={styles.sendText} numberOfLines={2}>
+              {sendCodeLabel}
+            </Text>
+          )}
+        </Pressable>
+      </View>
+    </View>
+  );
+
   const renderMethodFields = () => {
     if (enabledMethods.length === 0) {
-      return <Text style={styles.error}>暂无可用登录方式，请联系管理员</Text>;
+      return <Text style={styles.error}>{t('mobile.auth.noMethods')}</Text>;
     }
 
     if (activeMethod === 'phone') {
       return (
         <>
           <View style={styles.field}>
-            <Text style={styles.label}>手机号</Text>
+            <Text style={styles.label}>{t('mobile.auth.phoneLabel')}</Text>
             <TextInput
               style={styles.input}
               value={phone}
               onChangeText={setPhone}
-              placeholder="请输入手机号"
+              placeholder={t('mobile.auth.phonePlaceholder')}
               keyboardType="phone-pad"
               autoCapitalize="none"
               autoCorrect={false}
@@ -306,41 +386,7 @@ export function LoginScreen({
               testID="login-phone"
             />
           </View>
-
-          <View style={styles.field}>
-            <Text style={styles.label}>验证码</Text>
-            <View style={styles.row}>
-              <TextInput
-                style={[styles.input, styles.codeInput]}
-                value={phoneCode}
-                onChangeText={setPhoneCode}
-                placeholder="请输入验证码"
-                keyboardType="number-pad"
-                autoCapitalize="none"
-                autoCorrect={false}
-                editable={!submitting}
-                onSubmitEditing={() => void handleSubmit()}
-                testID="login-phone-code"
-              />
-              <Pressable
-                style={[
-                  styles.sendButton,
-                  (sendingCode || activeCountdown > 0) && styles.sendButtonDisabled,
-                ]}
-                disabled={sendingCode || activeCountdown > 0}
-                onPress={() => void handleSendCode()}
-                testID="login-send-phone-code"
-              >
-                {sendingCode ? (
-                  <ActivityIndicator color="#1f6feb" size="small" />
-                ) : (
-                  <Text style={styles.sendText}>
-                    {activeCountdown > 0 ? `${activeCountdown}s 后重发` : '获取验证码'}
-                  </Text>
-                )}
-              </Pressable>
-            </View>
-          </View>
+          {renderCodeRow(phoneCode, setPhoneCode, 'login-phone-code', 'login-send-phone-code')}
         </>
       );
     }
@@ -349,12 +395,12 @@ export function LoginScreen({
       return (
         <>
           <View style={styles.field}>
-            <Text style={styles.label}>邮箱</Text>
+            <Text style={styles.label}>{t('mobile.auth.emailLabel')}</Text>
             <TextInput
               style={styles.input}
               value={email}
               onChangeText={setEmail}
-              placeholder="请输入邮箱"
+              placeholder={t('mobile.auth.emailPlaceholder')}
               keyboardType="email-address"
               autoCapitalize="none"
               autoCorrect={false}
@@ -362,41 +408,7 @@ export function LoginScreen({
               testID="login-email"
             />
           </View>
-
-          <View style={styles.field}>
-            <Text style={styles.label}>验证码</Text>
-            <View style={styles.row}>
-              <TextInput
-                style={[styles.input, styles.codeInput]}
-                value={emailCode}
-                onChangeText={setEmailCode}
-                placeholder="请输入验证码"
-                keyboardType="number-pad"
-                autoCapitalize="none"
-                autoCorrect={false}
-                editable={!submitting}
-                onSubmitEditing={() => void handleSubmit()}
-                testID="login-email-code"
-              />
-              <Pressable
-                style={[
-                  styles.sendButton,
-                  (sendingCode || activeCountdown > 0) && styles.sendButtonDisabled,
-                ]}
-                disabled={sendingCode || activeCountdown > 0}
-                onPress={() => void handleSendCode()}
-                testID="login-send-email-code"
-              >
-                {sendingCode ? (
-                  <ActivityIndicator color="#1f6feb" size="small" />
-                ) : (
-                  <Text style={styles.sendText}>
-                    {activeCountdown > 0 ? `${activeCountdown}s 后重发` : '获取验证码'}
-                  </Text>
-                )}
-              </Pressable>
-            </View>
-          </View>
+          {renderCodeRow(emailCode, setEmailCode, 'login-email-code', 'login-send-email-code')}
         </>
       );
     }
@@ -404,12 +416,12 @@ export function LoginScreen({
     return (
       <>
         <View style={styles.field}>
-          <Text style={styles.label}>用户名</Text>
+          <Text style={styles.label}>{t('mobile.auth.usernameLabel')}</Text>
           <TextInput
             style={styles.input}
             value={username}
             onChangeText={setUsername}
-            placeholder="请输入用户名"
+            placeholder={t('mobile.auth.usernamePlaceholder')}
             autoCapitalize="none"
             autoCorrect={false}
             editable={!submitting}
@@ -418,12 +430,12 @@ export function LoginScreen({
         </View>
 
         <View style={styles.field}>
-          <Text style={styles.label}>密码</Text>
+          <Text style={styles.label}>{t('mobile.auth.passwordLabel')}</Text>
           <TextInput
             style={styles.input}
             value={password}
             onChangeText={setPassword}
-            placeholder="请输入密码"
+            placeholder={t('mobile.auth.passwordPlaceholder')}
             secureTextEntry
             autoCapitalize="none"
             editable={!submitting}
@@ -443,17 +455,17 @@ export function LoginScreen({
       >
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <View style={styles.card}>
-            <Text style={styles.title}>登录</Text>
+            <Text style={styles.title}>{t('mobile.auth.loginTitle')}</Text>
 
             {/* 是否渲染由组合根（App.tsx）决定：单租户部署不传 onTenantCodeChange。 */}
             {onTenantCodeChange ? (
               <View style={styles.field}>
-                <Text style={styles.label}>企业代码（可选）</Text>
+                <Text style={styles.label}>{t('mobile.auth.tenantCodeOptionalLabel')}</Text>
                 <TextInput
                   style={styles.input}
                   value={tenantCode}
                   onChangeText={onTenantCodeChange}
-                  placeholder="例如 acme；通过链接或二维码进入时可留空"
+                  placeholder={t('mobile.auth.tenantCodeOptionalPlaceholder')}
                   autoCapitalize="none"
                   autoCorrect={false}
                   editable={!submitting}
@@ -480,7 +492,7 @@ export function LoginScreen({
                 {submitting ? (
                   <ActivityIndicator color="#ffffff" />
                 ) : (
-                  <Text style={styles.buttonText}>登 录</Text>
+                  <Text style={styles.buttonText}>{t('mobile.auth.loginAction')}</Text>
                 )}
               </Pressable>
             ) : null}
@@ -493,7 +505,7 @@ export function LoginScreen({
                 onPress={openMethodSheet}
                 testID="login-more-methods"
               >
-                <Text style={styles.moreText}>更多登录方式</Text>
+                <Text style={styles.moreText}>{t('mobile.auth.moreMethods')}</Text>
                 <Text style={styles.moreChevron}>⌄</Text>
               </Pressable>
             ) : null}
@@ -511,7 +523,7 @@ export function LoginScreen({
           <Pressable style={styles.backdrop} onPress={() => setSheetVisible(false)} />
           <View style={styles.sheet}>
             <View style={styles.sheetHandle} />
-            <Text style={styles.sheetTitle}>更多登录方式</Text>
+            <Text style={styles.sheetTitle}>{t('mobile.auth.moreMethods')}</Text>
 
             {enabledMethods.map((method) => {
               const meta = METHOD_META[method];
@@ -525,16 +537,18 @@ export function LoginScreen({
                 >
                   <Text style={styles.sheetIcon}>{meta.icon}</Text>
                   <View style={styles.sheetLabelWrap}>
-                    <Text style={styles.sheetLabel}>{meta.label}</Text>
-                    <Text style={styles.sheetHintText}>{meta.hint}</Text>
+                    <Text style={styles.sheetLabel}>{t(meta.labelKey)}</Text>
+                    <Text style={styles.sheetHintText}>{t(meta.hintKey)}</Text>
                   </View>
-                  {active ? <Text style={styles.sheetCurrent}>当前</Text> : null}
+                  {active ? (
+                    <Text style={styles.sheetCurrent}>{t('mobile.auth.currentMethod')}</Text>
+                  ) : null}
                 </Pressable>
               );
             })}
 
             <Pressable style={styles.sheetCancel} onPress={() => setSheetVisible(false)}>
-              <Text style={styles.sheetCancelText}>取消</Text>
+              <Text style={styles.sheetCancelText}>{t('common.actions.cancel')}</Text>
             </Pressable>
           </View>
         </View>
@@ -547,7 +561,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#f8fafc' },
   scroll: { flexGrow: 1, justifyContent: 'center', padding: 24 },
   card: { backgroundColor: '#ffffff', borderRadius: 16, padding: 20, gap: 12 },
-  title: { fontSize: 22, fontWeight: '600', color: '#0f172a' },
+  title: { fontSize: 22, fontWeight: '600', color: '#0f172a', flexShrink: 1 },
   field: { gap: 6 },
   label: { fontSize: 13, color: '#475569' },
   input: {
@@ -559,40 +573,46 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#0f172a',
   },
-  row: { flexDirection: 'row', gap: 8 },
-  codeInput: { flex: 1 },
+  row: { flexDirection: 'row', gap: 8, alignItems: 'stretch' },
+  codeInput: { flex: 1, minWidth: 0 },
   sendButton: {
-    minWidth: 104,
+    minWidth: 96,
+    maxWidth: 132,
     borderWidth: 1,
     borderColor: '#bfdbfe',
     backgroundColor: '#eff6ff',
     borderRadius: 8,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 1,
   },
   sendButtonDisabled: { opacity: 0.55 },
-  sendText: { color: '#1f6feb', fontSize: 13, fontWeight: '600' },
+  sendText: { color: '#1f6feb', fontSize: 13, fontWeight: '600', textAlign: 'center', flexShrink: 1 },
   button: {
     backgroundColor: '#1f6feb',
     borderRadius: 8,
     paddingVertical: 12,
+    paddingHorizontal: 16,
     alignItems: 'center',
     marginTop: 4,
   },
   buttonDisabled: { opacity: 0.5 },
-  buttonText: { color: '#ffffff', fontSize: 16, fontWeight: '600' },
+  buttonText: { color: '#ffffff', fontSize: 16, fontWeight: '600', textAlign: 'center', flexShrink: 1 },
   error: { color: '#dc2626', fontSize: 13, lineHeight: 18 },
-  hint: { color: '#64748b', fontSize: 12, lineHeight: 18, textAlign: 'center' },
+  hint: { color: '#64748b', fontSize: 12, lineHeight: 18, textAlign: 'center', flexShrink: 1 },
   registerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    flexWrap: 'wrap',
     gap: 2,
+    paddingHorizontal: 4,
   },
-  link: { color: '#1f6feb', fontSize: 12, fontWeight: '600' },
-  moreButton: { alignItems: 'center', paddingTop: 2, paddingBottom: 4 },
-  moreText: { color: '#1f6feb', fontSize: 13, fontWeight: '600' },
+  link: { color: '#1f6feb', fontSize: 12, fontWeight: '600', flexShrink: 1 },
+  moreButton: { alignItems: 'center', paddingTop: 2, paddingBottom: 4, paddingHorizontal: 8 },
+  moreText: { color: '#1f6feb', fontSize: 13, fontWeight: '600', textAlign: 'center', flexShrink: 1 },
   moreChevron: { color: '#1f6feb', fontSize: 12, marginTop: 1 },
   modalRoot: { flex: 1, justifyContent: 'flex-end' },
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15, 23, 42, 0.38)' },
@@ -612,7 +632,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#cbd5e1',
     marginBottom: 14,
   },
-  sheetTitle: { fontSize: 16, fontWeight: '600', color: '#0f172a', marginBottom: 10 },
+  sheetTitle: { fontSize: 16, fontWeight: '600', color: '#0f172a', marginBottom: 10, flexShrink: 1 },
   sheetItem: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -629,10 +649,10 @@ const styles = StyleSheet.create({
     borderColor: '#bfdbfe',
   },
   sheetIcon: { fontSize: 18 },
-  sheetLabelWrap: { flex: 1 },
-  sheetLabel: { fontSize: 14, color: '#0f172a', fontWeight: '500' },
-  sheetHintText: { fontSize: 11, color: '#94a3b8', marginTop: 2 },
-  sheetCurrent: { fontSize: 11, color: '#1f6feb', fontWeight: '600' },
+  sheetLabelWrap: { flex: 1, gap: 2 },
+  sheetLabel: { fontSize: 14, color: '#0f172a', fontWeight: '500', flexShrink: 1 },
+  sheetHintText: { fontSize: 11, color: '#94a3b8', marginTop: 2, flexShrink: 1, lineHeight: 15 },
+  sheetCurrent: { fontSize: 11, color: '#1f6feb', fontWeight: '600', flexShrink: 0 },
   sheetCancel: { alignItems: 'center', paddingVertical: 12, marginTop: 2 },
-  sheetCancelText: { color: '#64748b', fontSize: 14 },
+  sheetCancelText: { color: '#64748b', fontSize: 14, textAlign: 'center' },
 });

@@ -1,6 +1,13 @@
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { getMessages } from './messages';
+import {
+  i18n,
+  NEBULA_I18N_NAMESPACES,
+  nebulaI18nResources,
+  toI18nKey,
+  translate,
+} from './index';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
 import { useLocaleStore } from '@/stores/locale-store';
 
@@ -39,7 +46,7 @@ describe('i18n', () => {
       expect(messages.common.languageZh).toBe('中文');
       expect(messages.common.languageEn).toBe('English');
       expect(messages.auth.roleManagement.title).toBe('角色管理');
-      expect(messages.auth.roleManagement.actions.create).toBe('新增角色');
+      expect(messages.common.actions.create).toBe('新增');
       expect(messages.auth.roleManagement.actions.moreActions).toBe('更多操作');
       expect(messages.auth.roleManagement.fields.name).toBe('角色名称');
       expect(messages.auth.roleManagement.status.enabled).toBe('启用');
@@ -51,7 +58,8 @@ describe('i18n', () => {
       expect(messages.system.config.dict.modal.createTypeTitle).toBe('新增字典类型');
       expect(messages.system.config.dict.columns.code).toBe('字典编码');
       expect(messages.system.config.dict.status.enabled).toBe('启用');
-      expect(messages.system.config.param.actions.create).toBe('新增参数');
+      expect(messages.common.actions.delete).toBe('删除');
+      expect(messages.common.status.enabled).toBe('启用');
       expect(messages.system.config.param.modal.createTitle).toBe('新增参数');
       expect(messages.system.config.param.dataTypes.string).toBe('字符串');
       expect(messages.system.config.param.inputs.value).toBe('参数值');
@@ -92,7 +100,7 @@ describe('i18n', () => {
       expect(messages.common.languageZh).toBe('中文');
       expect(messages.common.languageEn).toBe('English');
       expect(messages.auth.roleManagement.title).toBe('Role Management');
-      expect(messages.auth.roleManagement.actions.create).toBe('New Role');
+      expect(messages.common.actions.create).toBe('New');
       expect(messages.auth.roleManagement.actions.moreActions).toBe('More actions');
       expect(messages.auth.roleManagement.fields.name).toBe('Role Name');
       expect(messages.auth.roleManagement.status.enabled).toBe('Enabled');
@@ -103,6 +111,121 @@ describe('i18n', () => {
       expect(messages.system.config.param.inputs.value).toBe('Parameter Value');
       expect(messages.system.config.param.placeholders.value).toBe('Enter parameter value');
       expect(messages.system.config.param.empty.options).toBe('No options available');
+    });
+  });
+
+  describe('i18next engine', () => {
+    it('registers the 11 frontend namespaces with the dot key separator', () => {
+      expect(NEBULA_I18N_NAMESPACES).toHaveLength(11);
+      expect([...i18n.options.ns as string[]].sort()).toEqual([...NEBULA_I18N_NAMESPACES].sort());
+      expect(i18n.options.defaultNS).toBe('common');
+      expect(i18n.options.keySeparator).toBe('.');
+      expect(i18n.options.interpolation?.escapeValue).toBe(false);
+      for (const ns of NEBULA_I18N_NAMESPACES) {
+        expect(nebulaI18nResources['zh-CN']).toHaveProperty(ns);
+        expect(nebulaI18nResources['en-US']).toHaveProperty(ns);
+      }
+    });
+
+    it('routes the first key segment to its namespace and applies the remainder as a path', () => {
+      expect(toI18nKey('auth.roleManagement.title')).toBe('auth:roleManagement.title');
+      expect(toI18nKey('common.pagination.total')).toBe('common:pagination.total');
+      expect(toI18nKey('layout.tabContextMenu.refresh')).toBe('layout:tabContextMenu.refresh');
+      // 未知首段归到 defaultNS，仍作为裸 key 暴露（漏配信号）
+      expect(toI18nKey('unknownNamespace.some.key')).toBe('common:unknownNamespace.some.key');
+      expect(toI18nKey('singleSegment')).toBe('singleSegment');
+    });
+
+    it('returns the key itself for a missing key through parseMissingKeyHandler', () => {
+      const handler = i18n.options.parseMissingKeyHandler;
+      expect(typeof handler).toBe('function');
+      expect(handler?.('auth:roleManagement.missingKey')).toBe('auth:roleManagement.missingKey');
+      expect(translate('auth.roleManagement.missingKey', { lng: 'zh-CN' })).toBe('auth.roleManagement.missingKey');
+    });
+
+    it('interpolates {{var}} placeholders instead of leaving them in the rendered text', () => {
+      expect(translate('common.pagination.total', { total: 128, lng: 'zh-CN' })).toBe('共 128 条');
+      expect(translate('common.pagination.total', { total: 128, lng: 'en-US' })).toBe('128 total');
+      expect(translate('audit.pagination.total', { total: 7, lng: 'zh-CN' })).toBe('共 7 条记录');
+      expect(translate('auth.select.selectedMultiple', { selectedCount: 3, lng: 'zh-CN' })).toBe('已选择 3 项');
+      expect(translate('auth.assignment.selectedUsers', { selectedCount: 2, lng: 'en-US' })).toBe('2 users selected');
+      expect(translate('storageManage.confirm.deleteContent', { fileName: 'a.png', lng: 'zh-CN' }))
+        .toBe('确认删除「a.png」？只解除本条记录，若其它记录仍引用同一内容则内容保留。');
+    });
+
+    it('keeps every locale placeholder in {{...}} form', () => {
+      const singleBracePlaceholder = /(^|[^{])\{[A-Za-z][A-Za-z0-9_]*}(?![}])/;
+
+      for (const locale of Object.keys(nebulaI18nResources) as Array<keyof typeof nebulaI18nResources>) {
+        for (const namespace of NEBULA_I18N_NAMESPACES) {
+          const texts = collectStrings(nebulaI18nResources[locale][namespace]);
+          for (const text of texts) {
+            // `[(${variableName})]` 是后端通知模板语法提示，不是 i18n 占位符，检查前先剔除
+            const normalized = text.replace(/\$\{[^}]*\}/g, '');
+            expect(normalized, `${locale}/${namespace}: ${text}`).not.toMatch(singleBracePlaceholder);
+          }
+        }
+      }
+    });
+
+    it('resolves plain entries from every namespace', () => {
+      expect(translate('siteMessage.filter.markAllRead', { lng: 'zh-CN' })).toBe('全部已读');
+      expect(translate('layout.headerUser.profile', { lng: 'en-US' })).toBe('Profile');
+      expect(translate('storageManage.actions.share', { lng: 'zh-CN' })).toBe('分享');
+    });
+  });
+
+  describe('common namespace', () => {
+    const SHARED_ACTIONS = [
+      'create',
+      'edit',
+      'delete',
+      'save',
+      'cancel',
+      'search',
+      'reset',
+      'refresh',
+      'export',
+    ] as const;
+
+    it('ships the shared verbs, status, yes/no and empty entries in both locales', () => {
+      for (const locale of ['zh-CN', 'en-US'] as const) {
+        const { common } = getMessages(locale);
+        for (const verb of SHARED_ACTIONS) {
+          expect(common.actions[verb], `${locale} common.actions.${verb}`).toBeTruthy();
+        }
+        expect(common.status.enabled).toBeTruthy();
+        expect(common.status.disabled).toBeTruthy();
+        expect(common.yes).toBeTruthy();
+        expect(common.no).toBeTruthy();
+        expect(common.empty.noData).toBeTruthy();
+        expect(common.pagination.total).toContain('{{total}}');
+      }
+      expect(translate('common.actions.delete', { lng: 'zh-CN' })).toBe('删除');
+      expect(translate('common.actions.create', { lng: 'en-US' })).toBe('New');
+      expect(translate('common.status.disabled', { lng: 'zh-CN' })).toBe('禁用');
+      expect(translate('common.yes', { lng: 'en-US' })).toBe('Yes');
+    });
+
+    it('keeps the shared verbs only in the common namespace', () => {
+      for (const locale of ['zh-CN', 'en-US'] as const) {
+        for (const namespace of NEBULA_I18N_NAMESPACES) {
+          if (namespace === 'common') continue;
+          const duplicates = collectActionKeys(nebulaI18nResources[locale][namespace])
+            .filter((key) => (SHARED_ACTIONS as readonly string[]).includes(key.split('.').pop() ?? ''));
+          expect(duplicates, `${locale}/${namespace}`).toEqual([]);
+        }
+      }
+    });
+
+    it('keeps semantically distinct actions inside their modules', () => {
+      // 语义不同的动作仍留在模块内，未被并入 common
+      expect(translate('auth.userManagement.actions.resetPassword', { lng: 'zh-CN' })).toBe('重置密码');
+      expect(translate('auth.assignment.actions.batchAssign', { lng: 'zh-CN' })).toBe('批量追加');
+      expect(translate('auth.permissionConfig.actions.bulkAllow', { lng: 'zh-CN' })).toBe('全部允许');
+      expect(translate('auth.buttonPermission.actions.clearAll', { lng: 'zh-CN' })).toBe('全部取消');
+      expect(translate('siteMessage.preference.actions.resetDefaults', { lng: 'zh-CN' })).toBe('恢复默认');
+      expect(translate('storageManage.actions.deleteTask', { lng: 'zh-CN' })).toBe('删除临时任务');
     });
   });
 
@@ -176,7 +299,7 @@ describe('i18n', () => {
         expect(result.current.t('layout.tabContextMenu.closeLeft')).toBe('Close left');
         expect(result.current.t('layout.headerUser.profile')).toBe('Profile');
         expect(result.current.t('auth.roleManagement.title')).toBe('Role Management');
-        expect(result.current.t('auth.roleManagement.actions.create')).toBe('New Role');
+        expect(result.current.t('common.actions.create')).toBe('New');
         expect(result.current.t('auth.userManagement.title')).toBe('User Management');
         expect(result.current.t('auth.orgManagement.title')).toBe('Organization Management');
         expect(result.current.t('auth.permissionConfig.title')).toBe('Permission Configuration');
@@ -216,5 +339,39 @@ describe('i18n', () => {
       useLocaleStore.getState().toggleLocale();
       expect(useLocaleStore.getState().locale).toBe('zh-CN');
     });
+
+    it('keeps i18next.changeLanguage in sync with the store', async () => {
+      useLocaleStore.getState().setLocale('en-US');
+      await waitFor(() => {
+        expect(i18n.language).toBe('en-US');
+      });
+      expect(translate('layout.headerUser.profile', { lng: i18n.language as 'en-US' })).toBe('Profile');
+
+      useLocaleStore.getState().setLocale('zh-CN');
+      await waitFor(() => {
+        expect(i18n.language).toBe('zh-CN');
+      });
+    });
   });
 });
+
+function collectStrings(value: unknown, seen = new Set<unknown>()): string[] {
+  if (typeof value === 'string') return [value];
+  if (typeof value !== 'object' || value === null || seen.has(value)) return [];
+  seen.add(value);
+  return Object.values(value as Record<string, unknown>).flatMap((item) => collectStrings(item, seen));
+}
+
+/** 收集任意词条树里 `*.actions.*` 的叶子 key（用于校验通用动词没有在模块内重复定义）。 */
+function collectActionKeys(value: unknown): string[] {
+  if (typeof value !== 'object' || value === null) return [];
+  const keys: string[] = [];
+  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+    if (key === 'actions' && typeof child === 'object' && child !== null) {
+      keys.push(...Object.keys(child as Record<string, unknown>));
+      continue;
+    }
+    keys.push(...collectActionKeys(child));
+  }
+  return keys;
+}

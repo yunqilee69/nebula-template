@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { AuthService } from '@/api/auth';
 import type { BackendMenuItem } from '@/route/types';
 import type { TenantBranding } from '@/types/tenant-profile';
+import type { FrontendI18nOverrides } from '@/types/i18n';
 
 export interface CurrentUser {
   id: string;
@@ -154,6 +155,11 @@ export interface FrontendInitResp {
   defaultPreference?: FrontendPreferenceResp;
   defaultTheme?: FrontendThemeResp;
   storage?: FrontendStorageInit;
+  /**
+   * 前端界面文案覆写（只含 `scope = FRONTEND`）：覆写只随 init 下发，
+   * 前端按 `version` 与 localStorage 缓存比对后决定是否按 namespace 深合并。
+   */
+  i18n?: FrontendI18nOverrides;
 }
 
 export interface LoginReq {

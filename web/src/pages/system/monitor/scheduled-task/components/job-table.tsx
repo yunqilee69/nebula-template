@@ -130,7 +130,7 @@ export const JobTable = forwardRef<JobTableHandle, JobTableProps>(function JobTa
       search: false,
       render: (_, record) => [
         <Button key="detail" type="link" icon={<EyeOutlined />} onClick={() => onDetail(record)}>{t('scheduler.job.actions.detail')}</Button>,
-        <Button key="edit" type="link" icon={<EditOutlined />} onClick={() => onEdit(record)}>{t('scheduler.job.actions.edit')}</Button>,
+        <Button key="edit" type="link" icon={<EditOutlined />} onClick={() => onEdit(record)}>{t('common.actions.edit')}</Button>,
         <Button key="trigger" type="link" icon={<PlayCircleOutlined />} onClick={() => onTrigger(record)}>{t('scheduler.job.actions.trigger')}</Button>,
         <Button
           key="toggle"
@@ -155,7 +155,7 @@ export const JobTable = forwardRef<JobTableHandle, JobTableProps>(function JobTa
       size="middle"
       scroll={{ x: 980 }}
       toolBarRender={() => [
-        <Button key="refresh" icon={<ReloadOutlined />} onClick={() => void reloadTable()}>{t('scheduler.job.actions.refresh')}</Button>,
+        <Button key="refresh" icon={<ReloadOutlined />} onClick={() => void reloadTable()}>{t('common.actions.refresh')}</Button>,
       ]}
     />
   );

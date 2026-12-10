@@ -3,14 +3,25 @@
  *
  * <p>平台账号不再独立登录，也不再持有第二套会话；这里的数据复用当前租户令牌，
  * 展示平台账号资料与已关联企业，并支持切换企业或退出所有企业。</p>
+ *
+ * <p>文案全部走 `useI18n()`（`mobile.personAccount.*`，中英成对）；
+ * 企业状态、平台号等属于服务端数据，原样展示。</p>
  */
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Button, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import {
   AUTH_ENDPOINTS,
   type PersonSummary,
   type PersonTenant,
 } from '../../../packages/client-sdk/index.ts';
+import { useI18n } from '../i18n/use-i18n.ts';
 import type { RequestClient } from '../request/types.ts';
 
 export interface PersonAccountPanelProps {
@@ -26,6 +37,7 @@ export function PersonAccountPanel({
   onSwitchTenant,
   onLoggedOut,
 }: PersonAccountPanelProps) {
+  const { t } = useI18n();
   const [person, setPerson] = useState<PersonSummary | null>(null);
   const [tenants, setTenants] = useState<PersonTenant[]>([]);
   const [loading, setLoading] = useState(true);
@@ -47,6 +59,7 @@ export function PersonAccountPanel({
       });
       setTenants(list ?? []);
     } catch (e) {
+      // 服务端 message 已按 Accept-Language 本地化，直接展示
       setError((e as Error).message);
       setPerson(null);
       setTenants([]);
@@ -73,6 +86,7 @@ export function PersonAccountPanel({
     return (
       <View style={styles.center}>
         <ActivityIndicator />
+        <Text style={styles.meta}>{t('mobile.app.loading')}</Text>
       </View>
     );
   }
@@ -81,10 +95,8 @@ export function PersonAccountPanel({
     return (
       <ScrollView contentContainerStyle={styles.container}>
         <View style={styles.card}>
-          <Text style={styles.title}>平台账号</Text>
-          <Text style={styles.meta}>
-            {error || '当前登录用户尚未绑定平台账号，请先完成企业绑定。'}
-          </Text>
+          <Text style={styles.title}>{t('mobile.personAccount.title')}</Text>
+          <Text style={styles.meta}>{error || t('mobile.personAccount.notBound')}</Text>
         </View>
       </ScrollView>
     );
@@ -94,12 +106,18 @@ export function PersonAccountPanel({
     <ScrollView contentContainerStyle={styles.container}>
       <View style={styles.card}>
         <Text style={styles.title}>{person.displayName || person.username}</Text>
-        <Text style={styles.meta}>平台账号：{person.username}</Text>
-        {person.platformAdmin ? <Text style={styles.badge}>平台管理员</Text> : null}
+        <Text style={styles.meta}>
+          {t('mobile.personAccount.accountLabel', { username: person.username })}
+        </Text>
+        {person.platformAdmin ? (
+          <Text style={styles.badge}>{t('mobile.personAccount.platformAdmin')}</Text>
+        ) : null}
       </View>
 
-      <Text style={styles.section}>我的企业</Text>
-      {tenants.length === 0 ? <Text style={styles.meta}>暂无已关联企业</Text> : null}
+      <Text style={styles.section}>{t('mobile.personAccount.myTenants')}</Text>
+      {tenants.length === 0 ? (
+        <Text style={styles.meta}>{t('mobile.personAccount.noTenants')}</Text>
+      ) : null}
       {tenants.map((tenant) => {
         const current = tenant.code === currentTenantCode;
         return (
@@ -113,7 +131,8 @@ export function PersonAccountPanel({
             <View style={styles.tenantText}>
               <Text style={styles.tenantName}>{tenant.name}</Text>
               <Text style={styles.meta}>
-                {tenant.code} · {tenant.status}{current ? ' · 当前企业' : ''}
+                {tenant.code} · {tenant.status}
+                {current ? ` · ${t('mobile.personAccount.currentTenant')}` : ''}
               </Text>
             </View>
             <Text style={styles.chevron}>{current ? '' : '›'}</Text>
@@ -121,19 +140,22 @@ export function PersonAccountPanel({
         );
       })}
 
-      <Button
-        title="退出所有企业"
-        color="#dc2626"
-        onPress={() => void logoutAll()}
+      {/* 用可换行的 Pressable 代替原生 Button：英文「Sign out of all tenants」会被 Button 单行截断 */}
+      <Pressable
+        style={[styles.dangerButton, busy && styles.dangerButtonDisabled]}
         disabled={busy}
-      />
+        onPress={() => void logoutAll()}
+        testID="person-logout-all"
+      >
+        <Text style={styles.dangerButtonText}>{t('mobile.personAccount.logoutAll')}</Text>
+      </Pressable>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { padding: 16, gap: 12 },
-  center: { padding: 32, alignItems: 'center' },
+  center: { padding: 32, alignItems: 'center', gap: 8 },
   card: {
     backgroundColor: '#ffffff',
     borderRadius: 10,
@@ -142,9 +164,9 @@ const styles = StyleSheet.create({
     borderColor: '#e2e8f0',
     gap: 6,
   },
-  title: { fontSize: 20, fontWeight: '600', color: '#0f172a' },
+  title: { fontSize: 20, fontWeight: '600', color: '#0f172a', flexShrink: 1 },
   section: { fontSize: 15, fontWeight: '600', color: '#0f172a', marginTop: 4 },
-  meta: { fontSize: 13, color: '#475569' },
+  meta: { fontSize: 13, color: '#475569', lineHeight: 19, flexShrink: 1 },
   badge: {
     alignSelf: 'flex-start',
     marginTop: 4,
@@ -167,6 +189,23 @@ const styles = StyleSheet.create({
   },
   tenantItemCurrent: { borderColor: '#93c5fd', backgroundColor: '#eff6ff' },
   tenantText: { flex: 1, gap: 3 },
-  tenantName: { fontSize: 15, fontWeight: '600', color: '#0f172a' },
+  tenantName: { fontSize: 15, fontWeight: '600', color: '#0f172a', flexShrink: 1 },
   chevron: { fontSize: 22, color: '#94a3b8', lineHeight: 24 },
+  dangerButton: {
+    borderWidth: 1,
+    borderColor: '#fecaca',
+    backgroundColor: '#fef2f2',
+    borderRadius: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+  },
+  dangerButtonDisabled: { opacity: 0.6 },
+  dangerButtonText: {
+    color: '#dc2626',
+    fontSize: 15,
+    fontWeight: '600',
+    textAlign: 'center',
+    flexShrink: 1,
+  },
 });

@@ -314,7 +314,7 @@ export function ApiPermissionPage({ service: serviceProp }: ApiPermissionPagePro
           extra={
             <Access permission={AUTH_BUTTON_PERMISSION_CODES} mode="any" fallback={null}>
               <Button type="primary" loading={saving} onClick={() => void handleSave()}>
-                {t('auth.apiPermission.actions.save')}
+                {t('common.actions.save')}
               </Button>
             </Access>
           }

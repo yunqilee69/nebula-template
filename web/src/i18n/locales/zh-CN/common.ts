@@ -5,13 +5,28 @@ export const common: NebulaCommonMessages = {
   languageEn: 'English',
   empty: {
     noModules: '暂无模块',
+    noData: '暂无数据',
   },
   actions: {
     confirm: '确认',
+    create: '新增',
+    edit: '编辑',
+    delete: '删除',
+    save: '保存',
     cancel: '取消',
+    search: '查询',
+    reset: '重置',
+    refresh: '刷新',
+    export: '导出',
   },
+  status: {
+    enabled: '启用',
+    disabled: '禁用',
+  },
+  yes: '是',
+  no: '否',
   pagination: {
-    total: '共 {total} 条',
+    total: '共 {{total}} 条',
   },
   clientType: {
     web: 'Web 端',
@@ -47,11 +62,19 @@ export const common: NebulaCommonMessages = {
     userAgent: '原始 User-Agent',
   },
   notProvided: '未填写',
+  error: {
+    generic: '系统繁忙，请稍后重试',
+  },
   iconPicker: {
     title: '选择图标',
     searchPlaceholder: '搜索图标名称，如 user、setting',
     empty: '未找到匹配图标',
     inputPlaceholder: '请输入图标',
     triggerAriaLabel: '选择图标',
+  },
+  i18nKeyPicker: {
+    placeholder: '从本地词表选择 key（留空则使用名称）',
+    searchPlaceholder: '搜索 key 或文案',
+    empty: '未找到匹配词条',
   },
 };

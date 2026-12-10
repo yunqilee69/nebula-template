@@ -47,6 +47,6 @@ export const onlineUser: NebulaOnlineUserMessages = {
     kickOutAllFailed: '踢出该用户全部会话失败',
   },
   pagination: {
-    total: '共 {count} 条记录',
+    total: '共 {{total}} 条记录',
   },
 };

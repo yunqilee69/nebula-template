@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { unwrapEnvelope } from '../src/request/envelope.ts';
 import { isBusinessError } from '../src/request/errors.ts';
+import { getBaselineMessage } from '../src/i18n/index.ts';
 
 test('EnvelopeTest.testUnwrapSuccess', () => {
   const data = unwrapEnvelope<{ id: string }>({ code: '0', message: 'success', data: { id: '1' } });
@@ -21,9 +22,12 @@ test('EnvelopeTest.testBusinessErrorRejects', () => {
 });
 
 test('EnvelopeTest.testBusinessErrorWithoutMessageFallsBack', () => {
+  // 服务端没给 message 时才用通用兜底 key（common.error.generic），并且必须是本地化文案而不是裸 key
+  const fallback = getBaselineMessage('common.error.generic', 'zh-CN');
+  assert.equal(typeof fallback, 'string');
   assert.throws(
     () => unwrapEnvelope({ code: '99999', message: '', data: null }),
-    (error: unknown) => (error as Error).message === '接口请求出错，请稍后重试',
+    (error: unknown) => (error as Error).message === fallback,
   );
 });
 

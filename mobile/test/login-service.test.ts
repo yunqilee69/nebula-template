@@ -18,6 +18,7 @@ import {
   validateSendPhoneCodeInput,
   type LoginSessionStore,
 } from '../src/auth/login-service.ts';
+import { setMobileLocale, t } from '../src/i18n/index.ts';
 import { createSessionManager } from '../src/session/session-manager.ts';
 import { createInMemoryTokenStorage } from '../src/session/secure-storage.ts';
 import type { AuthTokenSession, LoginResp } from '../../packages/client-sdk/index.ts';
@@ -65,6 +66,7 @@ test('LoginServiceTest.testLoginRejectsEmptyInputWithoutRequest', async () => {
 
   await assert.rejects(() => service.login({ username: '', password: 'x' }), /请输入用户名/);
   await assert.rejects(() => service.login({ username: 'admin', password: '' }), /请输入密码/);
+  // 断言与词表对齐（上面两句用正则匹配中文词条，切语言后仍等价）
   assert.equal(calls.length, 0, '本地校验失败不应发起请求');
 });
 
@@ -74,7 +76,10 @@ test('LoginServiceTest.testLoginWithoutTokenFailsClosed', async () => {
   const { request } = fakeRequest(() => ({ accessToken: '', refreshToken: '' }) as LoginResp);
   const service = createLoginService({ request, session });
 
-  await assert.rejects(() => service.login({ username: 'admin', password: '123456' }), /缺少令牌/);
+  await assert.rejects(
+    () => service.login({ username: 'admin', password: '123456' }),
+    new RegExp(t('mobile.auth.errors.missingToken')),
+  );
   assert.equal(session.get(), null);
 });
 
@@ -190,30 +195,37 @@ test('LoginServiceTest.testSendCodesAndRegister', async () => {
 });
 
 test('LoginServiceTest.testPhoneEmailValidationOnlyRejectsEmpty', () => {
+  // 校验文案来自词表（服务层不写死中文）：这里断言「等于当前语言的词条」而不是字面量
   assert.deepEqual(validatePhoneLoginInput({ phone: '', code: '123456' }), {
     ok: false,
-    message: '请输入手机号',
+    message: t('mobile.auth.errors.phoneRequired'),
   });
   assert.deepEqual(validatePhoneLoginInput({ phone: '13800138000', code: '' }), {
     ok: false,
-    message: '请输入验证码',
+    message: t('mobile.auth.errors.codeRequired'),
   });
   assert.deepEqual(validatePhoneLoginInput({ phone: '13800138000', code: '123456' }), { ok: true });
 
   assert.deepEqual(validateEmailLoginInput({ email: '', code: '123456' }), {
     ok: false,
-    message: '请输入邮箱',
+    message: t('mobile.auth.errors.emailRequired'),
   });
   assert.deepEqual(validateEmailLoginInput({ email: 'user@example.com', code: '' }), {
     ok: false,
-    message: '请输入验证码',
+    message: t('mobile.auth.errors.codeRequired'),
   });
   assert.deepEqual(validateEmailLoginInput({ email: 'user@example.com', code: '123456' }), {
     ok: true,
   });
 
-  assert.deepEqual(validateSendPhoneCodeInput('   '), { ok: false, message: '请输入手机号' });
-  assert.deepEqual(validateSendEmailCodeInput(null), { ok: false, message: '请输入邮箱' });
+  assert.deepEqual(validateSendPhoneCodeInput('   '), {
+    ok: false,
+    message: t('mobile.auth.errors.phoneRequired'),
+  });
+  assert.deepEqual(validateSendEmailCodeInput(null), {
+    ok: false,
+    message: t('mobile.auth.errors.emailRequired'),
+  });
 });
 
 test('LoginServiceTest.testRegisterValidationUsesServerPasswordLength', () => {
@@ -232,7 +244,7 @@ test('LoginServiceTest.testRegisterValidationUsesServerPasswordLength', () => {
       password: '12345678',
       confirmPassword: 'different',
     }),
-    { ok: false, message: '两次密码不一致' },
+    { ok: false, message: t('mobile.auth.errors.passwordMismatch') },
   );
 
   assert.deepEqual(
@@ -240,7 +252,7 @@ test('LoginServiceTest.testRegisterValidationUsesServerPasswordLength', () => {
       { username: 'newuser', password: '12345678' },
       { usernamePasswordMinLength: 10, usernamePasswordMaxLength: 20 },
     ),
-    { ok: false, message: '密码长度不能少于10位' },
+    { ok: false, message: t('mobile.auth.errors.passwordTooShort', { min: 10 }) },
   );
 
   assert.deepEqual(
@@ -248,8 +260,27 @@ test('LoginServiceTest.testRegisterValidationUsesServerPasswordLength', () => {
       { username: 'newuser', password: '123456789012345678901' },
       { usernamePasswordMinLength: 8, usernamePasswordMaxLength: 20 },
     ),
-    { ok: false, message: '密码长度不能超过20位' },
+    { ok: false, message: t('mobile.auth.errors.passwordTooLong', { max: 20 }) },
   );
+});
+
+test('LoginServiceTest.testValidationMessagesFollowCurrentLocale', async () => {
+  // 兜底文案随语言切换：英文界面不会冒出中文校验提示，也不会渲染出裸 key
+  await setMobileLocale('en-US');
+  try {
+    const en = validateLoginInput({ username: '', password: 'x' });
+    assert.equal(en.ok, false);
+    assert.equal(en.message, 'Enter your username');
+    assert.notEqual(en.message, 'mobile.auth.errors.usernameRequired');
+
+    const tooShort = validateRegisterInput(
+      { username: 'a', password: '1' },
+      { usernamePasswordMinLength: 8 },
+    );
+    assert.equal(tooShort.message, 'Password must be at least 8 characters');
+  } finally {
+    await setMobileLocale('zh-CN');
+  }
 });
 
 test('LoginServiceTest.testEnabledMethodsFollowConfig', () => {

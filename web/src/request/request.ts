@@ -3,8 +3,10 @@ import type { NebulaRequestConfig, NebulaRequestFn } from './types';
 import type { AxiosError } from 'axios';
 import { getStoredAccessToken, getStoredRefreshToken, saveAuthTokens, clearAuthTokens } from '@/utils/auth/token-session';
 import { notifySessionExpired } from '@/utils/auth/session-expired';
+import { normalizeBusinessErrorMessage } from './business-error';
 import { notice } from '@/providers/notice';
 import { useAuthStore } from '@/stores/auth-store';
+import { useLocaleStore } from '@/stores/locale-store';
 import type { LoginResp } from '@/types/auth';
 import { getTenantCode } from '@/utils/tenant/tenant-host';
 
@@ -20,13 +22,13 @@ function getHttpErrorMessage(error: AxiosError) {
       if (field in data) {
         const value = (data as Record<string, unknown>)[field];
         if (typeof value === 'string' && value.trim()) {
-          return value.trim();
+          return normalizeBusinessErrorMessage(value.trim());
         }
       }
     }
   }
 
-  return error.message.trim() || defaultHttpErrorMessage;
+  return normalizeBusinessErrorMessage(error.message.trim() || defaultHttpErrorMessage);
 }
 
 function handleSessionExpired() {
@@ -75,6 +77,7 @@ export async function refreshAccessToken(): Promise<string | null> {
 export const requestClient = createRequestClient({
   getToken: getStoredAccessToken,
   getTenantCode,
+  getAcceptLanguage: () => useLocaleStore.getState().locale,
   refreshToken: refreshAccessToken,
   onRefreshFailed: () => {
     handleSessionExpired();

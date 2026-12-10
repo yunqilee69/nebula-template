@@ -88,7 +88,7 @@ describe('NotifyPreferenceCard', () => {
 
     await screen.findByText('待办与审批');
     await user.click(screen.getByRole('switch', { name: '待办与审批 App通知' }));
-    await user.click(screen.getByRole('button', { name: /保存设置/ }));
+    await user.click(screen.getByRole('button', { name: /保\s*存/ }));
 
     await waitFor(() => {
       expect(service.updatePreference).toHaveBeenCalledWith({

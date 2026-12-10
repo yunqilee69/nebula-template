@@ -4,6 +4,7 @@ import type { TreeProps } from 'antd';
 import { Access } from '@/components/access';
 import { AUTH_BUTTON_PERMISSION_CODES } from '@/constants/auth-button-codes';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
+import { resolveI18nName } from '@/i18n/key-catalog';
 import { useNotice } from '@/hooks/use-notice';
 import { permissionService as defaultPermissionService } from '@/api/permission';
 import type { PermissionService } from '@/api/permission';
@@ -94,6 +95,7 @@ function mapMenuResource(menu: MenuTreeResp): PermissionMenuResource {
     parentId: menu.parentId,
     type: 'MENU',
     name: menu.name,
+    i18nKey: menu.i18nKey,
     code: menu.code,
     path: menu.path,
     description: menu.remark,
@@ -248,14 +250,16 @@ export function MenuPermissionPage({ service: serviceProp }: MenuPermissionPageP
   );
 
   const treeData = useMemo(() => filteredGroups.map(({ group, menus }) => {
-    const toTreeNodes = (items: PermissionMenuResource[]): NonNullable<TreeProps['treeData']> => items.map((menu) => ({
-      title: (
+    const toTreeNodes = (items: PermissionMenuResource[]): NonNullable<TreeProps['treeData']> => items.map((menu) => {
+      const displayName = resolveI18nName(menu, t);
+      return {
+        title: (
         <Flex align="center" gap={8}>
           <button
             type="button"
             role="checkbox"
             aria-checked={(permissionEffects[menu.id] ?? 'none') === 'Allow' ? 'true' : (permissionEffects[menu.id] ?? 'none') === 'Deny' ? 'mixed' : 'false'}
-            aria-label={`${menu.name} ${getPermissionStateLabel(permissionEffects[menu.id] ?? 'none')}`}
+            aria-label={`${displayName} ${getPermissionStateLabel(permissionEffects[menu.id] ?? 'none')}`}
             data-permission-effect={permissionEffects[menu.id] ?? 'none'}
             onClick={(event) => {
               event.stopPropagation();
@@ -288,16 +292,17 @@ export function MenuPermissionPage({ service: serviceProp }: MenuPermissionPageP
             {(permissionEffects[menu.id] ?? 'none') === 'Allow' ? '✓' : (permissionEffects[menu.id] ?? 'none') === 'Deny' ? '×' : ''}
           </button>
           <span>
-            {menu.name} {menu.path && <Tag color="blue">{menu.path}</Tag>}
+            {displayName} {menu.path && <Tag color="blue">{menu.path}</Tag>}
             <Tag color={(permissionEffects[menu.id] ?? 'none') === 'Allow' ? 'green' : (permissionEffects[menu.id] ?? 'none') === 'Deny' ? 'red' : 'default'}>
               {getPermissionStateLabel(permissionEffects[menu.id] ?? 'none')}
             </Tag>
           </span>
         </Flex>
       ),
-      key: menu.id,
-      children: toTreeNodes(menu.children ?? []),
-    }));
+        key: menu.id,
+        children: toTreeNodes(menu.children ?? []),
+      };
+    });
 
     return {
       title: group.name,
@@ -305,7 +310,7 @@ export function MenuPermissionPage({ service: serviceProp }: MenuPermissionPageP
       selectable: false,
       children: toTreeNodes(menus),
     };
-  }), [filteredGroups, handleToggleMenuEffect, permissionEffects, token.colorBgContainer, token.colorBorder, token.colorError, token.colorPrimary, token.colorTextLightSolid]);
+  }), [filteredGroups, handleToggleMenuEffect, permissionEffects, t, token.colorBgContainer, token.colorBorder, token.colorError, token.colorPrimary, token.colorTextLightSolid]);
 
   useEffect(() => {
     if (!resourceKeyword.trim()) return;

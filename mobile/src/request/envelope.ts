@@ -1,4 +1,5 @@
 import { API_SUCCESS_CODE, type ApiEnvelope } from '../../../packages/client-sdk/index.ts';
+import { translate } from '../i18n/index.ts';
 import { createBusinessError } from './errors.ts';
 
 /** 解包选项。 */
@@ -7,7 +8,14 @@ export interface UnwrapEnvelopeOptions {
   binary?: boolean;
 }
 
-const DEFAULT_BUSINESS_ERROR_MESSAGE = '接口请求出错，请稍后重试';
+/**
+ * 业务错误兜底文案 key。
+ *
+ * <p>正常路径上 `code != 0` 的信封都带服务端已本地化的 `message`，直接展示；
+ * 只有服务端连 message 都没给（或为空串）时才用这条<b>通用兜底 key</b>
+ * （`common.error.generic`，与 web 同一词条）。</p>
+ */
+const DEFAULT_BUSINESS_ERROR_KEY = 'common.error.generic';
 
 /**
  * 判断是否为 `{code, message, data}` 信封。
@@ -40,6 +48,6 @@ export function unwrapEnvelope<T>(payload: unknown, options: UnwrapEnvelopeOptio
   const code = String(payload.code);
   if (code === API_SUCCESS_CODE) return payload.data as T;
 
-  const message = String(payload.message ?? '').trim() || DEFAULT_BUSINESS_ERROR_MESSAGE;
+  const message = String(payload.message ?? '').trim() || translate(DEFAULT_BUSINESS_ERROR_KEY);
   throw createBusinessError(code, message);
 }

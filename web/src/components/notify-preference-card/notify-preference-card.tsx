@@ -146,7 +146,7 @@ export function NotifyPreferenceCard({ service }: NotifyPreferenceCardProps) {
           loading={loading}
           onClick={() => void loadPreference()}
         >
-          {t('siteMessage.preference.actions.refresh')}
+          {t('common.actions.refresh')}
         </Button>
       </div>
 
@@ -186,7 +186,7 @@ export function NotifyPreferenceCard({ service }: NotifyPreferenceCardProps) {
 
           <Space size={token.marginSM}>
             <Button type="primary" icon={<SaveOutlined />} loading={saving} disabled={resetting} onClick={() => void savePreference()}>
-              {t('siteMessage.preference.actions.save')}
+              {t('common.actions.save')}
             </Button>
             <Popconfirm
               title={t('siteMessage.preference.actions.resetConfirmTitle')}
@@ -194,7 +194,7 @@ export function NotifyPreferenceCard({ service }: NotifyPreferenceCardProps) {
               onConfirm={() => void resetPreference()}
             >
               <Button danger icon={<UndoOutlined />} loading={resetting} disabled={saving}>
-                {t('siteMessage.preference.actions.reset')}
+                {t('siteMessage.preference.actions.resetDefaults')}
               </Button>
             </Popconfirm>
           </Space>

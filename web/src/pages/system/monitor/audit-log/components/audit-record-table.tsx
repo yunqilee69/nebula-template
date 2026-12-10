@@ -178,7 +178,7 @@ export const AuditRecordTable = forwardRef<AuditRecordTableHandle, AuditRecordTa
           defaultPageSize: 20,
           showSizeChanger: true,
           showQuickJumper: true,
-          showTotal: (total) => t('audit.pagination.total').replace('{count}', String(total)),
+          showTotal: (total) => t('audit.pagination.total', { total }),
         }}
       />
     );

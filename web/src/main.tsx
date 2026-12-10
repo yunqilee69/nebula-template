@@ -1,6 +1,10 @@
 import { useEffect, useMemo } from 'react';
 import { RouterProvider } from 'react-router-dom';
 import '@/styles/index.css';
+import { I18nextProvider } from 'react-i18next';
+import { changeNebulaLanguage, i18n } from '@/i18n';
+import { bootstrapI18nOverrides } from '@/i18n/overrides';
+import { useLocaleStore } from '@/stores/locale-store';
 import { NebulaProvider } from '@/providers/nebula-provider';
 import { RealtimeProvider } from '@/providers/realtime-provider';
 import type { NebulaBrandConfig } from '@/providers/brand-context';
@@ -17,6 +21,19 @@ import type { TenantBranding } from '@/types/tenant-profile';
 import type { ThemeConfig } from 'antd';
 import { useAuthStore } from '@/stores/auth-store';
 import { useTenantBrandStore } from '@/stores/tenant-brand-store';
+
+// i18next 必须早于首次渲染对齐用户语言：入口 index.tsx 先 import 本模块再 createRoot，
+// i18n 实例已在 `@/i18n` 模块加载时同步初始化（initAsync:false），这里把实例语言
+// 同步到持久化的 locale，首屏文案无需等待异步 init，也不会出现 key 闪烁。
+void changeNebulaLanguage(useLocaleStore.getState().locale);
+
+// 首屏先按本地基线渲染：这里只同步套用 localStorage 缓存（首屏不出现「基线 → 覆写」跳变），
+// 覆写的网络来源是既有 init 调用链——语言切换与登录/登出/切租户时各触发一次 init，不额外加请求。
+bootstrapI18nOverrides({
+  refreshInit: () => {
+    void useTenantBrandStore.getState().load({ force: true });
+  },
+});
 
 // Permission-controlled business routes are generated from backend menu records via the component registry below.
 // If the backend does not provide any usable page, the shell renders its empty-module fallback at the root.
@@ -98,18 +115,20 @@ export function App() {
   );
 
   return (
-    <NebulaProvider
-      authAdapter={authAdapter}
-      loginBadge={loginBadgeOptions}
-      brand={tenantBrand}
-      lightTheme={lightTheme}
-      darkTheme={darkTheme}
-    >
-      {/* 站内信实时通道：以登录用户为生命周期，登录建连、登出/切换用户断连 */}
-      <RealtimeProvider>
-        <RouterProvider key={routerKey} router={router} />
-      </RealtimeProvider>
-    </NebulaProvider>
+    <I18nextProvider i18n={i18n}>
+      <NebulaProvider
+        authAdapter={authAdapter}
+        loginBadge={loginBadgeOptions}
+        brand={tenantBrand}
+        lightTheme={lightTheme}
+        darkTheme={darkTheme}
+      >
+        {/* 站内信实时通道：以登录用户为生命周期，登录建连、登出/切换用户断连 */}
+        <RealtimeProvider>
+          <RouterProvider key={routerKey} router={router} />
+        </RealtimeProvider>
+      </NebulaProvider>
+    </I18nextProvider>
   );
 }
 

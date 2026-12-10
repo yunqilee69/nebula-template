@@ -406,6 +406,7 @@ CREATE TABLE IF NOT EXISTS auth_menu (
     id CHAR(32) PRIMARY KEY,
     tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
     name VARCHAR(100) NOT NULL,
+    i18n_key VARCHAR(150),
     parent_id CHAR(32),
     path VARCHAR(200),
     sort INT NOT NULL DEFAULT 0,
@@ -432,6 +433,7 @@ COMMENT ON TABLE auth_menu IS '菜单表';
 COMMENT ON COLUMN auth_menu.id IS '主键，UUID v7';
 COMMENT ON COLUMN auth_menu.tenant_id IS '租户ID';
 COMMENT ON COLUMN auth_menu.name IS '菜单名称';
+COMMENT ON COLUMN auth_menu.i18n_key IS '前端词条 key，如 layout.menu.userManagement；为空时前端用 name 渲染';
 COMMENT ON COLUMN auth_menu.parent_id IS '父菜单ID，NULL为根节点';
 COMMENT ON COLUMN auth_menu.path IS '路由路径';
 COMMENT ON COLUMN auth_menu.sort IS '排序号';
@@ -455,6 +457,7 @@ CREATE TABLE IF NOT EXISTS auth_button (
     menu_id CHAR(32) NOT NULL,
     code VARCHAR(100) NOT NULL,
     name VARCHAR(100) NOT NULL,
+    i18n_key VARCHAR(150),
     type VARCHAR(20),
     sort INT NOT NULL DEFAULT 0,
     status SMALLINT NOT NULL DEFAULT 1,
@@ -472,6 +475,7 @@ COMMENT ON COLUMN auth_button.tenant_id IS '租户ID';
 COMMENT ON COLUMN auth_button.menu_id IS '所属菜单ID';
 COMMENT ON COLUMN auth_button.code IS '按钮编码，租户内唯一';
 COMMENT ON COLUMN auth_button.name IS '按钮名称';
+COMMENT ON COLUMN auth_button.i18n_key IS '前端词条 key，如 layout.menu.userAdd；为空时前端用 name 渲染';
 COMMENT ON COLUMN auth_button.type IS '按钮类型：add/edit/delete/export等';
 COMMENT ON COLUMN auth_button.sort IS '排序号';
 COMMENT ON COLUMN auth_button.status IS '状态：0禁用 1启用';
@@ -779,6 +783,39 @@ COMMENT ON COLUMN frontend_app_release.release_status IS '发布状态：DRAFT/P
 COMMENT ON COLUMN frontend_app_release.published_at IS '发布时间';
 COMMENT ON COLUMN frontend_app_release.create_time IS '创建时间';
 COMMENT ON COLUMN frontend_app_release.update_time IS '更新时间';
+
+-- 国际化消息覆写表：只存"差异"，基线词条随 jar 走；scope 分流前端界面文案与后端错误消息两条通道。
+CREATE TABLE IF NOT EXISTS sys_i18n_message (
+    id CHAR(32) PRIMARY KEY,
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
+    scope VARCHAR(20) NOT NULL,
+    message_key VARCHAR(150) NOT NULL,
+    locale VARCHAR(20) NOT NULL,
+    content TEXT NOT NULL,
+    module_code VARCHAR(50),
+    is_builtin BOOLEAN NOT NULL DEFAULT FALSE,
+    remark VARCHAR(500),
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_i18n_message_scope_key_locale
+    ON sys_i18n_message (tenant_id, scope, message_key, locale);
+CREATE INDEX IF NOT EXISTS idx_i18n_message_scope_module
+    ON sys_i18n_message (tenant_id, scope, module_code);
+
+COMMENT ON TABLE sys_i18n_message IS '国际化消息覆写表';
+COMMENT ON COLUMN sys_i18n_message.id IS '主键，UUID';
+COMMENT ON COLUMN sys_i18n_message.tenant_id IS '租户ID';
+COMMENT ON COLUMN sys_i18n_message.scope IS '作用域：FRONTEND-前端界面文案 / BACKEND-后端错误消息';
+COMMENT ON COLUMN sys_i18n_message.message_key IS '消息Key：BACKEND 如 auth.10004；FRONTEND 如 layout.headerUser.logout';
+COMMENT ON COLUMN sys_i18n_message.locale IS '语言标签，如 zh-CN';
+COMMENT ON COLUMN sys_i18n_message.content IS '覆写文案；BACKEND 支持 {0} 占位符';
+COMMENT ON COLUMN sys_i18n_message.module_code IS '所属模块：BACKEND 为后端模块名；FRONTEND 为前端 namespace';
+COMMENT ON COLUMN sys_i18n_message.is_builtin IS '是否内建';
+COMMENT ON COLUMN sys_i18n_message.remark IS '备注/变更说明';
+COMMENT ON COLUMN sys_i18n_message.create_time IS '创建时间';
+COMMENT ON COLUMN sys_i18n_message.update_time IS '更新时间';
 
 -- ============================================================================
 -- Module: notify
@@ -1605,7 +1642,7 @@ CREATE TABLE IF NOT EXISTS storage_file (
 );
 
 CREATE INDEX IF NOT EXISTS idx_storage_file_source ON storage_file (tenant_id, source_entity, source_id, source_type);
-CREATE INDEX IF NOT EXISTS idx_storage_file_upload_task ON storage_file (tenant_id, upload_task_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_storage_file_upload_task ON storage_file (tenant_id, upload_task_id);
 CREATE INDEX IF NOT EXISTS idx_storage_file_hash ON storage_file (tenant_id, file_hash);
 CREATE INDEX IF NOT EXISTS idx_storage_file_storage_key ON storage_file (tenant_id, storage_key);
 CREATE INDEX IF NOT EXISTS idx_storage_file_create_time ON storage_file (tenant_id, create_time);

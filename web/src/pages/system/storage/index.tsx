@@ -119,10 +119,9 @@ function StorageFilesTable({ service }: StorageFilesTableProps) {
         }
         await copyText(signed.url);
         message.success(
-          t('storageManage.feedback.shareCopied').replace(
-            '{expireAt}',
-            new Date(signed.expireAtEpochSecond * 1000).toLocaleString(),
-          ),
+          t('storageManage.feedback.shareCopied', {
+            expireAt: new Date(signed.expireAtEpochSecond * 1000).toLocaleString(),
+          }),
         );
       } catch (error: unknown) {
         message.error(error instanceof Error && error.message ? error.message : t('storageManage.feedback.shareFailed'));
@@ -220,14 +219,14 @@ function StorageFilesTable({ service }: StorageFilesTableProps) {
         <Access key="delete" permission={storageFileDeletePermission} fallback={null}>
           <Popconfirm
             title={t('storageManage.confirm.deleteTitle')}
-            description={t('storageManage.confirm.deleteContent').replace('{fileName}', file.fileName)}
+            description={t('storageManage.confirm.deleteContent', { fileName: file.fileName })}
             okText={t('common.actions.confirm')}
             cancelText={t('common.actions.cancel')}
             okButtonProps={{ danger: true }}
             onConfirm={() => handleDelete(file)}
           >
             <Button type="link" size="small" danger icon={<DeleteOutlined />}>
-              {t('storageManage.actions.delete')}
+              {t('common.actions.delete')}
             </Button>
           </Popconfirm>
         </Access>,
@@ -426,7 +425,7 @@ function StorageUploadTasksTable({ service }: StorageUploadTasksTableProps) {
         <Access permission={storageUploadTaskDeletePermission} fallback={null}>
           <Popconfirm
             title={t('storageManage.confirm.deleteTaskTitle')}
-            description={t('storageManage.confirm.deleteTaskContent').replace('{fileName}', task.fileName)}
+            description={t('storageManage.confirm.deleteTaskContent', { fileName: task.fileName })}
             okText={t('common.actions.confirm')}
             cancelText={t('common.actions.cancel')}
             okButtonProps={{ danger: true }}

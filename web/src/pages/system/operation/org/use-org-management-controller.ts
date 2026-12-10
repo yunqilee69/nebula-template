@@ -191,9 +191,9 @@ export function useOrgManagementController({ service }: UseOrgManagementControll
 
   const confirmDeleteOrg = useCallback((org: OrgTreeResp) => {
     modalApi.confirm({
-      title: `${t('auth.orgManagement.actions.delete')}?`,
-      okText: t('auth.orgManagement.actions.delete'),
-      cancelText: t('auth.orgManagement.actions.cancel'),
+      title: `${t('common.actions.delete')}?`,
+      okText: t('common.actions.delete'),
+      cancelText: t('common.actions.cancel'),
       okButtonProps: { danger: true },
       onOk: () => deleteOrg(org),
     });

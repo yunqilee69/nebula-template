@@ -2,6 +2,7 @@ import type {
   FrontendUploadConfigResp,
   StorageUploadPolicy,
 } from '../../../packages/client-sdk/index.ts';
+import { translate } from '../i18n/index.ts';
 
 /** 1 MB（字节）。上传策略字段单位统一为 MB，这里换算为字节比较。 */
 export const MB_BYTES = 1024 * 1024;
@@ -74,7 +75,7 @@ export function validateFile(file: FileLike, policy: NormalizedUploadPolicy): Fi
     return {
       ok: false,
       reason: 'FILE_TOO_LARGE',
-      message: `文件超过 ${policy.maxFileSizeMB}MB 上限`,
+      message: translate('mobile.upload.fileTooLarge', { size: policy.maxFileSizeMB }),
     };
   }
   if (policy.allowedExtensions.length > 0) {
@@ -83,7 +84,7 @@ export function validateFile(file: FileLike, policy: NormalizedUploadPolicy): Fi
       return {
         ok: false,
         reason: 'EXTENSION_NOT_ALLOWED',
-        message: '该类型文件不允许上传',
+        message: translate('mobile.upload.typeNotAllowed'),
       };
     }
   }

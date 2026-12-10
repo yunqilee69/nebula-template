@@ -69,10 +69,10 @@ export function OrgFormModal({
       footer={
         <Space style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <Button onClick={onClose} disabled={submitting}>
-            {t('auth.orgManagement.actions.cancel')}
+            {t('common.actions.cancel')}
           </Button>
           <Button type="primary" loading={submitting} onClick={() => form.submit()}>
-            {t('auth.orgManagement.actions.save')}
+            {t('common.actions.save')}
           </Button>
         </Space>
       }

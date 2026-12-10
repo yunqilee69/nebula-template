@@ -26,6 +26,8 @@ export interface MenuResp {
   parentId?: string;
   code: string;
   name: string;
+  /** 前端词条 key；有值时前端用 `t(i18nKey)` 渲染，为空回退 `name`。 */
+  i18nKey?: string;
   path?: string;
   icon?: string;
   type: MenuType;
@@ -54,6 +56,7 @@ export interface CreateMenuReq {
   parentId?: string;
   code: string;
   name: string;
+  i18nKey?: string;
   path?: string;
   icon?: string;
   component?: string;
@@ -74,6 +77,7 @@ export interface UpdateMenuReq {
   parentId?: string;
   code?: string;
   name?: string;
+  i18nKey?: string;
   path?: string;
   icon?: string;
   component?: string;
@@ -99,6 +103,8 @@ export interface ButtonPageReq extends MenuBasePageReq {
 export interface ButtonResp {
   id: string;
   name: string;
+  /** 前端词条 key；有值时前端用 `t(i18nKey)` 渲染，为空回退 `name`。 */
+  i18nKey?: string;
   code: string;
   status: ButtonStatus;
   createTime?: string;
@@ -115,6 +121,7 @@ export interface CreateButtonReq {
   menuId: string;
   code: string;
   name: string;
+  i18nKey?: string;
   type?: ButtonType;
   sort?: number;
   status?: ButtonStatus;
@@ -125,6 +132,7 @@ export interface UpdateButtonReq {
   menuId?: string;
   code?: string;
   name?: string;
+  i18nKey?: string;
   type?: ButtonType;
   sort?: number;
   status?: ButtonStatus;

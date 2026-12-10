@@ -106,7 +106,7 @@ export function BasicProfileCard({
   );
 
   return (
-    <Card title={t('auth.profileInfo.sections.basic')} loading={loading} extra={<Button icon={<ReloadOutlined />} onClick={() => void onRefresh()}>{t('auth.profileInfo.actions.refresh')}</Button>}>
+    <Card title={t('auth.profileInfo.sections.basic')} loading={loading} extra={<Button icon={<ReloadOutlined />} onClick={() => void onRefresh()}>{t('common.actions.refresh')}</Button>}>
       <Space orientation="vertical" size={token.marginMD} className="w-full">
         <Space align="center" size={token.marginMD}>
           <Space orientation="vertical" align="center" size={token.marginXXS}>
@@ -149,7 +149,7 @@ export function BasicProfileCard({
           <Form.Item name="phone" label={t('auth.profileInfo.fields.phone')} htmlFor="profile-phone">
             <Input id="profile-phone" allowClear placeholder={t('auth.profileInfo.placeholders.phone')} />
           </Form.Item>
-          <Button type="primary" htmlType="submit" loading={saving}>{t('auth.profileInfo.actions.save')}</Button>
+          <Button type="primary" htmlType="submit" loading={saving}>{t('common.actions.save')}</Button>
         </Form>
       </Space>
     </Card>

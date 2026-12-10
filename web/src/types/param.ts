@@ -126,4 +126,8 @@ export interface GeneralConfigDTO {
   notifyEmailPassword?: string;
   /** SMTP 密码是否已配置（读接口返回） */
   notifyEmailPasswordConfigured?: boolean;
+  // 前端：默认语言与可选语言列表（与 frontend.default-locale / frontend.locale-options 同源）
+  defaultLocale?: string;
+  /** 可选语言列表：库中存 JSON 数组字符串，接口按字符串数组读写 */
+  localeOptions?: string[];
 }

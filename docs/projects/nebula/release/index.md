@@ -11,8 +11,9 @@ date: 2026-08-19 13:30
 ## 文档列表
 
 - [变更记录（Changelog）](./changelog.md) - 按 Keep a Changelog 维护的版本变更、破坏性变更与升级注意。
+- [制品仓库与快照通道](./artifact-repositories.md) - 两条发布通道的分工：日常快照进内网 Nexus，正式版进 Maven Central；含 CI 流水线、消费端接入与排障。
 - [发布到 Maven Central 完整流程](./maven-central-publish.md) - 从 `cn.cloudomni` 命名空间申请、GPG 密钥生成与上传，到 `mvn -P release deploy` 发布与消费端验证的完整操作手册。
 
 ## 使用建议
 
-首次操作按文档顺序执行即可：命名空间（一次性）→ GPG 密钥（一次性）→ settings.xml 凭据（一次性）→ 发布（每次发版）。日常发版只需看"执行发布"一节。
+发布相关操作分两条通道：日常提交由内网 Jenkins 自动发快照（无需人工介入），只有发正式版才需要看 `maven-central-publish.md`：命名空间（一次性）→ GPG 密钥（一次性）→ settings.xml 凭据（一次性）→ 发布（每次发版）。

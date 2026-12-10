@@ -84,7 +84,7 @@ export function ApiReconciliationPanel({ service, version }: ApiReconciliationPa
         message={t('auth.apiManagement.reconciliation.hint')}
         action={(
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>
-            {t('auth.apiManagement.actions.reload')}
+            {t('common.actions.refresh')}
           </Button>
         )}
       />

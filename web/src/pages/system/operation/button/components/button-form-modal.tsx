@@ -2,11 +2,13 @@ import { Form, Input, InputNumber, Modal, Select } from 'antd';
 import type { FormInstance } from 'antd';
 import { useMemo } from 'react';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
+import { I18nKeyPicker } from '@/components/i18n-key-picker';
 import type { ButtonStatus, ButtonType } from '@/types/menu';
 
 export interface ButtonFormValues {
   code: string;
   name: string;
+  i18nKey?: string;
   type?: ButtonType;
   sort?: number;
   status?: ButtonStatus;
@@ -58,8 +60,8 @@ export function ButtonFormModal({
       title={modalTitle}
       open={open}
       confirmLoading={submitting}
-      okText={t('auth.buttonManagement.actions.save')}
-      cancelText={t('auth.buttonManagement.actions.cancel')}
+      okText={t('common.actions.save')}
+      cancelText={t('common.actions.cancel')}
       onOk={onSubmit}
       onCancel={onCancel}
     >
@@ -86,6 +88,16 @@ export function ButtonFormModal({
           ]}
         >
           <Input placeholder={t('auth.buttonManagement.placeholders.name')} />
+        </Form.Item>
+        <Form.Item
+          name="i18nKey"
+          label={t('auth.buttonManagement.fields.i18nKey')}
+          tooltip={t('auth.buttonManagement.placeholders.i18nKey')}
+        >
+          <I18nKeyPicker
+            aria-label={t('auth.buttonManagement.fields.i18nKey')}
+            placeholder={t('auth.buttonManagement.placeholders.i18nKey')}
+          />
         </Form.Item>
         <Form.Item name="type" label={t('auth.buttonManagement.fields.type')}>
           <Select

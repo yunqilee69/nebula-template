@@ -135,18 +135,18 @@ export const OrgTable = forwardRef<OrgTableHandle, OrgTableProps>(function OrgTa
       render: (_, record) => [
         <Access key="edit" permission={AUTH_BUTTON_CODES.ORG_EDIT} fallback={null}>
           <Button type="link" icon={<EditOutlined />} onClick={() => onEdit(record)}>
-            {t('auth.orgManagement.actions.edit')}
+            {t('common.actions.edit')}
           </Button>
         </Access>,
         <Access key="delete" permission={AUTH_BUTTON_CODES.ORG_DELETE} fallback={null}>
           <Popconfirm
-            title={`${t('auth.orgManagement.actions.delete')}?`}
-            okText={t('auth.orgManagement.actions.delete')}
-            cancelText={t('auth.orgManagement.actions.cancel')}
+            title={`${t('common.actions.delete')}?`}
+            okText={t('common.actions.delete')}
+            cancelText={t('common.actions.cancel')}
             onConfirm={() => void removeOrg(record)}
           >
             <Button type="link" danger icon={<DeleteOutlined />}>
-              {t('auth.orgManagement.actions.delete')}
+              {t('common.actions.delete')}
             </Button>
           </Popconfirm>
         </Access>,
@@ -163,7 +163,7 @@ export const OrgTable = forwardRef<OrgTableHandle, OrgTableProps>(function OrgTa
       toolBarRender={() => (showCreateButton ? [
         <Access key="create" permission={AUTH_BUTTON_CODES.ORG_CREATE} fallback={null}>
           <Button type="primary" icon={<PlusOutlined />} onClick={onCreate}>
-            {t('auth.orgManagement.actions.create')}
+            {t('common.actions.create')}
           </Button>
         </Access>,
       ] : [])}

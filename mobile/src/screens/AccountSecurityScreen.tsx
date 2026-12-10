@@ -6,7 +6,7 @@
  * 这样不会在移动端放一个点了没反应的按钮。</p>
  *
  * <p>依赖 React Native 运行时，不进入 `tsc` 编译图；格式化与服务调用在
- * `auth/profile-service.ts` 并被单测覆盖。</p>
+ * `auth/profile-service.ts` 并被单测覆盖（服务层同样只输出词表文案，不硬编码中文）。</p>
  */
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -32,15 +32,13 @@ import {
   formatLoginType,
   type ProfileService,
 } from '../auth/profile-service.ts';
+import { useI18n } from '../i18n/use-i18n.ts';
 
 const PAGE_SIZE = 10;
 
-function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message ? error.message : fallback;
-}
-
 function InfoRow({ label, value }: { label: string; value?: string }) {
-  const text = value?.trim() ? value : '未填写';
+  const { t } = useI18n();
+  const text = value?.trim() ? value : t('common.notProvided');
   return (
     <View style={styles.infoRow}>
       <Text style={styles.infoLabel}>{label}</Text>
@@ -50,17 +48,19 @@ function InfoRow({ label, value }: { label: string; value?: string }) {
 }
 
 function SectionError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const { t } = useI18n();
   return (
     <View style={styles.sectionError}>
       <Text style={styles.sectionErrorText}>{message}</Text>
       <Pressable style={styles.retryButton} onPress={onRetry}>
-        <Text style={styles.retryText}>重试</Text>
+        <Text style={styles.retryText}>{t('mobile.app.retry')}</Text>
       </Pressable>
     </View>
   );
 }
 
 function BindingRow({ binding }: { binding: OAuth2BindingResp }) {
+  const { t } = useI18n();
   const account = binding.displayName || binding.providerUserId;
   const linkedAt = formatDateTime(binding.linkedAt);
   const meta = [account, linkedAt !== '-' ? linkedAt : undefined]
@@ -71,7 +71,11 @@ function BindingRow({ binding }: { binding: OAuth2BindingResp }) {
     <View style={styles.bindingRow}>
       <View style={styles.bindingBody}>
         <Text style={styles.bindingName}>{binding.providerName || binding.providerId}</Text>
-        <Text style={styles.bindingMeta}>{binding.bound ? meta || '已绑定' : '未绑定'}</Text>
+        <Text style={styles.bindingMeta}>
+          {binding.bound
+            ? meta || t('mobile.profile.binding.linked')
+            : t('mobile.profile.binding.unlinked')}
+        </Text>
       </View>
       <View style={[styles.badge, binding.bound ? styles.badgeSuccess : styles.badgeMuted]}>
         <Text style={[styles.badgeText, binding.bound ? styles.badgeTextSuccess : styles.badgeTextMuted]}>
@@ -83,6 +87,7 @@ function BindingRow({ binding }: { binding: OAuth2BindingResp }) {
 }
 
 function LoginRecordRow({ record }: { record: LoginRecordResp }) {
+  const { t } = useI18n();
   const success = record.loginResult === 'SUCCESS';
   const meta = [formatClientType(record.clientType), record.loginIp]
     .filter((value): value is string => typeof value === 'string' && value.length > 0)
@@ -101,10 +106,14 @@ function LoginRecordRow({ record }: { record: LoginRecordResp }) {
       </View>
       <Text style={styles.recordMeta}>{meta || '—'}</Text>
       {record.deviceInfo?.trim() ? (
-        <Text style={styles.recordMeta}>设备：{record.deviceInfo.trim()}</Text>
+        <Text style={styles.recordMeta}>
+          {t('mobile.accountSecurityPage.deviceLabel', { device: record.deviceInfo.trim() })}
+        </Text>
       ) : null}
       {!success && record.failReason ? (
-        <Text style={styles.failReason}>失败原因：{record.failReason}</Text>
+        <Text style={styles.failReason}>
+          {t('mobile.accountSecurityPage.failReasonLabel', { reason: record.failReason })}
+        </Text>
       ) : null}
     </View>
   );
@@ -115,6 +124,7 @@ export interface AccountSecurityScreenProps {
 }
 
 export function AccountSecurityScreen({ profileService }: AccountSecurityScreenProps) {
+  const { t } = useI18n();
   const [profile, setProfile] = useState<ProfileResp | null>(null);
   const [bindings, setBindings] = useState<OAuth2BindingResp[]>([]);
   const [records, setRecords] = useState<LoginRecordResp[]>([]);
@@ -129,14 +139,24 @@ export function AccountSecurityScreen({ profileService }: AccountSecurityScreenP
   const [recordsError, setRecordsError] = useState<string | null>(null);
   const [recordsRetry, setRecordsRetry] = useState<{ page: number; append: boolean } | null>(null);
 
+  /**
+   * 异常 → 展示文案：服务端 message 已按 `Accept-Language` 本地化，优先展示；
+   * 只有服务端没给文案时才用词表兜底 key（页面不留中文字面量）。
+   */
+  const errorMessage = useCallback(
+    (error: unknown, fallbackKey: string): string =>
+      error instanceof Error && error.message ? error.message : t(fallbackKey),
+    [t],
+  );
+
   const loadProfile = useCallback(async () => {
     setProfileError(null);
     try {
       setProfile(await profileService.getProfile());
     } catch (caught) {
-      setProfileError(errorMessage(caught, '账号信息加载失败'));
+      setProfileError(errorMessage(caught, 'mobile.accountSecurityPage.loadProfileFailed'));
     }
-  }, [profileService]);
+  }, [errorMessage, profileService]);
 
   const loadBindings = useCallback(async () => {
     setBindingsError(null);
@@ -144,9 +164,9 @@ export function AccountSecurityScreen({ profileService }: AccountSecurityScreenP
       const result = await profileService.listOAuth2Bindings();
       setBindings(result.providers ?? []);
     } catch (caught) {
-      setBindingsError(errorMessage(caught, '第三方绑定加载失败'));
+      setBindingsError(errorMessage(caught, 'mobile.accountSecurityPage.loadBindingsFailed'));
     }
-  }, [profileService]);
+  }, [errorMessage, profileService]);
 
   const loadRecords = useCallback(
     async (page: number, append: boolean) => {
@@ -160,13 +180,13 @@ export function AccountSecurityScreen({ profileService }: AccountSecurityScreenP
         setRecords((previous) => (append ? [...previous, ...list] : list));
         setPageNum(page);
       } catch (caught) {
-        setRecordsError(errorMessage(caught, '登录记录加载失败'));
+        setRecordsError(errorMessage(caught, 'mobile.accountSecurityPage.loadRecordsFailed'));
         setRecordsRetry({ page, append });
       } finally {
         if (append) setLoadingMore(false);
       }
     },
-    [profileService],
+    [errorMessage, profileService],
   );
 
   const loadAll = useCallback(
@@ -185,14 +205,14 @@ export function AccountSecurityScreen({ profileService }: AccountSecurityScreenP
   }, [loadAll]);
 
   const hasMore = records.length < total;
-  const displayName = profile?.nickname || profile?.username || '账号信息';
+  const displayName = profile?.nickname || profile?.username || t('mobile.accountSecurityPage.title');
   const avatarText = (Array.from(profile?.nickname || profile?.username || '?')[0] ?? '?').toUpperCase();
 
   if (loading) {
     return (
       <View style={styles.center}>
         <ActivityIndicator color="#1f6feb" />
-        <Text style={styles.loadingText}>正在加载账号安全信息…</Text>
+        <Text style={styles.loadingText}>{t('mobile.accountSecurityPage.loading')}</Text>
       </View>
     );
   }
@@ -211,14 +231,16 @@ export function AccountSecurityScreen({ profileService }: AccountSecurityScreenP
       }
     >
       <View style={styles.topBar}>
-        <Text style={styles.topHint}>账号信息、第三方绑定与登录记录</Text>
+        <Text style={styles.topHint}>{t('mobile.accountSecurityPage.topHint')}</Text>
         <Pressable
           onPress={() => void loadAll('refresh')}
           disabled={refreshing}
           hitSlop={8}
           testID="security-refresh"
         >
-          <Text style={styles.refreshText}>{refreshing ? '刷新中…' : '刷新'}</Text>
+          <Text style={styles.refreshText}>
+            {refreshing ? t('mobile.accountSecurityPage.refreshing') : t('common.actions.refresh')}
+          </Text>
         </Pressable>
       </View>
 
@@ -237,12 +259,18 @@ export function AccountSecurityScreen({ profileService }: AccountSecurityScreenP
           <SectionError message={profileError} onRetry={() => void loadProfile()} />
         ) : (
           <View style={styles.infoList}>
-            <InfoRow label="用户名" value={profile?.username} />
-            <InfoRow label="昵称" value={profile?.nickname} />
-            <InfoRow label="手机号" value={profile?.phone} />
-            <InfoRow label="邮箱" value={profile?.email} />
-            <InfoRow label="账号状态" value={formatAccountStatus(profile?.status)} />
-            <InfoRow label="注册时间" value={formatDateTime(profile?.createTime)} />
+            <InfoRow label={t('mobile.accountSecurityPage.username')} value={profile?.username} />
+            <InfoRow label={t('mobile.accountSecurityPage.nickname')} value={profile?.nickname} />
+            <InfoRow label={t('mobile.accountSecurityPage.phone')} value={profile?.phone} />
+            <InfoRow label={t('mobile.accountSecurityPage.email')} value={profile?.email} />
+            <InfoRow
+              label={t('mobile.accountSecurityPage.status')}
+              value={formatAccountStatus(profile?.status)}
+            />
+            <InfoRow
+              label={t('mobile.accountSecurityPage.createTime')}
+              value={formatDateTime(profile?.createTime)}
+            />
           </View>
         )}
       </View>
@@ -250,15 +278,15 @@ export function AccountSecurityScreen({ profileService }: AccountSecurityScreenP
       <View style={styles.card}>
         <View style={styles.cardHeader}>
           <View style={styles.cardHeaderText}>
-            <Text style={styles.cardTitle}>其他登录方式</Text>
-            <Text style={styles.cardSub}>第三方账号绑定状态</Text>
+            <Text style={styles.cardTitle}>{t('mobile.accountSecurityPage.otherMethods')}</Text>
+            <Text style={styles.cardSub}>{t('mobile.accountSecurityPage.otherMethodsSub')}</Text>
           </View>
         </View>
 
         {bindingsError ? (
           <SectionError message={bindingsError} onRetry={() => void loadBindings()} />
         ) : bindings.length === 0 ? (
-          <Text style={styles.empty}>暂无可用第三方账号</Text>
+          <Text style={styles.empty}>{t('mobile.accountSecurityPage.noBindings')}</Text>
         ) : (
           <View style={styles.bindingList}>
             {bindings.map((binding) => (
@@ -268,17 +296,19 @@ export function AccountSecurityScreen({ profileService }: AccountSecurityScreenP
         )}
 
         {bindings.length > 0 ? (
-          <Text style={styles.note}>绑定 / 解绑请使用 Web 端个人中心。</Text>
+          <Text style={styles.note}>{t('mobile.accountSecurityPage.bindingNote')}</Text>
         ) : null}
       </View>
 
       <View style={styles.card}>
         <View style={styles.cardHeader}>
           <View style={styles.cardHeaderText}>
-            <Text style={styles.cardTitle}>登录记录</Text>
-            <Text style={styles.cardSub}>最近的登录成功与失败记录</Text>
+            <Text style={styles.cardTitle}>{t('mobile.accountSecurityPage.loginRecords')}</Text>
+            <Text style={styles.cardSub}>{t('mobile.accountSecurityPage.loginRecordsSub')}</Text>
           </View>
-          {total > 0 ? <Text style={styles.count}>共 {total} 条</Text> : null}
+          {total > 0 ? (
+            <Text style={styles.count}>{t('common.pagination.total', { total })}</Text>
+          ) : null}
         </View>
 
         {recordsError && records.length === 0 ? (
@@ -295,7 +325,7 @@ export function AccountSecurityScreen({ profileService }: AccountSecurityScreenP
               />
             ) : null}
             {records.length === 0 ? (
-              <Text style={styles.empty}>暂无登录记录</Text>
+              <Text style={styles.empty}>{t('mobile.accountSecurityPage.noRecords')}</Text>
             ) : (
               <View style={styles.recordList}>
                 {records.map((record, index) => (
@@ -320,11 +350,11 @@ export function AccountSecurityScreen({ profileService }: AccountSecurityScreenP
                 {loadingMore ? (
                   <ActivityIndicator color="#1f6feb" size="small" />
                 ) : (
-                  <Text style={styles.loadMoreText}>加载更多</Text>
+                  <Text style={styles.loadMoreText}>{t('mobile.accountSecurityPage.loadMore')}</Text>
                 )}
               </Pressable>
             ) : !recordsError && records.length > 0 ? (
-              <Text style={styles.note}>已加载全部</Text>
+              <Text style={styles.note}>{t('mobile.accountSecurityPage.allLoaded')}</Text>
             ) : null}
           </>
         )}
@@ -341,12 +371,12 @@ const styles = StyleSheet.create({
     gap: 10,
     backgroundColor: '#f8fafc',
   },
-  loadingText: { color: '#64748b', fontSize: 13 },
+  loadingText: { color: '#64748b', fontSize: 13, textAlign: 'center', flexShrink: 1 },
   scroll: { flex: 1, backgroundColor: '#f8fafc' },
   container: { flexGrow: 1, padding: 16, gap: 12, backgroundColor: '#f8fafc' },
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   topHint: { flex: 1, color: '#64748b', fontSize: 12, lineHeight: 17 },
-  refreshText: { color: '#1f6feb', fontSize: 12.5, fontWeight: '600' },
+  refreshText: { color: '#1f6feb', fontSize: 12.5, fontWeight: '600', flexShrink: 1, textAlign: 'right' },
   card: {
     backgroundColor: '#ffffff',
     borderRadius: 12,
@@ -366,23 +396,25 @@ const styles = StyleSheet.create({
   },
   avatarText: { color: '#ffffff', fontSize: 22, fontWeight: '600' },
   profileTitleWrap: { flex: 1 },
-  profileName: { fontSize: 19, fontWeight: '600', color: '#0f172a' },
-  profileSub: { marginTop: 3, fontSize: 12, color: '#64748b' },
+  profileName: { fontSize: 19, fontWeight: '600', color: '#0f172a', flexShrink: 1 },
+  profileSub: { marginTop: 3, fontSize: 12, color: '#64748b', flexShrink: 1 },
   infoList: { borderTopWidth: 1, borderTopColor: '#f1f5f9', paddingTop: 10, gap: 8 },
   infoRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
     gap: 16,
   },
-  infoLabel: { fontSize: 13, color: '#64748b' },
-  infoValue: { flex: 1, textAlign: 'right', fontSize: 13, color: '#0f172a', lineHeight: 19 },
+  // 标签允许换行：英文 "Registered at" / "Account status" 比中文长
+  infoLabel: { fontSize: 13, color: '#64748b', flexShrink: 0 },
+  infoValue: { flex: 1, minWidth: 96, textAlign: 'right', fontSize: 13, color: '#0f172a', lineHeight: 19 },
   cardHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
   cardHeaderText: { flex: 1 },
-  cardTitle: { fontSize: 15, fontWeight: '600', color: '#0f172a' },
-  cardSub: { marginTop: 3, fontSize: 11.5, color: '#94a3b8' },
-  count: { fontSize: 11.5, color: '#94a3b8' },
-  empty: { paddingVertical: 12, textAlign: 'center', fontSize: 13, color: '#94a3b8' },
+  cardTitle: { fontSize: 15, fontWeight: '600', color: '#0f172a', flexShrink: 1 },
+  cardSub: { marginTop: 3, fontSize: 11.5, color: '#94a3b8', lineHeight: 16 },
+  count: { fontSize: 11.5, color: '#94a3b8', flexShrink: 0 },
+  empty: { paddingVertical: 12, textAlign: 'center', fontSize: 13, color: '#94a3b8', lineHeight: 18 },
   note: { fontSize: 11.5, color: '#94a3b8', textAlign: 'center', lineHeight: 17 },
   bindingList: { gap: 0 },
   bindingRow: {
@@ -394,9 +426,9 @@ const styles = StyleSheet.create({
     borderTopColor: '#f1f5f9',
   },
   bindingBody: { flex: 1, gap: 3 },
-  bindingName: { fontSize: 14, fontWeight: '500', color: '#0f172a' },
-  bindingMeta: { fontSize: 12, color: '#64748b', lineHeight: 17 },
-  badge: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
+  bindingName: { fontSize: 14, fontWeight: '500', color: '#0f172a', flexShrink: 1 },
+  bindingMeta: { fontSize: 12, color: '#64748b', lineHeight: 17, flexShrink: 1 },
+  badge: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, flexShrink: 0 },
   badgeSuccess: { backgroundColor: '#dcfce7' },
   badgeMuted: { backgroundColor: '#f1f5f9' },
   badgeDanger: { backgroundColor: '#fee2e2' },
@@ -411,10 +443,10 @@ const styles = StyleSheet.create({
     borderTopColor: '#f1f5f9',
     gap: 4,
   },
-  recordHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  recordType: { fontSize: 13.5, fontWeight: '600', color: '#0f172a' },
-  recordTime: { marginLeft: 'auto', fontSize: 11.5, color: '#94a3b8' },
-  recordMeta: { fontSize: 12, color: '#64748b', lineHeight: 17 },
+  recordHeader: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
+  recordType: { fontSize: 13.5, fontWeight: '600', color: '#0f172a', flexShrink: 1 },
+  recordTime: { marginLeft: 'auto', fontSize: 11.5, color: '#94a3b8', flexShrink: 1 },
+  recordMeta: { fontSize: 12, color: '#64748b', lineHeight: 17, flexShrink: 1 },
   failReason: { fontSize: 12, color: '#b91c1c', lineHeight: 17 },
   loadMore: {
     alignItems: 'center',
@@ -422,7 +454,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#f1f5f9',
   },
-  loadMoreText: { color: '#1f6feb', fontSize: 13, fontWeight: '600' },
+  loadMoreText: { color: '#1f6feb', fontSize: 13, fontWeight: '600', textAlign: 'center', flexShrink: 1 },
   sectionError: { gap: 8, paddingVertical: 8 },
   sectionErrorText: { fontSize: 12.5, color: '#b91c1c', lineHeight: 18 },
   retryButton: {
@@ -432,5 +464,5 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: '#eff6ff',
   },
-  retryText: { color: '#1f6feb', fontSize: 12, fontWeight: '600' },
+  retryText: { color: '#1f6feb', fontSize: 12, fontWeight: '600', textAlign: 'center' },
 });

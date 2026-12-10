@@ -5,7 +5,8 @@
  * 去重/分类逻辑由 `components/scan.ts` 承担并被单测覆盖，本组件只负责输入与回调。</p>
  */
 import { useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
+import { translate } from '../i18n/index.ts';
 import { createScanHandler, type ScanSource } from './scan.ts';
 
 export interface NeScanInputProps {
@@ -14,7 +15,7 @@ export interface NeScanInputProps {
   dedupeWindowMs?: number;
 }
 
-export function NeScanInput({ onScan, placeholder = '扫描或输入条码', dedupeWindowMs }: NeScanInputProps) {
+export function NeScanInput({ onScan, placeholder, dedupeWindowMs }: NeScanInputProps) {
   const [value, setValue] = useState('');
   const [handler] = useState(() =>
     createScanHandler(dedupeWindowMs === undefined ? { onScan } : { onScan, dedupeWindowMs }),
@@ -29,8 +30,9 @@ export function NeScanInput({ onScan, placeholder = '扫描或输入条码', ded
   return (
     <View>
       <TextInput
+        style={styles.input}
         value={value}
-        placeholder={placeholder}
+        placeholder={placeholder ?? translate('mobile.upload.scanPlaceholder')}
         onChangeText={setValue}
         onSubmitEditing={() => commit(value)}
         autoFocus
@@ -38,3 +40,8 @@ export function NeScanInput({ onScan, placeholder = '扫描或输入条码', ded
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  // 占位文案随语言变长：输入框可收缩，长英文不会把容器撑破
+  input: { flexShrink: 1 },
+});

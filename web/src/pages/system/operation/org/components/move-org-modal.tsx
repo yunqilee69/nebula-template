@@ -66,7 +66,7 @@ export function MoveOrgModal({ open, org, tree, submitting, onClose, onSubmit }:
       footer={(
         <Space>
           <Button onClick={onClose} disabled={submitting}>
-            {t('auth.orgManagement.actions.cancel')}
+            {t('common.actions.cancel')}
           </Button>
           <Button type="primary" loading={submitting} disabled={!parentId} onClick={() => void submit()}>
             {t('auth.orgManagement.actions.move')}

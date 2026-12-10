@@ -24,7 +24,7 @@ const encryptedI18n: Readonly<Record<
   clear: 'system.config.param.encrypted.clear',
   value: 'system.config.param.inputs.value',
   valuePlaceholder: 'system.config.param.placeholders.value',
-  cancel: 'system.config.param.actions.cancel',
+  cancel: 'common.actions.cancel',
 };
 
 /**

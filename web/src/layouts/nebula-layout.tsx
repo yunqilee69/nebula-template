@@ -11,6 +11,7 @@ import { resolveNebulaIcon } from '@/utils/icons';
 import type { NebulaMenuItem } from '@/route/types';
 import { useAppStore } from '@/stores/app-store';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
+import { resolveI18nName } from '@/i18n/key-catalog';
 import { nebulaTokens } from '@/providers/tokens';
 import { HeaderTenantSwitcher } from './components/header-tenant-switcher';
 import { HeaderUserMenu } from './components/header-user-menu';
@@ -219,18 +220,21 @@ function isVisibleInRouteTabs(item: NebulaMenuItem): boolean {
   return item.visibleInTab !== false;
 }
 
-function toMenuItems(items: NebulaMenuItem[]): MenuProps['items'] {
+type TranslateMenuName = (key: string) => string;
+
+function toMenuItems(items: NebulaMenuItem[], t: TranslateMenuName): MenuProps['items'] {
   return items
     .filter((item) => !item.hidden)
     .map((item) => {
       const navigable = isNavigableMenuItem(item);
+      const name = resolveI18nName(item, t);
       return {
         key: toTabKey(item.path),
         icon: item.iconNode ?? resolveNebulaIcon(item.icon),
-        label: navigable ? <Link to={item.path}>{item.name}</Link> : item.name,
-        title: item.name,
+        label: navigable ? <Link to={item.path}>{name}</Link> : name,
+        title: name,
         // 菜单不是分组：即使挂了子菜单也不展开成子节点，那是数据错误，数据修好后自然消失
-        children: !navigable && item.children?.length ? toMenuItems(item.children) : undefined,
+        children: !navigable && item.children?.length ? toMenuItems(item.children, t) : undefined,
       };
     });
 }
@@ -243,7 +247,12 @@ function createSidebarCollapseIcon(collapsed: boolean, className?: string): Reac
   );
 }
 
-function createInitialTabs(items: NebulaMenuItem[], currentPath: string, currentTitle: string): RouteTab[] {
+function createInitialTabs(
+  items: NebulaMenuItem[],
+  currentPath: string,
+  currentTitle: string,
+  t: TranslateMenuName,
+): RouteTab[] {
   const currentPathname = toPathname(currentPath);
   const currentItem = findMenuItem(items, currentPathname);
   const firstItem = flattenMenuItems(items).find((item) => isNavigableMenuItem(item) && isVisibleInRouteTabs(item));
@@ -253,7 +262,7 @@ function createInitialTabs(items: NebulaMenuItem[], currentPath: string, current
   }
 
   if (!currentItem || !isVisibleInRouteTabs(currentItem)) {
-    return [{ path: firstItem.path, label: firstItem.name, closable: true, renamed: false }];
+    return [{ path: firstItem.path, label: resolveI18nName(firstItem, t), closable: true, renamed: false }];
   }
 
   if (firstItem.path === currentPathname) {
@@ -261,7 +270,7 @@ function createInitialTabs(items: NebulaMenuItem[], currentPath: string, current
   }
 
   return [
-    { path: firstItem.path, label: firstItem.name, closable: true, renamed: false },
+    { path: firstItem.path, label: resolveI18nName(firstItem, t), closable: true, renamed: false },
     { path: currentPath, label: currentTitle, closable: true, renamed: false },
   ];
 }
@@ -281,10 +290,11 @@ function resolveVisibleRouteTabLabel(
   items: NebulaMenuItem[],
   path: string,
   builtInLabels: Readonly<Record<string, string>>,
+  t: TranslateMenuName,
 ): string | undefined {
   const item = findMenuItem(items, path);
   if (!item) return builtInLabels[path];
-  return isNavigableMenuItem(item) && isVisibleInRouteTabs(item) ? item.name : undefined;
+  return isNavigableMenuItem(item) && isVisibleInRouteTabs(item) ? resolveI18nName(item, t) : undefined;
 }
 
 function getTabKeyFromElement(element: HTMLElement): string | null {
@@ -413,7 +423,7 @@ export function NebulaLayout({
     [location.pathname, menuItems],
   );
   const currentMenuItem = currentMenuPath.at(-1) ?? findMenuItem(menuItems, location.pathname);
-  const currentTitle = currentMenuItem?.name ?? brandTitle;
+  const currentTitle = currentMenuItem ? resolveI18nName(currentMenuItem, t) : brandTitle;
   const currentTabPath = toTabPath(location.pathname, location.search);
   const requestedSelectedPath = currentMenuItem?.activeMenuPath ?? location.pathname;
   const selectedMenuItem = findMenuItem(menuItems, requestedSelectedPath);
@@ -437,11 +447,11 @@ export function NebulaLayout({
   );
 
   const currentRouteTabLabel = useMemo(
-    () => resolveVisibleRouteTabLabel(menuItems, location.pathname, builtInRouteTabLabels),
-    [builtInRouteTabLabels, location.pathname, menuItems],
+    () => resolveVisibleRouteTabLabel(menuItems, location.pathname, builtInRouteTabLabels, t),
+    [builtInRouteTabLabels, location.pathname, menuItems, t],
   );
 
-  const [tabs, setTabs] = useState<RouteTab[]>(() => createInitialTabs(menuItems, currentTabPath, currentTitle));
+  const [tabs, setTabs] = useState<RouteTab[]>(() => createInitialTabs(menuItems, currentTabPath, currentTitle, t));
   const [customTabTitles, setCustomTabTitles] = useState<Record<string, string>>({});
 
   const [editingTabKey, setEditingTabKey] = useState<string | null>(null);
@@ -509,11 +519,11 @@ export function NebulaLayout({
           return tab;
         }
         const item = findMenuItem(menuItems, toPathname(tab.path));
-        const updatedLabel = item?.name ?? tab.label;
+        const updatedLabel = item ? resolveI18nName(item, t) : tab.label;
         return updatedLabel !== tab.label ? { ...tab, label: updatedLabel } : tab;
       }),
     );
-  }, [menuItems]);
+  }, [menuItems, t]);
 
   useEffect(() => {
     setCustomTabTitles((current) => {
@@ -539,21 +549,24 @@ export function NebulaLayout({
   }, [currentTabPath, pendingRefreshPath]);
 
   const breadcrumbItems: BreadcrumbProps['items'] = currentMenuPath.length
-    ? currentMenuPath.map((item, index) => ({
-        title:
-          index === currentMenuPath.length - 1 || !isNavigableMenuItem(item) ? (
-            item.name
-          ) : (
-            <Link to={item.path}>{item.name}</Link>
-          ),
-      }))
+    ? currentMenuPath.map((item, index) => {
+        const name = resolveI18nName(item, t);
+        return {
+          title:
+            index === currentMenuPath.length - 1 || !isNavigableMenuItem(item) ? (
+              name
+            ) : (
+              <Link to={item.path}>{name}</Link>
+            ),
+        };
+      })
     : [{ title: currentTitle }];
 
   const activeTabKey = toTabKey(currentTabPath);
 
   function openRoute(path: string) {
     const targetMenuItem = findMenuItem(menuItems, path);
-    const label = targetMenuItem?.name ?? path;
+    const label = targetMenuItem ? resolveI18nName(targetMenuItem, t) : path;
     openRouteWithLabel(path, label);
   }
 
@@ -584,7 +597,7 @@ export function NebulaLayout({
 
     return {
       path: workspaceItem?.path ?? '/',
-      label: workspaceItem?.name ?? currentTitle,
+      label: workspaceItem ? resolveI18nName(workspaceItem, t) : currentTitle,
       closable: true,
       renamed: false,
     };
@@ -806,7 +819,7 @@ export function NebulaLayout({
             mode="inline"
             selectedKeys={selectedMenuPath ? [toTabKey(selectedMenuPath)] : []}
             defaultOpenKeys={openMenuKeys}
-            items={toMenuItems(menuItems)}
+            items={toMenuItems(menuItems, t)}
             onClick={({ key }) => openMenuKey(String(key))}
             className={styles.menu}
           />

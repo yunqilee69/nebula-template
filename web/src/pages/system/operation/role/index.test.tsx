@@ -126,7 +126,7 @@ describe('RoleManagementPage', () => {
     if (!(treeHeader instanceof HTMLElement)) {
       throw new Error('Expected role tree header');
     }
-    expect(within(treeHeader).getByRole('button', { name: /新增角色/ })).toBeInTheDocument();
+    expect(within(treeHeader).getByRole('button', { name: /新\s*增/ })).toBeInTheDocument();
 
     await user.click(await screen.findByRole('treeitem', { name: /管理员\s*启用/ }));
 
@@ -156,7 +156,7 @@ describe('RoleManagementPage', () => {
 
     renderRoleManagementPage(roleService, authService);
 
-    await user.click(await screen.findByRole('button', { name: /新增角色/ }));
+    await user.click(await screen.findByRole('button', { name: /新\s*增/ }));
 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('新增角色')).toBeInTheDocument();
@@ -176,7 +176,7 @@ describe('RoleManagementPage', () => {
     expect(screen.getByPlaceholderText('Search roles')).toBeInTheDocument();
     expect(screen.queryByLabelText('Role Name')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Role Code')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /New\s*Role/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /New$/ })).toBeInTheDocument();
     expect(await screen.findByRole('treeitem', { name: /All Role Users\s*1\s*roles/ })).toBeInTheDocument();
     expect(screen.getByRole('treeitem', { name: /Operator\s*Enabled/ })).toBeInTheDocument();
   });

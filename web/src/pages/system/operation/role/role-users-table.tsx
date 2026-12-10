@@ -171,7 +171,7 @@ export const RoleUsersTable = forwardRef<RoleUsersTableHandle, RoleUsersTablePro
               <Popconfirm
                 title={t('auth.roleManagement.confirm.unbindUsersTitle')}
                 okText={t('auth.roleManagement.actions.removeUsers')}
-                cancelText={t('auth.roleManagement.actions.cancel')}
+                cancelText={t('common.actions.cancel')}
                 disabled={selectedUserIds.length === 0}
                 onConfirm={() => void unbindSelectedUsers()}
               >

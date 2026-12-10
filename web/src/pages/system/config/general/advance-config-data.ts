@@ -1,5 +1,6 @@
 import { DataType } from '@/types/param';
 import type { GeneralConfigDTO } from '@/types/param';
+import { formatLocaleOptions, parseLocaleOptions } from './locale-options';
 
 /* ------------------------------------------------------------------ */
 /*  配置项元数据 —— 映射 DTO 字段 + paramKey                            */
@@ -138,7 +139,18 @@ export const TAB_CONFIGS: ConfigTab[] = [
   },
   { tabName: '通信', groups: [{ groupName: '通信配置', fields: [] }] },
   { tabName: '调度', groups: [{ groupName: '调度配置', fields: [] }] },
-  { tabName: '前端', groups: [{ groupName: '前端配置', fields: [] }] },
+  {
+    tabName: '前端',
+    groups: [
+      {
+        groupName: '语言配置',
+        fields: [
+          { field: 'defaultLocale', paramKey: 'frontend.default-locale', paramName: '默认语言', description: '平台默认语言标签（BCP 47，如 zh-CN），前端初始化时作为默认语言下发', dataType: DataType.STRING },
+          { field: 'localeOptions', paramKey: 'frontend.locale-options', paramName: '可选语言列表', description: '平台允许切换的语言标签，逗号分隔或 JSON 数组，如 zh-CN,en-US；企业设置的语言下拉读这一份', dataType: DataType.STRING },
+        ],
+      },
+    ],
+  },
 ];
 
 const FIELD_CONFIGS = TAB_CONFIGS.flatMap((tab) => tab.groups.flatMap((group) => group.fields));
@@ -149,9 +161,10 @@ const FIELD_BY_PARAM_KEY = new Map(FIELD_CONFIGS.map((field) => [field.paramKey,
 /*  工具函数                                                           */
 /* ------------------------------------------------------------------ */
 
-/** DTO 值 → 字符串（用于发送到后端） */
-export function valueToString(value: boolean | number | string | undefined | null): string {
+/** DTO 值 → 字符串（用于发送到后端）；数组字段按逗号拼接，便于在单行输入框里编辑 */
+export function valueToString(value: boolean | number | string | readonly string[] | undefined | null): string {
   if (value === undefined || value === null) return '';
+  if (Array.isArray(value)) return formatLocaleOptions(value as readonly string[]);
   return String(value);
 }
 
@@ -234,7 +247,12 @@ function assignConfigValue(dto: GeneralConfigDTO, field: keyof GeneralConfigDTO,
     case 'notifyEmailSecurity':
     case 'notifyEmailUsername':
     case 'notifyEmailPassword':
+    case 'defaultLocale':
       dto[field] = value;
+      return;
+    case 'localeOptions':
+      // 数组字段：编辑框里是逗号分隔文本，提交前转成字符串数组，否则后端收到的是字符串
+      dto[field] = parseLocaleOptions(value);
       return;
   }
 }

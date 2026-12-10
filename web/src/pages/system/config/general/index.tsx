@@ -30,6 +30,8 @@ import { TenantProfileProvider, TenantSettingsTabs } from './tenant-settings';
 
 export function GeneralConfigPage() {
   const [tabs, setTabs] = useState<AdvanceTab[]>([]);
+  // 平台语言清单由本页读取后交给企业设置面板：与「前端」页签同源，不再各存一份常量
+  const [localeOptions, setLocaleOptions] = useState<readonly string[]>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [dirtyMap, setDirtyMap] = useState<Record<string, string>>({});
@@ -50,6 +52,7 @@ export function GeneralConfigPage() {
 
     void paramService.getGeneralConfig()
       .then((dto) => {
+        setLocaleOptions(dto.localeOptions);
         setTabs(buildTabs(dto));
       })
       .catch(() => {
@@ -72,6 +75,8 @@ export function GeneralConfigPage() {
     setBatchSaving(true);
     try {
       await paramService.updateGeneralConfig(dto);
+      // 「前端」页签刚改过语言清单时，企业设置的下拉要跟着变，不必等整页刷新
+      setLocaleOptions((prev) => dto.localeOptions ?? prev);
       setTabs((prev) => updateTabParamValues(prev, dirtyMap));
       setDirtyMap({});
       notice.success(`全部 ${dirtyEntries.length} 项已保存`);
@@ -135,7 +140,11 @@ export function GeneralConfigPage() {
 
     // 企业资料与品牌资源共享一份表单和 `PUT /api/auth/tenant/profile`，合并为「品牌与站点」一页
     const tenantTabs = canReadTenantProfile
-      ? [{ key: 'tenant-info', label: '品牌与站点', children: <TenantSettingsTabs /> }]
+      ? [{
+        key: 'tenant-info',
+        label: '品牌与站点',
+        children: <TenantSettingsTabs localeOptions={localeOptions} />,
+      }]
       : [];
     // 认证：OAuth2 走自己的接口，登录/注册参数沿用本页批量保存
     const authTabs = [{
@@ -159,7 +168,7 @@ export function GeneralConfigPage() {
     return [...tenantTabs, ...authTabs, ...otherConfigTabs, ...storageTabs];
   }, [
     visibleTabs, dirtyMap, hasChanges, batchSaving, handleValueChange, batchSave, openTestEmail,
-    canReadTenantProfile, canReadStorageSettings,
+    canReadTenantProfile, canReadStorageSettings, localeOptions,
   ]);
 
   if (loading) {
