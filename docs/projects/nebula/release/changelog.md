@@ -92,9 +92,10 @@ format: md
 
 ### Changed
 
-- 构建 / 发布：**模板仓同步改为 master 每次提交触发**（此前只在打 `v*` tag 时同步）。下游 fork 每次 merge `upstream/main` 就能拿到最新前端代码与后端源码；`backend/pom.xml` 的 `<nebula.version>` 仍锁在最近正式版（打 tag 时取 tag 版本），保证公开模板仓的 fork 用户能从 Maven Central 解析依赖。
-  - 发版提交那一刻版本还没上 Central 时，master 触发的同步会在 1 分钟内快速确认并**跳过本次同步**（tag 流水线会把同一份代码同步过去），不会占用 runner 干等一小时；tag/手动触发仍保留 60 分钟等待窗口。
+- 构建 / 发布：**模板仓改为「main 跟最新代码、tag 记发版」**——master 每次提交都同步（此前只在打 `v*` tag 时同步），主分支 `backend/pom.xml` 的 `<nebula.version>` 取主仓根 pom 的 `<revision>`（当前 `0.4.0-SNAPSHOT`），下游 merge `upstream/main` 就能用上最新前端代码与最新后端 jar；打 tag 时仍取 tag 版本（正式版、Central 可解析），fork 用户按 tag 升级/启动不受影响。
+  - 快照版本跳过 Maven Central 校验（快照只在内网私服）；正式版保留原校验：tag 等 60 分钟，master 推送只快速确认 3 次，发版提交那一刻还没上 Central 就跳过本次同步、由 tag 流水线完成。
   - 同一个 tag 会同时触发 master 与 tag 两次运行，两者都要写模板仓 `main`，已加 `concurrency: sync-nebula-template` 串行，避免并发推送撞非快进。
+  - 前提：当前模板仓只供内部使用，fork 后构建需要内网私服的 `settings.xml`（`0.4.0-SNAPSHOT` 不在 Central）。模板对外公开时，把 main 的版本改回「最近正式版」即可。
 - `nebula-auth` / `nebula-frontend` / `nebula-storage` / `web` / `control` / `packages/client-sdk` / `docs/spec`：**下线独立的「登录页 Logo」资源位，登录页直接复用企业 Logo**。企业 Logo 已是 1:1，登录页再维护一份 3:1 横版只是多一次上传和一处不一致；认证页现在渲染 `auth_tenant.logo`（40px 高）+ 登录页标题。企业资料的图片资源位从 4 个减为 `logo` / `favicon` / `login-background` 3 个，`branding_json` 不再写入 `loginLogo`，公开品牌接口的 `assetUrls` 同步去掉 `login-logo`。存量 `branding_json` 里的 `loginLogo` 由 `TenantBrandingConfig` 的 `@JsonIgnoreProperties(ignoreUnknown = true)` 忽略，不会让整份品牌配置解析失败；已上传的登录页 Logo 文件不会被自动删除，需要清理时可在存储管理页手动处理。
 - `web`：**登录页改为 Ant Design Pro 风格，并让「自动登录」真正生效**。去掉卡片与页面渐变块，所有认证页（登录、注册、找回密码、绑定、邀请、OAuth 回调）共用一块 420px 宽、`backdrop-filter` 半透明面板，企业背景图可直接透出；头部 Logo 与系统标题同行、副标题居中在下方。登录页页签只保留「账号密码登录 / 手机号登录」，平台账号、邮箱、GitHub、微信与扩展登录收进「其他登录方式」圆形图标行（带 Tooltip）；点击平台账号/邮箱在原位展示表单并给出「返回」，GitHub 仍直接跳转；输入框补用户名/锁图标，账号密码表单下新增「自动登录 + 忘记密码」行，登录按钮整宽。自动登录勾选时令牌写 `localStorage`、取消时写 `sessionStorage`（`nebula-web.token-persistence` 标记当前选择），刷新令牌沿用选择不会被悄悄升级；默认勾选，行为与改造前一致。
 - `nebula-auth` / `nebula-frontend` / `nebula-storage` / `web` / `docs/spec`：**公开品牌资源与租户解析边界收紧**。`/api/frontend/init` 与 `/api/frontend/brand-assets/{slot}` 仅在精确公开路径上允许匿名品牌兜底，裸基域或未知子域只使用 ACTIVE 的配置默认租户；显式无效租户选择不回退，普通 API 严格要求有效租户上下文。品牌资源只通过 `logo`、`favicon`、`login-background` 三个固定槽位 URL 提供，缺失或非法资源返回真实 HTTP `404`；通用 `/api/storage/download` 继续要求登录态、`STORAGE_FILE_QUERY` 权限和当前租户归属校验，不因品牌接口而公开任意文件。
