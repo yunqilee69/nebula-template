@@ -6,6 +6,13 @@ export const storageManage: NebulaStorageManageMessages = {
     files: '正式文件',
     uploadTasks: '临时上传任务',
   },
+  quota: {
+    title: '存储配额',
+    used: '已用',
+    reserved: '上传中预留',
+    limit: '上限',
+    unlimited: '不限制',
+  },
   /** 标准动词统一取 `common.actions.*`，此处只保留语义不同的动作。 */
   actions: {
     download: '下载',

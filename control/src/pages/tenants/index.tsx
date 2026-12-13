@@ -128,6 +128,30 @@ export function TenantsPage() {
       },
     },
     {
+      title: '开通状态',
+      dataIndex: 'provisionStatus',
+      width: 120,
+      render: (value?: string) => {
+        if (!value) return '-';
+        const color = value === 'ACTIVE' ? 'green' : value === 'FAILED' ? 'red' : 'blue';
+        return <Tag color={color}>{value}</Tag>;
+      },
+    },
+    {
+      title: '开户模板',
+      dataIndex: 'templateCode',
+      width: 140,
+      render: (value?: string, tenant?: { templateVersion?: number }) =>
+        value ? `${value}@${tenant?.templateVersion ?? '-'}` : '-',
+    },
+    {
+      title: '存储配额',
+      dataIndex: 'storageLimitBytes',
+      width: 120,
+      render: (value?: number) =>
+        value && value > 0 ? `${(value / (1024 * 1024 * 1024)).toFixed(1)} GB` : '不限制',
+    },
+    {
       title: '创建时间',
       dataIndex: 'createTime',
       width: 160,

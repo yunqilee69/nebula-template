@@ -17,23 +17,80 @@ function createChunkCase() {
 }
 
 describe('createStorageService', () => {
-  it('uploads a simple file with multipart fields', async () => {
-    const request = vi.fn().mockResolvedValue({ id: 'task-1', fileName: 'a.txt', status: 'COMPLETED', taskMode: 'simple' });
+  it('falls back to the server proxy upload when the backend does not support direct upload', async () => {
+    const unsupported = Object.assign(new Error('不支持直传'), { code: '24041' });
+    const request = vi
+      .fn()
+      .mockRejectedValueOnce(unsupported)
+      .mockResolvedValueOnce({ id: 'task-1', fileName: 'a.txt', status: 'COMPLETED', taskMode: 'simple' });
     const service = createStorageService(request);
     const file = new File(['hello'], 'a.txt', { type: 'text/plain' });
 
     await expect(service.uploadSimpleFile(file)).resolves.toMatchObject({ id: 'task-1' });
 
-    expect(request).toHaveBeenCalledWith({
+    expect(request.mock.calls[0][0]).toMatchObject({ url: '/api/storage/upload-tasks/direct', method: 'post' });
+    const proxyCall = request.mock.calls[1][0];
+    expect(proxyCall).toMatchObject({
       url: '/api/storage/upload',
       method: 'post',
-      data: expect.any(FormData),
       headers: { 'Content-Type': 'multipart/form-data' },
-      onUploadProgress: undefined,
     });
-    const data = request.mock.calls[0][0].data as FormData;
+    const data = proxyCall.data as FormData;
     expect(data.get('file')).toBe(file);
     expect(data.get('fileName')).toBe('a.txt');
+  });
+
+  it('uploads straight to object storage when the backend returns a direct upload ticket', async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({
+        taskId: 'task-direct',
+        url: 'https://oss.example.com/bucket/quarantine/key?sig=1',
+        method: 'PUT',
+        headers: { 'x-oss-sign': 'abc' },
+      })
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce({ id: 'task-direct', status: 'COMPLETED', taskMode: 'simple' });
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    vi.stubGlobal('fetch', fetchMock);
+    const service = createStorageService(request);
+    const file = new File(['hello'], 'a.txt', { type: 'text/plain' });
+    const onUploadProgress = vi.fn();
+
+    await expect(service.uploadSimpleFile(file, { onUploadProgress })).resolves.toMatchObject({ id: 'task-direct' });
+
+    expect(fetchMock).toHaveBeenCalledWith('https://oss.example.com/bucket/quarantine/key?sig=1', {
+      method: 'PUT',
+      headers: { 'x-oss-sign': 'abc' },
+      body: file,
+    });
+    expect(request.mock.calls[1][0]).toMatchObject({
+      url: '/api/storage/upload-tasks/task-direct/complete-direct',
+      method: 'post',
+    });
+    expect(request.mock.calls[2][0]).toMatchObject({
+      url: '/api/storage/upload-tasks/task-direct',
+      method: 'get',
+    });
+    expect(onUploadProgress).toHaveBeenCalledWith({ loaded: file.size, total: file.size });
+  });
+
+  it('rethrows quota errors instead of silently retrying through the proxy', async () => {
+    const quotaExceeded = Object.assign(new Error('存储配额已超限'), { code: '24040' });
+    const request = vi.fn().mockRejectedValueOnce(quotaExceeded);
+    const service = createStorageService(request);
+    const file = new File(['hello'], 'a.txt', { type: 'text/plain' });
+
+    await expect(service.uploadSimpleFile(file)).rejects.toBe(quotaExceeded);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the tenant storage quota', async () => {
+    const request = vi.fn().mockResolvedValue({ limitBytes: 1024, usedBytes: 256, reservedBytes: 64 });
+    const service = createStorageService(request);
+
+    await expect(service.getQuota()).resolves.toMatchObject({ limitBytes: 1024, usedBytes: 256, reservedBytes: 64 });
+    expect(request).toHaveBeenCalledWith({ url: '/api/storage/quota', method: 'get' });
   });
 
   it('omits sourceType when listing all files for a source', async () => {

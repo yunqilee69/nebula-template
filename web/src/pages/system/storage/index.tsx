@@ -14,6 +14,7 @@ import { storageUploadTaskService as defaultStorageUploadTaskService } from '@/s
 import type { StorageUploadTaskService } from '@/services/storage-upload-tasks';
 import { ensureUploadPolicy, useUploadPolicyStore } from '@/stores/upload-policy-store';
 import type { StorageFileResp, UploadTaskDetailResp, UploadTaskStatus } from '@/types/storage';
+import { StorageQuotaBar } from './storage-quota-bar';
 
 const storageFileDeletePermission = 'API:STORAGE_FILE_DELETE:Allow';
 const storageUploadPermission = 'API:STORAGE_UPLOAD:Allow';
@@ -483,10 +484,12 @@ export function StorageFileManagementPage({
   }, []);
 
   return (
-    <Tabs
-      activeKey={activeTabKey}
-      onChange={handleTabChange}
-      items={[
+    <>
+      <StorageQuotaBar translate={t} />
+      <Tabs
+        activeKey={activeTabKey}
+        onChange={handleTabChange}
+        items={[
         {
           key: 'files',
           label: t('storageManage.tabs.files'),
@@ -497,8 +500,9 @@ export function StorageFileManagementPage({
           label: t('storageManage.tabs.uploadTasks'),
           children: activeTabKey === 'uploadTasks' ? <StorageUploadTasksTable service={uploadTaskService} /> : null,
         },
-      ]}
-    />
+        ]}
+      />
+    </>
   );
 }
 

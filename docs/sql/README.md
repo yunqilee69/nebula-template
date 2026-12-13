@@ -56,7 +56,7 @@ for f in docs/sql/init/mysql/*.sql; do mysql --default-character-set=utf8mb4 -u 
 
 版本升级**不要**重复执行 `init/` 下的脚本——那是给全新环境用的。
 
-> **租户字段契约（0.2.5 起）**：所有租户表的 `tenant_id` 为 `CHAR(32) NOT NULL CHECK (tenant_id <> '')`，**数据库不提供 DEFAULT**。初始化与升级脚本里的每条 `INSERT` 都必须显式写入 `tenant_id`：默认租户数据用 `@default_tenant_id`（MySQL）或 `current_setting('nebula.default_tenant_id')`（PostgreSQL），模板数据用 `'__system__'`。新增升级脚本时也必须遵守，否则约束会直接拒绝写入。
+> **租户字段契约（0.2.5 起，0.4.0 起平台层改为 `'0'`）**：所有租户表的 `tenant_id` 为 `CHAR(32) NOT NULL CHECK (tenant_id <> '')`，**数据库不提供 DEFAULT**。初始化与升级脚本里的每条 `INSERT` 都必须显式写入 `tenant_id`：默认租户数据用 `@default_tenant_id`（MySQL）或 `current_setting('nebula.default_tenant_id')`（PostgreSQL），平台默认配置用 `'0'`（`TenantScopes.PLATFORM`）。`__system__` 已删除，新脚本不要再写它。否则约束会直接拒绝写入。
 
 ## 调度引擎脚本 —— Quartz 与 XXL-JOB 二选一
 

@@ -40,6 +40,8 @@ function createDictService(overrides: Partial<DictService> = {}): DictService {
     createItem: overrides.createItem ?? vi.fn().mockResolvedValue(undefined),
     updateItem: overrides.updateItem ?? vi.fn().mockResolvedValue(undefined),
     deleteItem: overrides.deleteItem ?? vi.fn().mockResolvedValue(undefined),
+    resetItem: overrides.resetItem ?? vi.fn().mockResolvedValue(undefined),
+    resetType: overrides.resetType ?? vi.fn().mockResolvedValue(undefined),
     listItemsByCode: overrides.listItemsByCode ?? vi.fn().mockResolvedValue([dictItemOption]),
   };
 }

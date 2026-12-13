@@ -34,7 +34,7 @@ flowchart TD
     B -- 否 --> D{Host 是租户子域名?}
     D -- 否 --> E[不设置租户上下文]
     D -- 是 --> F[按 Host 解析]
-    C --> G[校验 ACTIVE 且非系统租户]
+    C --> G[校验 ACTIVE 且不是平台层]
     F --> G
     G -- 成功 --> H[TenantContext.set]
     G -- 失败 --> I[返回 19001/19002/19003]
@@ -45,7 +45,7 @@ flowchart TD
 - Host 归一化：小写、去端口、去尾点、IDN 转 punycode、拒绝 IP；
 - 只接受 `nebula.tenant.base-domains` 下的**一层**子域名；
 - 保留子域名（`auth`、`api`、`www`、`admin`、`login` 等）不会被当作租户；
-- `__system__` 系统租户不能作为登录租户，解析时按租户不存在处理；
+- 平台层 `'0'` 不是 `auth_tenant` 行，不能作为登录租户，解析时按租户不存在处理；
 - `SUSPENDED` / `EXPIRED` / `DELETED` 返回 `19003 TENANT_DISABLED`。
 
 > 匿名场景下 `X-Tenant-Code` 优先于 Host，用于登录页手动输入企业代码；租户子域上的前端默认不传企业码。
@@ -209,7 +209,7 @@ Web 端每个子域独立使用 `localStorage` 存令牌；Mobile 同一时刻�
 | 远程事件/Outbox | envelope 带 `tenantId`；relay 用 `TenantContext.ignore` 扫描，逐条恢复租户 |
 | 幂等 | 消费幂等键带 `tenant_id` |
 | 调度 | 任务记录带 `tenant_id`；执行前校验租户状态，租户不可用时跳过并记录 `SKIPPED` |
-| 租户状态联动 | `TenantStatusListener` 在事务提交后暂停/恢复该租户的调度任务 |
+| 租户状态联动 | 租户停用后撤销会话；共享触发器不按租户暂停，执行期记 `SKIPPED` |
 | 存储 | key 前缀 `t/{tenantId}/`；内容复用和签名下载都限定在租户内；`storage_content` 带 `tenant_id` |
 | 审计 | 记录 `tenant_id`、`person_id`、`operator_tenant_id`、`target_tenant_id` |
 | 服务调用 | 出站 Feign 传播租户头；入站 `UserContextFilter` 恢复租户，已认证请求仍以令牌为准 |
@@ -221,26 +221,24 @@ Web 端每个子域独立使用 `localStorage` 存令牌；Mobile 同一时刻�
 1. 校验并归一化租户编码（`^[a-z][a-z0-9-]{1,31}$`，不能是保留子域）；
 2. 写入 `auth_tenant`，状态 `ACTIVE`；
 3. 如传了子域名，写入 `auth_tenant_domain`；
-4. 调用 `TenantResourceProvisioner`，在目标租户上下文中从系统租户复制模板；
+4. 调用 `TenantProvisioningService`，按代码内置模板与 `auth_tenant_template` 执行步骤表；
 5. 覆盖管理员账号信息（用户名、密码、昵称、邮箱、手机号）；
 6. 提交事务；状态联动在提交后执行。
 
-`TenantResourceProvisioner` 复制：
+`TenantProvisioningService` 按步骤创建：
 
 - 组织、角色、管理员账号；
 - user-role、user-org 关联；
-- 菜单、按钮、API 目录；
-- 角色/用户/组织对资源的授权；
-- 然后调用各模块的 `TenantDataProvisioner`（字典、通知、参数）。
+- 菜单、按钮、API 目录与授权。
 
-复制时重新映射所有 ID，复制完成后各租户数据自包含，运行时不再依赖系统租户。根组织名称替换为新租户名称，管理员默认 `admin / 123456`，创建参数可覆盖。
+字典、参数、通知模板不再复制成租户行：运行时读平台行（`tenant_id='0'`），租户需要不同取值时写覆盖行。步骤已 `SUCCESS` 的不会重复执行，失败从失败步骤重试。根组织名称替换为新租户名称，管理员默认 `admin / 123456`，创建参数可覆盖。
 
-初始化数据中有两个特殊租户：
+初始化数据中的两个特殊标识：
 
-| 租户 | 用途 |
+| 标识 | 用途 |
 | --- | --- |
-| `__system__` / `system` | 纯模板命名空间，不分配域名，不能登录 |
-| 固定 ID / `default` | 第一个真实租户，同时是主租户；平台管理员归属这里 |
+| 平台层 `'0'` | 只存平台默认配置，不是 `auth_tenant` 行，不能登录 |
+| 固定 ID / `default` | 第一个真实租户；平台管理员归属这里 |
 
 默认租户受保护：不能暂停、不能删除（`19021 DEFAULT_TENANT_PROTECTED`）。
 

@@ -13,6 +13,18 @@ format: md
 
 ### ⚠️ 破坏性变更（Breaking）
 
+- **SaaS 公共能力重构（0.4.0）：平台作用域 `tenant_id='0'` + 租户覆盖，`__system__` 直接删除，不设过渡期。**
+  - 新增 `TenantScopes.PLATFORM`、`PlatformConfigStore`、`PlatformConfigChangedEvent`、`PlatformConfigCacheEvictor`（`SCAN`+`UNLINK` 前缀清理）；删除 `TenantProperties.systemTenantId`、`TenantContext.runAsSystem/configureSystemTenantId/isSystemTenantId`、`TenantResolver` 的 `SYSTEM_TENANT_ID` 分支。
+  - 字典/参数/任务参数/通知模板/登录 provider 统一"平台行 + 租户覆盖"；字典按 `platform_item_id` 合并、参数三级回退、任务 fanout 每租户一次、通知模板按 `platform_template_id` 合并。
+  - `scheduler_job` 定义行收敛到 `tenant_id='0'`，新增 `scheduler_job_param`；Quartz `JobKey/TriggerKey` 从 `tenantId:jobCode` 改为 `0:jobCode`。
+  - 存储新增直传 SPI（`supportsDirectUpload`/`presignPut`/`stat`）、`storage_quota_usage`、租户配额 `auth_tenant.storage_limit_bytes`、quarantine + HEAD 复核 + 清理作业。
+  - 参数密文 AAD 改为 `tenantId:paramKey`，**必须**执行 `param.encrypt.scope-migrate` 作业一次性重加密；不保留旧 AAD 双读。
+  - 删除 `TenantResourceProvisioner`、`DictTenantDataProvisioner`、`ParamTenantDataProvisioner`、`NotifyTenantDataProvisioner` 与 `TenantDataProvisioner` SPI；新开户走 `TenantProvisioningService` 的 12 步步骤表与状态机。
+  - 数据迁移：`docs/sql/unreleased/{mysql,postgresql}/14~15` 为一次性破坏式脚本（含 `__system__` 物理删除），`99-verify-saas-platform.sql` 为迁移后校验；执行前必须物理备份。
+  - 调度触发器共享 `0:jobCode`，租户停用不暂停触发器，执行期把该租户记 `SKIPPED`；平台行写入返回 `false` 抛 `scheduler.27015`，不再对账引擎。
+  - 数据平面任务定义改为只读（`PUT /jobs/{code}` 返回 `405`）；参数、字典、通知模板、登录 provider 都返回来源标记，租户可恢复平台默认。
+  - 控制平面租户详情补开通步骤与配置覆盖页签，新增平台配置审计查询。
+
 - `nebula-base-common`：**`IErrorInfo` 契约收缩，`BusinessException` 不再携带 `defaultMessage`**。错误码从此只描述「哪个模块的哪个错误码」，文案只存在于 `i18n/{module}/messages_*.properties`（或运行期覆写）：
   - `IErrorInfo` 只剩 `getModule()` / `getCode()` / `getMessageKey()`，**`getMessage()` 已删除**；16 个实现枚举（285 个常量）同步删掉 `message` 字段与带文案的构造参数，行尾注释保留 properties 原文便于阅读；
   - `BusinessException` 删除 `defaultMessage` 字段及全部相关传参，改为 `super(errorInfo.getMessageKey(), cause)`；

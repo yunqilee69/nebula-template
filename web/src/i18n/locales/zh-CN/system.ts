@@ -8,6 +8,7 @@ export const system: NebulaSystemMessages = {
         createType: '新增字典类型',
         createItem: '新增字典项',
         items: '字典项',
+        restoreDefault: '恢复默认',
       },
       columns: {
         code: '字典编码',
@@ -17,7 +18,13 @@ export const system: NebulaSystemMessages = {
         parentId: '父级字典项',
         sort: '排序',
         status: '状态',
+        source: '来源',
         actions: '操作',
+      },
+      source: {
+        platform: '平台共享',
+        tenant: '租户自建',
+        overridden: '已覆盖',
       },
       fields: {
         code: '字典编码',
@@ -63,10 +70,14 @@ export const system: NebulaSystemMessages = {
         itemCreateSuccess: '新增字典项成功',
         itemUpdateSuccess: '更新字典项成功',
         itemDeleteSuccess: '删除字典项成功',
+        typeResetSuccess: '字典类型已恢复平台默认',
+        itemResetSuccess: '字典项已恢复平台默认',
       },
       confirm: {
         typeDeleteTitle: '确定删除该字典类型吗？',
         itemDeleteTitle: '确定删除该字典项吗？',
+        resetTitle: '恢复平台默认？',
+        resetConfirm: '恢复',
       },
     },
     param: {
@@ -94,7 +105,15 @@ export const system: NebulaSystemMessages = {
         paramValue: '参数值',
         dataType: '数据类型',
         moduleCode: '模块',
+        source: '来源',
         actions: '操作',
+      },
+      source: {
+        platform: '平台共享',
+        tenant: '租户自建',
+        overridden: '已覆盖',
+        platformHint: '继承平台默认值；修改会创建本租户的覆盖行',
+        platformOnlyHint: '该参数只允许平台配置，租户侧只能查看',
       },
       fields: {
         paramKey: '参数键',
@@ -142,8 +161,11 @@ export const system: NebulaSystemMessages = {
         createSuccess: '新增参数成功',
         updateSuccess: '更新参数成功',
         deleteSuccess: '删除参数成功',
+        resetSuccess: '已恢复平台默认值',
       },
       confirm: {
+        resetTitle: '恢复平台默认？',
+        resetConfirm: '恢复',
         deleteTitle: '确定删除该参数吗？',
       },
     },

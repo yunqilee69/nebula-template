@@ -166,7 +166,17 @@ nebula:
 
 ---
 
-## 9. 当前明确不提供的能力
+## 9. 平台行与租户覆盖
+
+通知模板的平台默认写在 `tenant_id='0'`。发送时按模板编码合并：
+
+- 租户没有同编码模板时，整份使用平台模板，来源 `PLATFORM`；
+- 租户有同编码模板时来源 `OVERRIDDEN`：字段按 `platform_field_id` 对齐，渠道变体按 `platform_variant_id` 再按 `channel_type` 对齐，租户文案胜出；
+- 租户把某个渠道变体停用后，不再回退平台文案，该渠道按停用发送。
+
+---
+
+## 10. 当前明确不提供的能力
 
 - **没有 WebSocket / SSE**：站内信、公告只能**轮询**（`/site-messages/unread-count`、`/announcements/current/popup`）。
 - **推送只有 iOS（APNs）发送器**：Android / 鸿蒙目前没有可用发送器，`GET /api/frontend/init` 的 `push.vendors` 会如实反映（没有可用通道时为**空数组**，客户端据此不初始化任何推送 SDK）。
@@ -175,7 +185,7 @@ nebula:
 
 ---
 
-## 10. 推荐阅读入口
+## 11. 推荐阅读入口
 
 - [业务功能](./business-capabilities)：能力边界与权限码
 - [使用方式](./usage-guide)：建模板、发通知、查记录的可复用步骤

@@ -62,6 +62,7 @@ export function createParamService(overrides: Partial<ParamService> = {}): Param
     createParam: overrides.createParam ?? vi.fn().mockResolvedValue(undefined),
     updateParam: overrides.updateParam ?? vi.fn().mockResolvedValue(undefined),
     deleteParam: overrides.deleteParam ?? vi.fn().mockResolvedValue(undefined),
+    resetOverride: overrides.resetOverride ?? vi.fn().mockResolvedValue(true),
     getValueByKey: overrides.getValueByKey ?? vi.fn(),
     saveOrUpdateByKey: overrides.saveOrUpdateByKey ?? vi.fn(),
     getByKey: overrides.getByKey ?? vi.fn().mockResolvedValue(paramDetailRecord),

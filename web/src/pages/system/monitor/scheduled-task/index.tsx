@@ -1,12 +1,12 @@
-import { Form, Tabs } from 'antd';
+import { Tabs } from 'antd';
 import type { TabsProps } from 'antd';
 import { useCallback, useRef, useState } from 'react';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
 import { useNotice } from '@/hooks/use-notice';
 import { schedulerService, type SchedulerService } from '@/services/scheduler';
-import type { SchedulerJobDetailResp, SchedulerJobLogResp, SchedulerJobResp, SchedulerJobRunDetailResp, SchedulerJobRunResp, UpdateSchedulerJobReq } from '@/types/scheduler';
+import type { SchedulerJobDetailResp, SchedulerJobLogResp, SchedulerJobResp, SchedulerJobRunDetailResp, SchedulerJobRunResp } from '@/types/scheduler';
 import { JobDetailDrawer } from './components/job-detail-drawer';
-import { JobFormModal, type JobFormValues } from './components/job-form-modal';
+import { JobParamDrawer } from './components/job-param-drawer';
 import { JobRunActionModal, type JobRunActionType } from './components/job-run-action-modal';
 import { JobRunDetailDrawer } from './components/job-run-detail-drawer';
 import { JobRunLogModal } from './components/job-run-log-modal';
@@ -20,22 +20,10 @@ export interface ScheduledTaskPageProps {
 
 type ScheduledTaskTabKey = 'jobs' | 'runs';
 
-interface AntdValidationError {
-  readonly errorFields: unknown;
-}
-
 interface DetailState<T> {
   readonly open: boolean;
   readonly loading: boolean;
   readonly data?: T;
-}
-
-interface JobFormState {
-  readonly open: boolean;
-  readonly submitting: boolean;
-  readonly detailLoading: boolean;
-  readonly jobCode?: string;
-  readonly detail?: SchedulerJobDetailResp;
 }
 
 interface TriggerState {
@@ -51,7 +39,6 @@ interface RunActionState {
   readonly target?: SchedulerJobRunResp;
 }
 
-const EMPTY_JOB_FORM_STATE: JobFormState = { open: false, submitting: false, detailLoading: false };
 const EMPTY_TRIGGER_STATE: TriggerState = { open: false };
 const EMPTY_RUN_ACTION_STATE: RunActionState = { open: false, submitting: false, actionType: 'terminate' };
 const RUN_ACTION_FEEDBACK = {
@@ -64,16 +51,8 @@ function isScheduledTaskTabKey(value: string): value is ScheduledTaskTabKey {
   return value === 'jobs' || value === 'runs';
 }
 
-function isAntdValidationError(error: unknown): error is AntdValidationError {
-  return typeof error === 'object' && error !== null && 'errorFields' in error;
-}
-
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function trimText(value: string | undefined): string {
-  return value?.trim() ?? '';
 }
 
 function optionalReason(reason: string | undefined): { readonly reason: string } | undefined {
@@ -84,12 +63,11 @@ export function ScheduledTaskPage({ service: serviceProp }: ScheduledTaskPagePro
   const service = serviceProp ?? schedulerService;
   const { t } = useNebulaI18n();
   const notice = useNotice();
-  const [jobForm] = Form.useForm<JobFormValues>();
   const jobTableRef = useRef<JobTableHandle>(null);
   const runTableRef = useRef<JobRunTableHandle>(null);
 
   const [activeTabKey, setActiveTabKey] = useState<ScheduledTaskTabKey>('jobs');
-  const [jobFormState, setJobFormState] = useState<JobFormState>(EMPTY_JOB_FORM_STATE);
+  const [paramState, setParamState] = useState<{ readonly open: boolean; readonly jobCode?: string }>({ open: false });
   const [jobDetailState, setJobDetailState] = useState<DetailState<SchedulerJobDetailResp>>({ open: false, loading: false });
   const [triggerState, setTriggerState] = useState<TriggerState>(EMPTY_TRIGGER_STATE);
   const [runDetailState, setRunDetailState] = useState<DetailState<SchedulerJobRunDetailResp>>({ open: false, loading: false });
@@ -100,49 +78,11 @@ export function ScheduledTaskPage({ service: serviceProp }: ScheduledTaskPagePro
     if (isScheduledTaskTabKey(key)) setActiveTabKey(key);
   }, []);
 
-  const openEditModal = useCallback(async (record: SchedulerJobResp) => {
-    jobForm.resetFields();
-    setJobFormState({ open: true, submitting: false, detailLoading: true, jobCode: record.jobCode });
-    try {
-      const detail = await service.getJobDetail(record.jobCode);
-      jobForm.setFieldsValue({ jobName: detail.jobName ?? '', cronExpr: detail.cronExpr ?? '', enabled: detail.enabled, defaultParamJson: detail.defaultParamJson ?? '', description: detail.description ?? '' });
-      setJobFormState({ open: true, submitting: false, detailLoading: false, jobCode: record.jobCode, detail });
-    } catch (error: unknown) {
-      notice.error(t('scheduler.job.feedback.detailLoadFailed'));
-      console.error('Failed to load scheduler job detail', getErrorMessage(error));
-      setJobFormState(EMPTY_JOB_FORM_STATE);
-    }
-  }, [jobForm, notice, service, t]);
+  const openJobParam = useCallback((record: SchedulerJobResp) => {
+    setParamState({ open: true, jobCode: record.jobCode });
+  }, []);
 
-  const closeJobFormModal = useCallback(() => {
-    setJobFormState(EMPTY_JOB_FORM_STATE);
-    jobForm.resetFields();
-  }, [jobForm]);
-
-  const submitJobForm = useCallback(async () => {
-    if (!jobFormState.jobCode) return;
-    const values = await jobForm.validateFields().catch((error: unknown) => {
-      if (isAntdValidationError(error)) return undefined;
-      notice.error(t('scheduler.job.feedback.updateFailed'));
-      console.error('Failed to validate scheduler job form', getErrorMessage(error));
-      return undefined;
-    });
-    if (!values) return;
-
-    const payload: UpdateSchedulerJobReq = { jobName: trimText(values.jobName), description: trimText(values.description), cronExpr: trimText(values.cronExpr), enabled: values.enabled, defaultParamJson: trimText(values.defaultParamJson) };
-    setJobFormState((state) => ({ ...state, submitting: true }));
-    try {
-      await service.updateJob(jobFormState.jobCode, payload);
-      notice.success(t('scheduler.job.feedback.updateSuccess'));
-      closeJobFormModal();
-      await jobTableRef.current?.reload();
-    } catch (error: unknown) {
-      notice.error(t('scheduler.job.feedback.updateFailed'));
-      console.error('Failed to update scheduler job', getErrorMessage(error));
-    } finally {
-      setJobFormState((state) => ({ ...state, submitting: false }));
-    }
-  }, [closeJobFormModal, jobForm, jobFormState.jobCode, notice, service, t]);
+  const closeJobParam = useCallback(() => setParamState({ open: false }), []);
 
   const openJobDetail = useCallback(async (record: SchedulerJobResp) => {
     setJobDetailState({ open: true, loading: true });
@@ -214,14 +154,14 @@ export function ScheduledTaskPage({ service: serviceProp }: ScheduledTaskPagePro
   }, [closeRunAction, notice, runActionState.actionType, runActionState.target?.requestId, service, t]);
 
   const tabItems: TabsProps['items'] = [
-    { key: 'jobs', label: t('scheduler.tabs.jobs'), forceRender: true, children: <JobTable ref={jobTableRef} service={service} onDetail={(record) => void openJobDetail(record)} onEdit={(record) => void openEditModal(record)} onTrigger={openTriggerModal} /> },
+    { key: 'jobs', label: t('scheduler.tabs.jobs'), forceRender: true, children: <JobTable ref={jobTableRef} service={service} onDetail={(record) => void openJobDetail(record)} onParam={openJobParam} onTrigger={openTriggerModal} /> },
     { key: 'runs', label: t('scheduler.tabs.runs'), forceRender: true, children: <JobRunTable ref={runTableRef} service={service} onDetail={(record) => void openRunDetail(record)} onLogs={(record) => void openRunLogs(record)} onTerminate={(record) => openRunAction('terminate', record)} onRetry={(record) => openRunAction('retry', record)} onRerun={(record) => openRunAction('rerun', record)} /> },
   ];
 
   return (
     <div className="h-full min-h-0">
       <Tabs activeKey={activeTabKey} items={tabItems} onChange={handleTabChange} />
-      <JobFormModal form={jobForm} open={jobFormState.open} submitting={jobFormState.submitting || jobFormState.detailLoading} detailLoading={jobFormState.detailLoading} job={jobFormState.detail} onSubmit={() => void submitJobForm()} onCancel={closeJobFormModal} />
+      <JobParamDrawer service={service} open={paramState.open} jobCode={paramState.jobCode} onClose={closeJobParam} />
       <TriggerJobModal service={service} open={triggerState.open} job={triggerState.job} detail={triggerState.detail} onDetailLoaded={(detail) => setTriggerState((state) => ({ ...state, detail }))} onTriggered={() => void handleTriggered()} onCancel={closeTriggerModal} />
       <JobDetailDrawer open={jobDetailState.open} detail={jobDetailState.data} loading={jobDetailState.loading} onClose={closeJobDetail} />
       <JobRunDetailDrawer open={runDetailState.open} detail={runDetailState.data} loading={runDetailState.loading} onClose={closeRunDetail} />

@@ -27,6 +27,17 @@ export const scheduler: NebulaSchedulerMessages = {
       enable: 'Enable',
       disable: 'Disable',
       detail: 'Details',
+      param: 'Parameters',
+    },
+    /** Tenant parameter override drawer. */
+    param: {
+      title: 'Job Parameters',
+      description: 'Job definitions (cron, enablement, default parameters) are maintained by the platform; only this tenant\'s overrides are edited here.',
+      defaultTitle: 'Platform default parameters',
+      overrideTitle: 'Tenant override parameters',
+      effectiveTitle: 'Effective merged parameters',
+      overridableDisabled: 'This job does not allow tenant parameter overrides',
+      overridePlaceholder: 'Enter a JSON object with this tenant\'s overrides',
     },
     fields: {
       jobCode: 'Job Code',
@@ -81,6 +92,15 @@ export const scheduler: NebulaSchedulerMessages = {
       detailLoadFailed: 'Failed to load job details',
       actionSuccess: 'Job action completed',
       actionFailed: 'Job action failed',
+      paramLoadFailed: 'Failed to load job parameters',
+      paramSaveSuccess: 'Job parameters saved',
+      paramSaveFailed: 'Failed to save job parameters',
+      paramResetSuccess: 'Platform default parameters restored',
+      paramResetFailed: 'Failed to restore platform default parameters',
+    },
+    confirm: {
+      paramResetTitle: 'Restore the platform default parameters?',
+      paramResetConfirm: 'Restore',
     },
     empty: {
       paramSchema: 'No parameter schema',

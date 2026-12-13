@@ -36,6 +36,7 @@ export function DictItemModal({ open, dictCode, dictName, service = dictService,
   const t = useDictItemI18n();
   const notice = useNotice();
   const [formModalOpen, setFormModalOpen] = useState(false);
+  const [readonlyValue, setReadonlyValue] = useState(false);
   const [formState, setFormState] = useState<DictItemFormState>({ mode: 'create' });
   const [submitting, setSubmitting] = useState(false);
   const [parentOptions, setParentOptions] = useState<DictItemSelectOption[]>([]);
@@ -101,6 +102,7 @@ export function DictItemModal({ open, dictCode, dictName, service = dictService,
 
   const openCreateForm = useCallback(() => {
     setFormState({ mode: 'create' });
+    setReadonlyValue(false);
     form.resetFields();
     form.setFieldsValue({ enabled: true, sort: 0 });
     setFormModalOpen(true);
@@ -109,6 +111,7 @@ export function DictItemModal({ open, dictCode, dictName, service = dictService,
   const openEditForm = useCallback(
     (record: DictItemDetailResp) => {
       setFormState({ mode: 'update', itemId: record.id });
+      setReadonlyValue(record.source === 'PLATFORM' || record.source === 'OVERRIDDEN');
       form.resetFields();
       form.setFieldsValue({
         name: record.name,
@@ -183,6 +186,17 @@ export function DictItemModal({ open, dictCode, dictName, service = dictService,
       width: 180,
       render: (_, record) => record.parentId ? parentNameById.get(record.parentId) ?? record.parentId : '-',
     },
+    {
+      title: t(dictI18n.columns.source),
+      dataIndex: 'source',
+      search: false,
+      width: 110,
+      render: (_, record) => {
+        if (record.source === 'OVERRIDDEN') return <Tag color="blue">{t(dictI18n.source.overridden)}</Tag>;
+        if (record.source === 'TENANT') return <Tag>{t(dictI18n.source.tenant)}</Tag>;
+        return <Tag color="geekblue">{t(dictI18n.source.platform)}</Tag>;
+      },
+    },
     { title: t(dictI18n.columns.sort), dataIndex: 'sort', search: false, sorter: true, width: 100 },
     {
       title: t(dictI18n.columns.status),
@@ -203,9 +217,22 @@ export function DictItemModal({ open, dictCode, dictName, service = dictService,
         <Button key="edit" type="link" icon={<EditOutlined />} onClick={() => openEditForm(record)}>
           {t(dictI18n.actions.edit)}
         </Button>,
-        <Popconfirm key="delete" title={t(dictI18n.confirm.itemDeleteTitle)} okText={t(dictI18n.actions.delete)} cancelText={t(dictI18n.actions.cancel)} onConfirm={() => void removeItem(record)}>
-          <Button type="link" danger icon={<DeleteOutlined />}>{t(dictI18n.actions.delete)}</Button>
-        </Popconfirm>,
+        record.resetable ? (
+          <Popconfirm key="reset" title={t(dictI18n.confirm.resetTitle)} okText={t(dictI18n.confirm.resetConfirm)}
+            cancelText={t(dictI18n.actions.cancel)}
+            onConfirm={async () => {
+              await service.resetItem(record.id);
+              notice.success(t(dictI18n.feedback.itemResetSuccess));
+              await actionRef.current?.reload();
+            }}>
+            <Button type="link">{t(dictI18n.actions.reset)}</Button>
+          </Popconfirm>
+        ) : null,
+        record.deletable === false ? null : (
+          <Popconfirm key="delete" title={t(dictI18n.confirm.itemDeleteTitle)} okText={t(dictI18n.actions.delete)} cancelText={t(dictI18n.actions.cancel)} onConfirm={() => void removeItem(record)}>
+            <Button type="link" danger icon={<DeleteOutlined />}>{t(dictI18n.actions.delete)}</Button>
+          </Popconfirm>
+        ),
       ],
     },
   ], [enabledOptions, enabledValueEnum, openEditForm, parentNameById, parentOptions, removeItem, t]);
@@ -223,7 +250,7 @@ export function DictItemModal({ open, dictCode, dictName, service = dictService,
         scroll={{ x: 920 }}
         toolBarRender={() => [<Button key="create" type="primary" icon={<PlusOutlined />} onClick={openCreateForm}>{t(dictI18n.actions.createItem)}</Button>]}
       />
-      <DictItemFormModal form={form} formState={formState} open={formModalOpen} submitting={submitting} parentOptions={formParentOptions} onSubmit={() => void submitItem()} onCancel={closeFormModal} />
+      <DictItemFormModal form={form} formState={formState} open={formModalOpen} submitting={submitting} parentOptions={formParentOptions} readonlyValue={readonlyValue} onSubmit={() => void submitItem()} onCancel={closeFormModal} />
     </Modal>
   );
 }

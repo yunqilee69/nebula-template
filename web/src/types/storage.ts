@@ -68,3 +68,23 @@ export interface StorageSignedDownloadResp {
   signature: string;
   url: string;
 }
+
+/** 对象存储直传凭证：拿到 URL 后由浏览器直接 PUT，再回调 complete 做 HEAD 复核。 */
+export interface DirectUploadTicket {
+  taskId: string;
+  url: string;
+  method?: string;
+  headers?: Record<string, string>;
+  expireAt?: string;
+  objectKey?: string;
+}
+
+/** 租户存储配额视图。 */
+export interface StorageQuotaView {
+  /** 配额上限，0 表示不限制。 */
+  limitBytes: number;
+  /** 正式文件占用。 */
+  usedBytes: number;
+  /** 未完成任务的预留。 */
+  reservedBytes: number;
+}

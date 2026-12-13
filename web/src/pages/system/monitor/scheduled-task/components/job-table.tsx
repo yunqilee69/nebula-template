@@ -1,6 +1,6 @@
-import { EditOutlined, EyeOutlined, PauseCircleOutlined, PlayCircleOutlined, ReloadOutlined } from '@ant-design/icons';
+import { EyeOutlined, PlayCircleOutlined, ReloadOutlined, SettingOutlined } from '@ant-design/icons';
 import { Button, Tag } from 'antd';
-import { forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { forwardRef, useCallback, useImperativeHandle, useMemo, useRef } from 'react';
 import { NebulaProTable } from '@/components/nebula-pro-table';
 import type { NebulaPageReq, NebulaProColumns, NebulaProTableAction } from '@/components/nebula-pro-table';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
@@ -23,7 +23,7 @@ interface JobQuery {
 interface JobTableProps {
   readonly service: SchedulerService;
   readonly onDetail: (record: SchedulerJobResp) => void;
-  readonly onEdit: (record: SchedulerJobResp) => void;
+  readonly onParam: (record: SchedulerJobResp) => void;
   readonly onTrigger: (record: SchedulerJobResp) => void;
 }
 
@@ -56,11 +56,10 @@ function buildJobPageReq(params: JobQuery & NebulaPageReq): SchedulerJobPageReq 
 }
 
 export const JobTable = forwardRef<JobTableHandle, JobTableProps>(function JobTable(
-  { service, onDetail, onEdit, onTrigger },
+  { service, onDetail, onParam, onTrigger },
   ref,
 ) {
   const actionRef = useRef<NebulaProTableAction | undefined>(undefined);
-  const [togglingJobCode, setTogglingJobCode] = useState<string>();
   const { t } = useNebulaI18n();
   const notice = useNotice();
 
@@ -71,29 +70,6 @@ export const JobTable = forwardRef<JobTableHandle, JobTableProps>(function JobTa
   const requestJobs = useCallback(
     (params: JobQuery & NebulaPageReq) => service.pageJobs(buildJobPageReq(params)),
     [service],
-  );
-
-  const toggleJob = useCallback(
-    async (record: SchedulerJobResp) => {
-      setTogglingJobCode(record.jobCode);
-      try {
-        if (record.enabled) {
-          await service.disableJob(record.jobCode);
-          notice.success(t('scheduler.job.feedback.disableSuccess'));
-        } else {
-          await service.enableJob(record.jobCode);
-          notice.success(t('scheduler.job.feedback.enableSuccess'));
-        }
-        await reloadTable();
-      } catch (error: unknown) {
-        notice.error(record.enabled ? t('scheduler.job.feedback.disableFailed') : t('scheduler.job.feedback.enableFailed'));
-        const message = error instanceof Error ? error.message : String(error);
-        console.error('Failed to toggle scheduler job', message);
-      } finally {
-        setTogglingJobCode(undefined);
-      }
-    },
-    [notice, reloadTable, service, t],
   );
 
   const enabledValueEnum = useMemo(
@@ -125,25 +101,16 @@ export const JobTable = forwardRef<JobTableHandle, JobTableProps>(function JobTa
       title: t('scheduler.job.columns.actions'),
       key: 'actions',
       fixed: 'right',
-      width: 300,
+      width: 260,
       valueType: 'option',
       search: false,
       render: (_, record) => [
         <Button key="detail" type="link" icon={<EyeOutlined />} onClick={() => onDetail(record)}>{t('scheduler.job.actions.detail')}</Button>,
-        <Button key="edit" type="link" icon={<EditOutlined />} onClick={() => onEdit(record)}>{t('common.actions.edit')}</Button>,
+        <Button key="param" type="link" icon={<SettingOutlined />} onClick={() => onParam(record)}>{t('scheduler.job.actions.param')}</Button>,
         <Button key="trigger" type="link" icon={<PlayCircleOutlined />} onClick={() => onTrigger(record)}>{t('scheduler.job.actions.trigger')}</Button>,
-        <Button
-          key="toggle"
-          type="link"
-          loading={togglingJobCode === record.jobCode}
-          icon={record.enabled ? <PauseCircleOutlined /> : <PlayCircleOutlined />}
-          onClick={() => void toggleJob(record)}
-        >
-          {record.enabled ? t('scheduler.job.actions.disable') : t('scheduler.job.actions.enable')}
-        </Button>,
       ],
     },
-  ], [enabledValueEnum, onDetail, onEdit, onTrigger, t, toggleJob, togglingJobCode]);
+  ], [enabledValueEnum, onDetail, onParam, onTrigger, t]);
 
   return (
     <NebulaProTable<SchedulerJobResp, JobQuery>

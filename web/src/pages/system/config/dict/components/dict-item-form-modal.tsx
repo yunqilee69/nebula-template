@@ -9,6 +9,8 @@ interface DictItemFormModalProps {
   readonly open: boolean;
   readonly submitting: boolean;
   readonly parentOptions: DictItemSelectOption[];
+  /** 平台派生项：value 由平台定义，租户只能改 label/排序/颜色 */
+  readonly readonlyValue?: boolean;
   readonly onSubmit: () => void;
   readonly onCancel: () => void;
 }
@@ -30,6 +32,7 @@ export function DictItemFormModal({
   open,
   submitting,
   parentOptions,
+  readonlyValue = false,
   onSubmit,
   onCancel,
 }: DictItemFormModalProps) {
@@ -57,7 +60,7 @@ export function DictItemFormModal({
           label={t(dictI18n.fields.itemValue)}
           rules={[{ required: true, message: t(dictI18n.validation.itemValueRequired) }]}
         >
-          <Input placeholder={t(dictI18n.placeholders.itemValue)} />
+          <Input placeholder={t(dictI18n.placeholders.itemValue)} disabled={readonlyValue} />
         </Form.Item>
         <Form.Item name="sort" label={t(dictI18n.fields.sort)}>
           <InputNumber min={0} className="w-full" />

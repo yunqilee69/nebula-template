@@ -781,6 +781,8 @@ export interface NebulaDictMessages {
     createType: string;
     createItem: string;
     items: string;
+    /** 「恢复默认」与通用 `common.actions.reset`（重置筛选条件）语义不同，保留模块内 key。 */
+    restoreDefault: string;
   };
   columns: {
     code: string;
@@ -790,7 +792,14 @@ export interface NebulaDictMessages {
     parentId: string;
     sort: string;
     status: string;
+    source: string;
     actions: string;
+  };
+  /** 字典来源标记（平台共享 / 租户自建 / 已覆盖）。 */
+  source: {
+    platform: string;
+    tenant: string;
+    overridden: string;
   };
   fields: {
     code: string;
@@ -836,10 +845,14 @@ export interface NebulaDictMessages {
     itemCreateSuccess: string;
     itemUpdateSuccess: string;
     itemDeleteSuccess: string;
+    typeResetSuccess: string;
+    itemResetSuccess: string;
   };
   confirm: {
     typeDeleteTitle: string;
     itemDeleteTitle: string;
+    resetTitle: string;
+    resetConfirm: string;
   };
 }
 
@@ -868,7 +881,16 @@ export interface NebulaParamMessages {
     paramValue: string;
     dataType: string;
     moduleCode: string;
+    source: string;
     actions: string;
+  };
+  /** 参数来源标记（平台继承 / 租户自建 / 已覆盖）。 */
+  source: {
+    platform: string;
+    tenant: string;
+    overridden: string;
+    platformHint: string;
+    platformOnlyHint: string;
   };
   fields: {
     paramKey: string;
@@ -916,8 +938,11 @@ export interface NebulaParamMessages {
     createSuccess: string;
     updateSuccess: string;
     deleteSuccess: string;
+    resetSuccess: string;
   };
   confirm: {
+    resetTitle: string;
+    resetConfirm: string;
     deleteTitle: string;
   };
 }
@@ -1240,6 +1265,17 @@ export interface NebulaSchedulerJobMessages {
     enable: string;
     disable: string;
     detail: string;
+    param: string;
+  };
+  /** 租户参数覆盖抽屉。 */
+  param: {
+    title: string;
+    description: string;
+    defaultTitle: string;
+    overrideTitle: string;
+    effectiveTitle: string;
+    overridableDisabled: string;
+    overridePlaceholder: string;
   };
   fields: {
     jobCode: string;
@@ -1294,6 +1330,15 @@ export interface NebulaSchedulerJobMessages {
     detailLoadFailed: string;
     actionSuccess: string;
     actionFailed: string;
+    paramLoadFailed: string;
+    paramSaveSuccess: string;
+    paramSaveFailed: string;
+    paramResetSuccess: string;
+    paramResetFailed: string;
+  };
+  confirm: {
+    paramResetTitle: string;
+    paramResetConfirm: string;
   };
   empty: {
     paramSchema: string;
@@ -1821,6 +1866,14 @@ export interface NebulaStorageManageMessages {
   tabs: {
     files: string;
     uploadTasks: string;
+  };
+  /** 租户存储配额条。 */
+  quota: {
+    title: string;
+    used: string;
+    reserved: string;
+    limit: string;
+    unlimited: string;
   };
   /** 语义不同的存储专属动作；标准动词统一取 `common.actions.*`。 */
   actions: {

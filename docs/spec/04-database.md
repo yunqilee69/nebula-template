@@ -296,7 +296,8 @@ tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
 - `tenant_id` 放在 `id` 之后、业务字段之前；
 - 唯一键和普通索引以 `tenant_id` 开头，例如 `(tenant_id, code)`；
 - 初始化/升级脚本的每条 `INSERT` 必须显式包含 `tenant_id`；
-- 无实体类的租户表登记 `nebula.tenant.tenant-tables`，有实体类的表实现 `TenantScoped`。
+- 无实体类的租户表登记 `nebula.tenant.tenant-tables`，有实体类的表实现 `TenantScoped`；
+- 平台默认配置写 `tenant_id='0'`（`TenantScopes.PLATFORM`），不是某个 `auth_tenant` 行；这类行只能经 `PlatformConfigStore` 读写，数据平面接口不得写入。
 
 ---
 

@@ -6,6 +6,13 @@ export const storageManage: NebulaStorageManageMessages = {
     files: 'Formal files',
     uploadTasks: 'Temporary upload tasks',
   },
+  quota: {
+    title: 'Storage Quota',
+    used: 'Used',
+    reserved: 'Reserved',
+    limit: 'Limit',
+    unlimited: 'Unlimited',
+  },
   /** Standard verbs all come from `common.actions.*`; only semantically distinct actions stay here. */
   actions: {
     download: 'Download',

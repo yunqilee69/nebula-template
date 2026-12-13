@@ -8,6 +8,7 @@ export const system: NebulaSystemMessages = {
         createType: 'Create Dictionary Type',
         createItem: 'Create Dictionary Item',
         items: 'Items',
+        restoreDefault: 'Restore Default',
       },
       columns: {
         code: 'Dictionary Code',
@@ -17,7 +18,13 @@ export const system: NebulaSystemMessages = {
         parentId: 'Parent Item',
         sort: 'Sort',
         status: 'Status',
+        source: 'Source',
         actions: 'Actions',
+      },
+      source: {
+        platform: 'Platform',
+        tenant: 'Tenant',
+        overridden: 'Overridden',
       },
       fields: {
         code: 'Dictionary Code',
@@ -63,10 +70,14 @@ export const system: NebulaSystemMessages = {
         itemCreateSuccess: 'Dictionary item created successfully',
         itemUpdateSuccess: 'Dictionary item updated successfully',
         itemDeleteSuccess: 'Dictionary item deleted successfully',
+        typeResetSuccess: 'Dictionary type restored to the platform default',
+        itemResetSuccess: 'Dictionary item restored to the platform default',
       },
       confirm: {
         typeDeleteTitle: 'Are you sure to delete this dictionary type?',
         itemDeleteTitle: 'Are you sure to delete this dictionary item?',
+        resetTitle: 'Restore the platform default?',
+        resetConfirm: 'Restore',
       },
     },
     param: {
@@ -94,7 +105,15 @@ export const system: NebulaSystemMessages = {
         paramValue: 'Parameter Value',
         dataType: 'Data Type',
         moduleCode: 'Module',
+        source: 'Source',
         actions: 'Actions',
+      },
+      source: {
+        platform: 'Platform',
+        tenant: 'Tenant',
+        overridden: 'Overridden',
+        platformHint: 'Inherited from the platform default; editing creates a tenant override',
+        platformOnlyHint: 'This parameter can only be configured by the platform',
       },
       fields: {
         paramKey: 'Parameter Key',
@@ -142,8 +161,11 @@ export const system: NebulaSystemMessages = {
         createSuccess: 'Parameter created successfully',
         updateSuccess: 'Parameter updated successfully',
         deleteSuccess: 'Parameter deleted successfully',
+        resetSuccess: 'Platform default restored',
       },
       confirm: {
+        resetTitle: 'Restore the platform default?',
+        resetConfirm: 'Restore',
         deleteTitle: 'Are you sure to delete this parameter?',
       },
     },

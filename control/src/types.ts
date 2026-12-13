@@ -62,6 +62,13 @@ export interface Tenant {
   timezone?: string;
   branding?: TenantBrandingConfig;
   settingsJson?: string;
+  /** 开户模板编码与版本（平台内置模板 + auth_tenant_template）。 */
+  templateCode?: string;
+  templateVersion?: number;
+  /** 开通状态：REQUESTED/PROVISIONING/VERIFYING/ACTIVE/FAILED；非 ACTIVE 禁止登录。 */
+  provisionStatus?: string;
+  /** 存储配额上限（字节），0 表示不限制。 */
+  storageLimitBytes?: number;
   createTime?: string;
   updateTime?: string;
 }
@@ -117,4 +124,22 @@ export interface PlatformPerson {
   createTime?: string;
   tenantCount?: number;
   tenants?: PersonTenant[];
+}
+
+/** 租户开通步骤（12 步步骤表的一行）。 */
+export interface TenantProvisionStep {
+  stepCode: string;
+  status: 'PENDING' | 'RUNNING' | 'SUCCESS' | 'FAILED' | 'SKIPPED';
+  attempt?: number;
+  errorCode?: string;
+  errorMessage?: string;
+  startTime?: string;
+  finishTime?: string;
+}
+
+/** 某租户覆盖了哪些平台配置（dict / param / scheduler 各一组）。 */
+export interface ConfigOverrideItem {
+  code: string;
+  name?: string;
+  kind: string;
 }

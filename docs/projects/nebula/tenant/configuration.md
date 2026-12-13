@@ -15,7 +15,6 @@ nebula:
     header: X-Tenant-Id
     code-header: X-Tenant-Code
     default-tenant-id: "0194f3c8b6b77c0d91a7d9af9c7d0100"
-    system-tenant-id: "__system__"
     auth-domain: auth.app.example.com
     base-domains:
       - app.example.com
@@ -51,7 +50,6 @@ nebula:
 | `header` | `X-Tenant-Id` | 内部请求传播的租户 ID 头，仅用于可信内网 |
 | `code-header` | `X-Tenant-Code` | 匿名请求选择租户的编码头 |
 | `default-tenant-id` | `0194f3c8b6b77c0d91a7d9af9c7d0100` | 默认租户 ID；单租户下所有请求与写入都归属该租户，多租户下用于启动期和平台级操作 |
-| `system-tenant-id` | `__system__` | 系统租户 ID，仅作为新建租户的模板源 |
 | `auth-domain` | 无 | 平台账号中心域名，如 `auth.app.example.com` |
 | `base-domains` | 空 | 允许的租户基础域列表，用于 Host 子域名解析 |
 | `reserved-subdomains` | 内置 9 个 | 保留子域，不能分配给租户 |
@@ -95,18 +93,20 @@ nebula:
 - 数据库的 `tenant_id` 列没有 DEFAULT，值只来自租户上下文或该配置；
 - 启动时校验该 ID 对应的 `auth_tenant` 行存在且状态为 `ACTIVE`；
 - 多租户模式下用于启动期、平台级操作和显式 `TenantContext.runAs(defaultTenantId)`，普通请求仍以会话/域名租户为准；
-- 新建租户的模板来自系统租户，平台级配置和平台管理员归属默认租户；
+- 新建租户的模板来自代码内置模板与 `auth_tenant_template`，平台默认配置写在 `tenant_id='0'`，平台管理员归属默认租户；
 - `PlatformAdminGuard` 要求当前租户等于该值，否则平台管理接口返回 `19014`；
 - 默认租户不能暂停、不能删除（`19021`）。
 
-### 2.6 `system-tenant-id`
+### 2.6 平台层 `'0'`
 
-系统租户只作为模板命名空间：
+平台默认配置不属于任何租户，统一写在 `tenant_id='0'`（`TenantScopes.PLATFORM`）：
 
-- 保存组织、角色、管理员账号、菜单/按钮/API 目录、权限、字典、通知模板等模板数据；
-- 不分配域名；
-- `TenantResolver` 会拒绝把系统租户解析为登录租户；
-- 运行时业务查询不会回退到系统租户。
+- 只存配置类数据：字典、参数、任务定义、通知模板、登录 provider 目录；
+- 不是 `auth_tenant` 行，不分配域名，不能登录；
+- 读写必须走 `PlatformConfigStore`（内部是 `TenantContext.runAsPlatform`），数据平面接口不得写入平台行；
+- 租户侧看到的是「平台行 + 本租户覆盖」的合并结果，恢复默认就是删掉覆盖行。
+
+`system-tenant-id` 与 `TenantContext.runAsSystem` 已删除，配置文件里不要再写。
 
 ### 2.7 `ignore-tables`
 
@@ -155,12 +155,12 @@ personBindCodeSendTimestampCache
 
 ## 4. 初始化数据
 
-初始化 SQL 中包含两个特殊租户：
+初始化 SQL 中有一个受保护的真实租户，平台默认配置不占租户行：
 
-| 租户 | ID | 编码 | 说明 |
+| 标识 | ID | 编码 | 说明 |
 | --- | --- | --- | --- |
-| 默认租户 | `0194f3c8b6b77c0d91a7d9af9c7d0100` | `default` | 第一个真实租户，同时是主租户 |
-| 系统租户 | `__system__` | `system` | 模板命名空间，不可登录 |
+| 默认租户 | `0194f3c8b6b77c0d91a7d9af9c7d0100` | `default` | 第一个真实租户；单租户模式下所有请求都归属这里 |
+| 平台层 | `'0'` | 无 | `TenantScopes.PLATFORM`，只存平台默认配置，不是 `auth_tenant` 行 |
 
 默认租户包含：
 
@@ -172,7 +172,7 @@ personBindCodeSendTimestampCache
 - 平台管理员与默认租户管理员的绑定关系；
 - provider 目录（GitHub、微信 web/mini）。
 
-系统租户保存同一套模板数据，供新建租户复制。新建租户的模板管理员默认 `admin / 123456`，创建租户时可以通过 `adminUsername` / `adminPassword` / `adminNickname` / `adminEmail` / `adminPhone` 覆盖。
+新建租户按代码内置模板与 `auth_tenant_template` 开通，不复制任何现有租户。模板管理员默认 `admin / 123456`，创建租户时可以通过 `adminUsername` / `adminPassword` / `adminNickname` / `adminEmail` / `adminPhone` 覆盖。
 
 ## 5. SQL 文件
 

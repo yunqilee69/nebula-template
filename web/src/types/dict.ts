@@ -1,6 +1,15 @@
 import type { PageReq } from './auth-management';
 
-export interface DictTypeDetailResp {
+export interface DictTypeSourceFields {
+  source?: 'PLATFORM' | 'TENANT' | 'OVERRIDDEN';
+  platformTypeId?: string;
+  overrideId?: string;
+  builtin?: boolean;
+  resetable?: boolean;
+  deletable?: boolean;
+}
+
+export interface DictTypeDetailResp extends DictTypeSourceFields {
   id: string;
   code: string;
   name: string;
@@ -9,7 +18,7 @@ export interface DictTypeDetailResp {
   updateTime?: string;
 }
 
-export interface DictItemDetailResp {
+export interface DictItemDetailResp extends DictItemSourceFields {
   id: string;
   dictCode: string;
   name: string;
@@ -24,7 +33,17 @@ export interface DictItemDetailResp {
   updateTime?: string;
 }
 
-export interface DictItemTreeResp {
+export interface DictItemSourceFields {
+  source?: 'PLATFORM' | 'TENANT' | 'OVERRIDDEN';
+  platformItemId?: string;
+  overrideId?: string;
+  editable?: boolean;
+  deletable?: boolean;
+  resetable?: boolean;
+  hidden?: boolean;
+}
+
+export interface DictItemTreeResp extends DictItemSourceFields {
   id: string;
   dictCode: string;
   name: string;

@@ -36,7 +36,15 @@ export const paramI18n = {
     paramValue: 'system.config.param.columns.paramValue',
     dataType: 'system.config.param.columns.dataType',
     moduleCode: 'system.config.param.columns.moduleCode',
+    source: 'system.config.param.columns.source',
     actions: 'system.config.param.columns.actions',
+  },
+  source: {
+    platform: 'system.config.param.source.platform',
+    tenant: 'system.config.param.source.tenant',
+    overridden: 'system.config.param.source.overridden',
+    platformHint: 'system.config.param.source.platformHint',
+    platformOnlyHint: 'system.config.param.source.platformOnlyHint',
   },
   fields: {
     paramKey: 'system.config.param.fields.paramKey',
@@ -80,9 +88,12 @@ export const paramI18n = {
     createSuccess: 'system.config.param.feedback.createSuccess',
     updateSuccess: 'system.config.param.feedback.updateSuccess',
     deleteSuccess: 'system.config.param.feedback.deleteSuccess',
+    resetSuccess: 'system.config.param.feedback.resetSuccess',
   },
   confirm: {
     deleteTitle: 'system.config.param.confirm.deleteTitle',
+    resetTitle: 'system.config.param.confirm.resetTitle',
+    resetConfirm: 'system.config.param.confirm.resetConfirm',
   },
 } as const;
 

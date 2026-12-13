@@ -7,6 +7,8 @@
 > 2026-10 重构：控制平面已独立为 `control/` 工程，默认账号改为 `superadmin`；控制平面与数据平面的平台账号均只支持用户名 + 密码登录，`auth_person` 不再保存邮箱/手机号。以下历史步骤中的“平台管理员 / 账号中心 / 邮箱手机号”描述已过时，以 `docs/spec/12-multitenancy.md` 为准。
 >
 > 2026-10 租户字段契约：所有租户表 `tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '')`，数据库不设 DEFAULT；写入统一由 `TenantIdResolver` 解析（当前上下文 → 单租户默认租户 → 多租户缺失即失败）。本文中“数据库默认租户承接”“插入自动补齐”等历史描述按此契约理解。
+>
+> 2026-07 平台层：`__system__` 系统租户、`system-tenant-id` 和 `TenantContext.runAsSystem` 已删除。平台默认配置写在 `tenant_id='0'`（`TenantScopes.PLATFORM`），经 `PlatformConfigStore` 读写。下文里“系统租户 / 从系统租户复制”是历史步骤，不要再实现。
 
 ---
 

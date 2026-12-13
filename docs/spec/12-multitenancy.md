@@ -226,7 +226,7 @@ acme 页面点击“切换到 beta”
 - 租户子域上忽略 `?tenantCode=` 覆盖，避免跨租户钓鱼；
 - 对允许匿名选择租户的请求，显式 `X-Tenant-Code` 一旦提供即为权威选择；编码无效、租户不存在或不可用时直接报错，不能再回退 Host 或默认租户；
 - 多租户模式下，普通 API 以及除上述两个路径外的匿名请求必须严格解析租户上下文，不能因为裸基域、未知子域或解析失败而回退默认租户；
-- `default-tenant-id` 必须指向 ACTIVE 的普通租户，不能指向系统租户或字面量 `__system__`；默认租户解析失败时，品牌接口也直接报错；
+- `default-tenant-id` 必须指向 ACTIVE 的普通租户，不能指向平台层 `'0'` 或已删除的 `__system__`；默认租户解析失败时，品牌接口也直接报错；
 - 租户状态为 `SUSPENDED`/`EXPIRED`/`DELETED` 时，已验证的租户子域名仍解析到品牌化停用页，不返回通用 404。
 
 ### 3.4 企业码下发
@@ -951,8 +951,9 @@ UNIQUE (tenant_id, provider_config_id, provider_user_id)
 
 - **G（全局）**：`auth_tenant`、`auth_tenant_domain`、`auth_person`、`auth_person_user`、`auth_oauth2_provider`、`frontend_app_release`。
 - **T（租户）**：`auth_user`、`auth_role`、`auth_org`、`auth_user_role`、`auth_user_org`、`auth_menu`、`auth_button`、`auth_api`、`auth_permission`、`auth_data_scope`、`auth_oauth2_account`、`auth_login_record`、`auth_tenant_oauth2_provider`、`auth_tenant_invitation`、`sys_dict_type`、`sys_dict_item`、`sys_param`、`sys_notify_*`、`sys_site_message`、`sys_announcement*`、`sys_i18n_message`、`scheduler_*`、`audit_record`、`storage_*`（含 `storage_content`）、`event_outbox`、`event_consume_record`、`frontend_user_preference`。
-- **只有 G / T 两类，没有继承类。** 租户表查不到就是没有，运行时不回退 `__system__`。系统租户只作为新建租户的模板源。
-- **`sys_param` 专用规则**：读取时只读当前租户自己的行；租户没有该行时使用代码默认值（代码默认值不查库、不跨租户）。建租户时把全部内建参数的默认值物化成该租户自己的行。验证码通道 `auth.code.*`、邮件通知 `notify.email.*`、存储后端 `storage.backend.*` 都是租户级配置，每个租户各有一份，不存在跨租户兜底。认证/租户事务邮件复用同一组 `notify.email.*`，由 `auth.code.email.provider` 控制开关；邮件中的企业入口由部署级 `nebula.tenant.entry-url-template` 生成。默认租户只是一个普通租户，不代表控制平面；数据平面事务邮件只用当前租户自己的配置，控制平面邀请等平台级邮件使用部署级 `nebula.tenant.email.*`，不读取默认租户参数。
+- **只有 G / T 两类，没有继承类。** 租户表查不到就是没有；`__system__` 已在本版本物理删除，不再存在任何"系统租户"语义。
+- **平台行（`tenant_id='0'`）**：配置类表（`sys_dict_*`、`sys_param`、`scheduler_job`、`scheduler_job_param`、`sys_notify_*`、`auth_tenant_oauth2_provider`、`auth_menu`/`auth_button`/`auth_api`/`auth_role`/`auth_permission` 的目录行）允许 `tenant_id='0'` 作为平台默认行。平台行不是租户：不能登录、不能分配域名、不能出现在令牌/会话/`X-Tenant-Id`/域名解析结果中，也不能作为 `default-tenant-id`。业务代码只能通过 `PlatformConfigStore` 读写平台行，禁止使用 `TenantContext.ignore()`。
+- **`sys_param` 专用规则**：解析顺序为租户行 → 平台行（`tenant_id='0'`）→ 代码默认值（`SystemParamDefinitions`）。平台行由启动初始化器播种，开户不再复制参数行；租户显式写入才产生覆盖行。验证码通道 `auth.code.*`、邮件通知 `notify.email.*`、存储后端 `storage.backend.*` 都是租户级配置，每个租户各有一份，不存在跨租户兜底。认证/租户事务邮件复用同一组 `notify.email.*`，由 `auth.code.email.provider` 控制开关；邮件中的企业入口由部署级 `nebula.tenant.entry-url-template` 生成。默认租户只是一个普通租户，不代表控制平面；数据平面事务邮件只用当前租户自己的配置，控制平面邀请等平台级邮件使用部署级 `nebula.tenant.email.*`，不读取默认租户参数。
 - **Q（Quartz 物理表）**：`QRTZ_*`，不加 `tenant_id`，租户进 JobKey/TriggerKey。
 
 > `auth_person_user` 是 G，但含 `tenant_id`。禁止让租户拦截器自动填充/过滤它；租户侧查询显式 `tenant_id = ?`，平台侧用 `ignore` 或显式条件。
@@ -961,19 +962,21 @@ UNIQUE (tenant_id, provider_config_id, provider_user_id)
 >
 > `sys_i18n_message` 也按 T 处理：每个租户只读自己那几行覆写（唯一键以 `tenant_id` 开头），查不到就用代码基线（后端 `i18n/{module}/messages_*.properties`、前端 `web/src/i18n/locales/*`），**不跨租户也不回退系统租户**。因此该表**不需要** `TenantDataProvisioner`——新租户 0 行即为正确初始状态。前端的 `scope=FRONTEND` 覆写随 `GET /api/frontend/init` 的 `i18n` 节点下发（按 `X-Tenant-Code` / 域名解析租户，无独立覆写接口），`scope=BACKEND` 的行只走服务端解析链，绝不出现在该匿名响应里。
 
-### 9.4 不做迁移
+### 9.4 数据迁移（0.4.0 SaaS 重构）
 
-- 只维护 `docs/sql/init/mysql/01-init-structure.sql`、`02-init-data.sql` 与 PostgreSQL 对应文件；
-- 不创建 `docs/sql/unreleased/**` 增量脚本；
-- 不写回填作业；
-- 当前数据库均为开发库，直接删库后重建，不做历史数据兼容。
+- `docs/sql/init/**` 始终是全量最终态；`docs/sql/unreleased/**` 提供一次性、破坏式增量脚本：
+  `14-saas-platform-config.sql`（DDL）、`15-saas-platform-data-migration.sql`（数据迁移）、`99-verify-saas-platform.sql`（校验）；
+- **不做双读/双写/灰度双路径**：`__system__` 与旧 Provisioner 在同一版本删除，不存在运行时开关切回旧逻辑；
+- `__system__` 的目录类数据（菜单/按钮/API/角色/授权/字典/通知模板）转为 `tenant_id='0'` 平台行后物理删除该租户，组织/账号/关联与租户行直接删除；
+- 与平台行完全等值的租户复制行必须删除，否则平台升级无法下发；
+- 参数密文 AAD 改为 `tenantId:paramKey`，由 `param.encrypt.scope-migrate` 作业一次性重加密，不保留旧 AAD 读取分支。
 
 ### 9.5 初始化数据
 
-- 系统租户：`id=__system__`、`code=system`，是平台内部的纯模板命名空间，不是可登录的客户租户，不分配域名；`TenantResolver` 会拒绝把系统租户解析为登录租户，也不得把它用于运行时租户或公开品牌兜底。它保存一份完整的新租户模板：`ROOT` 组织、`ADMIN` 角色、`admin / 123456` 管理员账号、user-role/user-org 关联、菜单/按钮/API 目录、`ADMIN` 对全部模板资源的授权，以及字典和通知模板种子；
+- ~~系统租户~~：**已删除，不再存在**。新租户模板来自代码内置模板（`nebula-auth-core/src/main/resources/tenant-template/default.json`）+ `auth_tenant_template` 的 `default@1`；菜单/按钮/API/角色目录来自 `tenant_id='0'` 平台行。任何租户（包括默认租户）都不充当模板源；
 - 默认租户：`id=0194f3c8b6b77c0d91a7d9af9c7d0100`、`code=default`，是普通租户，拥有自己的用户、角色、组织、菜单、参数和绑定关系。它不再包含超级管理员账号、`SUPERADMIN` 角色或「租户配置」菜单；控制平面邮件使用部署级 `nebula.tenant.email.*`，不读取该租户的短信/邮箱参数；多租户下它仅可作为 `/api/frontend/init` 与 `/api/frontend/brand-assets/{slot}` 在无有效租户域名时的公开品牌兜底，不能作为普通 API 或其他匿名请求的缺上下文回退，也不代表控制平面；
-- 新建租户：`TenantResourceProvisioner` 从系统租户整体复制组织、角色、管理员账号、关联、菜单/按钮/API 和权限，并按新 ID 重新映射；字典、通知由各模块的 `TenantDataProvisioner` 复制，参数由 `SystemParamDefinitions` 物化租户级默认行。复制后各租户数据完全自包含，运行时不再回退系统租户。根组织名称替换为新租户名称，管理员默认 `admin / 123456`。创建请求显式传入 `adminUsername`/`adminPassword`/`adminNickname`/`adminEmail`/`adminPhone` 时覆盖模板值，不再额外生成邀请令牌。复制后各租户独立排序、显隐和删除；
-- `TenantDataProvisioner` 的实现由各模块 core 提供，目前只在单体部署（`nebula-app-runner`）中自动装配。拆分为独立服务时，auth 服务侧没有这些实现，会记录告警并跳过模块数据复制；在此形态下建租户需由对应服务补齐模板数据（或后续改为事件驱动）。
+- 新建租户：由 `TenantProvisioningService` 按 12 步步骤表开通（`org-root`/`roles`/`admin-user`/`user-role-org`/`menus`/`permissions`/`entitlements`/`branding`/`domain`/`verify`/`activate`），每步独立事务、幂等、可从第一个非 `SUCCESS` 步骤重试。**身份与授权复制，配置与目录引用**：组织/角色/管理员/菜单/按钮/API/授权物化到租户；字典/参数/通知模板/provider 默认值走平台行继承，开户不复制。管理员默认 `admin / 123456`，创建请求显式传入 `adminUsername`/`adminPassword`/`adminNickname`/`adminEmail` 时覆盖；
+- `TenantDataProvisioner` 与 `TenantResourceProvisioner` **已删除**，不存在"从某个租户复制"的路径；`provision_status != ACTIVE` 的租户禁止登录。
 - 超级管理员 person：`username=superadmin`、`platform_admin=1`、强密码；只存在于 `auth_person`，不绑定任何租户，也不持有租户角色；
 - 默认租户保留内置 `admin` 账号（`ADMIN` 角色、`ROOT` 组织），是普通租户管理员；`admin` 首次登录会进入绑定页，绑定后仍不能登录控制平面；
 - 新建租户的模板管理员没有平台账号关联，首次登录仍需按第 5 章完成绑定；
@@ -1030,8 +1033,8 @@ public final class TenantContext {
 - `NebulaContextTaskExecutor` 传播 `TenantContext`；
 - 事件 envelope 带 `tenantId`，outbox relay 用 `ignore` 扫描，逐条 `runAs`；
 - 消费幂等键带 `tenant_id`；
-- Quartz `JobKey/TriggerKey = tenantId:jobCode`，`JobDataMap` 带 `tenantId`；
-- 租户状态离开 `ACTIVE` 时暂停该租户全部 Trigger，恢复 `ACTIVE` 时只恢复仍启用且配置了 Cron 的任务；执行前再次校验租户状态，不可用时本次运行记为 `SKIPPED`，作为暂停遗漏的兜底；
+- Quartz `JobKey/TriggerKey = 0:jobCode`（任务定义属于平台层 `tenant_id='0'`）；`JobDataMap` 带 `tenantId`（fanout 时按租户逐个设置）。任务触发后按 ACTIVE 租户分页 fanout，每租户一次执行、独立事务与独立 `requestId`，单租户失败不影响其他租户；
+- 触发器是平台层共享的 `0:jobCode`，不按租户暂停或恢复；租户状态离开 `ACTIVE` 时，执行期把该租户的本次运行记为 `SKIPPED`；
 - 存储 key 前缀 `t/{tenantId}/`，内容复用只在租户内；
 - `storage_content` 带 `tenant_id`；
 - 审计记录 `tenant_id`、`person_id`、`targetTenantId`；
@@ -1274,7 +1277,6 @@ nebula:
       - docs
       - status
     default-tenant-id: "..."
-    system-tenant-id: "..."
     header: X-Tenant-Id               # 仅内部传播
     code-header: X-Tenant-Code        # 仅匿名选择租户
   person:
@@ -1285,10 +1287,10 @@ nebula:
     password-max-length: 20
 ```
 
-- `tenant.enabled=false`：不启用租户解析、租户选择和平台账号绑定；租户拦截器仍然注册，读写统一落到 `default-tenant-id`，用于隔离系统租户模板数据；
+- `tenant.enabled=false`：不启用租户解析、租户选择和平台账号绑定；租户拦截器仍然注册，读写统一落到 `default-tenant-id`；平台默认配置仍在 `tenant_id='0'`，不进入业务查询；
 - `tenant.enabled=true`：平台账号层随租户模式自动启用，租户登录必须完成平台账号绑定；
 - 平台账号的密码策略固定读取 `nebula.person.password-*`，不读取当前租户的 `login.username.password-*` 参数；
-- 默认租户 ID 使用 UUIDv7 形状的固定值；系统租户固定为 `__system__`；
+- 默认租户 ID 使用 UUIDv7 形状的固定值；平台层固定为 `'0'`（`TenantScopes.PLATFORM`，全仓唯一常量），系统租户 `__system__` 已删除；
 - `default-tenant-id` 不再参与控制平面认证（平台会话不绑定租户），但仍用于存储 / 调度 / API 目录同步的默认租户上下文和默认租户保护。
 
 控制平面 `control/` 环境变量：

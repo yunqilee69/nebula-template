@@ -3,6 +3,7 @@ import type {
   RetrySchedulerJobRunReq,
   SchedulerJobDetailResp,
   SchedulerJobLogResp,
+  SchedulerJobParamResp,
   SchedulerJobPageReq,
   SchedulerJobResp,
   SchedulerJobRunDetailResp,
@@ -12,16 +13,17 @@ import type {
   SchedulerPageResp,
   TerminateSchedulerJobRunReq,
   TriggerSchedulerJobReq,
-  UpdateSchedulerJobReq,
 } from '@/types/scheduler';
 
 export interface SchedulerService {
   pageJobs: (data: SchedulerJobPageReq) => Promise<SchedulerPageResp<SchedulerJobResp>>;
   getJobDetail: (jobCode: string) => Promise<SchedulerJobDetailResp>;
-  updateJob: (jobCode: string, data: UpdateSchedulerJobReq) => Promise<SchedulerJobDetailResp>;
+  /** 任务定义由平台维护，数据平面只读；这里只保留"看定义 + 触发 + 参数覆盖"。 */
+  getJobParam: (jobCode: string) => Promise<SchedulerJobParamResp>;
+  saveJobParam: (jobCode: string, paramJson: string) => Promise<SchedulerJobParamResp>;
+  resetJobParam: (jobCode: string) => Promise<void>;
   triggerJob: (jobCode: string, data?: TriggerSchedulerJobReq) => Promise<SchedulerJobTriggerResultResp>;
-  enableJob: (jobCode: string) => Promise<SchedulerJobDetailResp>;
-  disableJob: (jobCode: string) => Promise<SchedulerJobDetailResp>;
+
   pageJobRuns: (data: SchedulerJobRunPageReq) => Promise<SchedulerPageResp<SchedulerJobRunResp>>;
   getJobRunDetail: (requestId: string) => Promise<SchedulerJobRunDetailResp>;
   getJobRunLogs: (requestId: string) => Promise<SchedulerJobLogResp>;
@@ -33,10 +35,12 @@ export interface SchedulerService {
 export const schedulerService: SchedulerService = {
   pageJobs: (data) => request<SchedulerPageResp<SchedulerJobResp>>({ method: 'POST', url: '/api/scheduler/jobs/page', data }),
   getJobDetail: (jobCode) => request<SchedulerJobDetailResp>({ method: 'GET', url: `/api/scheduler/jobs/${jobCode}` }),
-  updateJob: (jobCode, data) => request<SchedulerJobDetailResp>({ method: 'PUT', url: `/api/scheduler/jobs/${jobCode}`, data }),
+  getJobParam: (jobCode) => request<SchedulerJobParamResp>({ method: 'GET', url: `/api/scheduler/jobs/${jobCode}/param` }),
+  saveJobParam: (jobCode, paramJson) =>
+    request<SchedulerJobParamResp>({ method: 'PUT', url: `/api/scheduler/jobs/${jobCode}/param`, data: { paramJson } }),
+  resetJobParam: (jobCode) => request<void>({ method: 'POST', url: `/api/scheduler/jobs/${jobCode}/param/reset` }),
   triggerJob: (jobCode, data) => request<SchedulerJobTriggerResultResp>({ method: 'POST', url: `/api/scheduler/jobs/${jobCode}/trigger`, data }),
-  enableJob: (jobCode) => request<SchedulerJobDetailResp>({ method: 'POST', url: `/api/scheduler/jobs/${jobCode}/enable` }),
-  disableJob: (jobCode) => request<SchedulerJobDetailResp>({ method: 'POST', url: `/api/scheduler/jobs/${jobCode}/disable` }),
+
   pageJobRuns: (data) => request<SchedulerPageResp<SchedulerJobRunResp>>({ method: 'POST', url: '/api/scheduler/job-runs/page', data }),
   getJobRunDetail: (requestId) => request<SchedulerJobRunDetailResp>({ method: 'GET', url: `/api/scheduler/job-runs/${requestId}` }),
   getJobRunLogs: (requestId) => request<SchedulerJobLogResp>({ method: 'GET', url: `/api/scheduler/job-runs/${requestId}/logs` }),

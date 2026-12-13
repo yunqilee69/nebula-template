@@ -46,6 +46,7 @@ export const dictTypeI18n = {
   actions: {
     createType: dictKey('system.config.dict.actions.createType'),
     items: dictKey('system.config.dict.actions.items'),
+    reset: dictKey('system.config.dict.actions.restoreDefault'),
     edit: dictKey('common.actions.edit'),
     delete: dictKey('common.actions.delete'),
     save: dictKey('common.actions.save'),
@@ -55,7 +56,13 @@ export const dictTypeI18n = {
     code: dictKey('system.config.dict.columns.code'),
     name: dictKey('system.config.dict.columns.name'),
     remark: dictKey('system.config.dict.columns.remark'),
+    source: dictKey('system.config.dict.columns.source'),
     actions: dictKey('system.config.dict.columns.actions'),
+  },
+  source: {
+    platform: dictKey('system.config.dict.source.platform'),
+    tenant: dictKey('system.config.dict.source.tenant'),
+    overridden: dictKey('system.config.dict.source.overridden'),
   },
   fields: {
     code: dictKey('system.config.dict.fields.code'),
@@ -80,9 +87,12 @@ export const dictTypeI18n = {
     typeCreateSuccess: dictKey('system.config.dict.feedback.typeCreateSuccess'),
     typeUpdateSuccess: dictKey('system.config.dict.feedback.typeUpdateSuccess'),
     typeDeleteSuccess: dictKey('system.config.dict.feedback.typeDeleteSuccess'),
+    typeResetSuccess: dictKey('system.config.dict.feedback.typeResetSuccess'),
   },
   confirm: {
     typeDeleteTitle: dictKey('system.config.dict.confirm.typeDeleteTitle'),
+    resetTitle: dictKey('system.config.dict.confirm.resetTitle'),
+    resetConfirm: dictKey('system.config.dict.confirm.resetConfirm'),
   },
 } as const;
 

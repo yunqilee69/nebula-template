@@ -102,6 +102,20 @@ export function TenantOAuthProvidersPage() {
   const columns: ColumnsType<TenantOAuth2Provider> = [
     { title: 'Provider', dataIndex: 'providerId' },
     {
+      title: '来源',
+      dataIndex: 'source',
+      width: 120,
+      render: (value: TenantOAuth2Provider['source']) => {
+        if (value === 'OVERRIDDEN') return <Tag color="blue">已覆盖</Tag>;
+        if (value === 'TENANT') return <Tag>租户自建</Tag>;
+        return (
+          <Tooltip title="继承平台默认配置；在这里编辑会创建本企业的覆盖配置">
+            <Tag color="geekblue">平台默认</Tag>
+          </Tooltip>
+        );
+      },
+    },
+    {
       title: '渠道',
       dataIndex: 'channel',
       render: (value: string, row) => channelText(row.providerId, value),
@@ -130,16 +144,19 @@ export function TenantOAuthProvidersPage() {
       render: (_, row) => (
         <Space>
           <Button type="link" onClick={() => openForm(row)}>编辑</Button>
-          <Button
-            type="link"
-            danger
-            onClick={async () => {
-              await tenantOAuthService.remove(row.id);
-              await load();
-            }}
-          >
-            删除
-          </Button>
+          {row.source === 'PLATFORM' ? null : (
+            <Button
+              type="link"
+              danger
+              onClick={async () => {
+                // 删除本企业配置行：覆盖行删除后自动回落平台默认，「恢复默认」与「删除」是同一条路径
+                await tenantOAuthService.remove(row.id);
+                await load();
+              }}
+            >
+              {row.resetable ? '恢复平台默认' : '删除'}
+            </Button>
+          )}
         </Space>
       ),
     },
@@ -155,7 +172,7 @@ export function TenantOAuthProvidersPage() {
         showIcon
         style={{ marginBottom: 16 }}
         title="配置按租户隔离"
-        description="企业配置会真正接管该渠道的登录凭据与登录后跳转；未配置的记录仍使用系统默认配置。Client Secret 加密存储且永不回显，编辑时留空表示保留原值。"
+        description="企业配置会真正接管该渠道的登录凭据与登录后跳转；标为「平台默认」的记录来自控制平面，在这里编辑会创建本企业的覆盖配置，恢复默认会删掉覆盖行。Client Secret 加密存储且永不回显，编辑时留空表示保留原值。"
       />
       <Table rowKey="id" loading={loading} columns={columns} dataSource={rows} pagination={false} />
       <OAuthProviderFormModal

@@ -22,6 +22,8 @@ export interface ParamService {
   createParam: (data: CreateSystemParamReq) => Promise<string>;
   updateParam: (id: string, data: UpdateSystemParamReq) => Promise<string>;
   deleteParam: (id: string) => Promise<void>;
+  /** 恢复平台默认：删除本租户对该参数的覆盖行。 */
+  resetOverride: (paramKey: string) => Promise<boolean>;
   getValueByKey: (paramKey: string) => Promise<string>;
   saveOrUpdateByKey: (paramKey: string, data: SaveOrUpdateSystemParamByKeyReq) => Promise<string>;
   getByKey: (paramKey: string) => Promise<SystemParamDetailResp>;
@@ -39,6 +41,8 @@ export const paramService: ParamService = {
   createParam: (data) => request<string>({ method: 'POST', url: '/api/param', data }),
   updateParam: (id, data) => request<string>({ method: 'PUT', url: `/api/param/${id}`, data }),
   deleteParam: (id) => request<void>({ method: 'DELETE', url: `/api/param/${id}` }),
+  resetOverride: (paramKey) =>
+    request<boolean>({ method: 'POST', url: `/api/param/key/${paramKey}/reset` }),
   getValueByKey: (paramKey) => request<string>({ method: 'GET', url: `/api/param/key/${paramKey}` }),
   saveOrUpdateByKey: (paramKey, data) => request<string>({ method: 'PUT', url: `/api/param/key/${paramKey}`, data }),
   getByKey: (paramKey) => request<SystemParamDetailResp>({ method: 'GET', url: `/api/param/key/${paramKey}/detail` }),

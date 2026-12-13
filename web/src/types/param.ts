@@ -11,6 +11,15 @@ export const DataType = {
 
 export type DataType = (typeof DataType)[keyof typeof DataType];
 
+/** 参数来源：平台继承、租户自建、已覆盖平台值。 */
+export const ParamSource = {
+  PLATFORM: 'PLATFORM',
+  TENANT: 'TENANT',
+  OVERRIDDEN: 'OVERRIDDEN',
+} as const;
+
+export type ParamSource = (typeof ParamSource)[keyof typeof ParamSource];
+
 export interface SystemParamDetailResp {
   id?: string;
   paramKey?: string;
@@ -26,6 +35,14 @@ export interface SystemParamDetailResp {
   encrypted?: boolean;
   /** 加密参数是否已配置值（非加密参数的取值无意义）。 */
   configured?: boolean;
+  /** 来源：PLATFORM 继承平台值 / TENANT 租户自建 / OVERRIDDEN 已覆盖平台值。 */
+  source?: ParamSource;
+  /** 租户是否已覆盖平台值。 */
+  overridden?: boolean;
+  /** 是否只允许平台配置（租户侧只能查看）。 */
+  platformOnly?: boolean;
+  /** 是否可"恢复平台默认"（存在租户覆盖行）。 */
+  resetable?: boolean;
   createTime?: string;
   updateTime?: string;
 }
@@ -39,6 +56,14 @@ export interface SystemParamResp {
   moduleCode?: string;
   /** 列表不返回 paramValue，行级用该标记决定是否渲染明文回显通道。 */
   encrypted?: boolean;
+  /** 来源：PLATFORM 继承平台值 / TENANT 租户自建 / OVERRIDDEN 已覆盖平台值。 */
+  source?: ParamSource;
+  /** 租户是否已覆盖平台值。 */
+  overridden?: boolean;
+  /** 是否只允许平台配置（租户侧只能查看）。 */
+  platformOnly?: boolean;
+  /** 是否可"恢复平台默认"（存在租户覆盖行）。 */
+  resetable?: boolean;
   createTime?: string;
   updateTime?: string;
 }

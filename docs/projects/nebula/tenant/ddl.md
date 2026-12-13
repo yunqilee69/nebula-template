@@ -297,15 +297,15 @@ CREATE TABLE auth_tenant_invitation (
 
 | 数据 | 说明 |
 | --- | --- |
-| `auth_tenant` 两行 | 默认租户 `0194f3c8b6b77c0d91a7d9af9c7d0100 / default` 与系统租户 `__system__ / system` |
+| `auth_tenant` 一行 | 默认租户 `0194f3c8b6b77c0d91a7d9af9c7d0100 / default`；平台层 `'0'` 不占 `auth_tenant` 行 |
 | 平台管理员 person | `platform_admin`，`platform_admin=1` |
 | 默认租户管理员 | `auth_user` admin、`ADMIN` 角色、`ROOT` 组织 |
 | 关联 | 平台管理员 person 与默认租户 admin 的 `auth_person_user` |
-| 模板资源 | 系统租户下的组织、角色、管理员、菜单、按钮、API、权限 |
+| 平台配置行 | 字典、参数、任务定义、通知模板写在 `tenant_id='0'`；开户模板在代码与 `auth_tenant_template` |
 | provider 目录 | GitHub、微信 web/mini |
 | 租户/平台菜单 | 租户设置、租户 OAuth、成员邀请、平台租户管理、平台账号 |
 
-新建租户时从系统租户复制模板；字典、通知、参数由各模块 `TenantDataProvisioner` 补齐。复制后各租户数据自包含，运行时不再回退系统租户。
+新建租户按代码内置模板与 `auth_tenant_template` 开通。字典、通知、参数运行时读平台行，租户需要不同取值时写覆盖行，不再复制一份。
 
 ## 6. 数据库重建说明
 

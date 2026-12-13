@@ -1,7 +1,9 @@
 import type {
   CreateUploadTaskReq,
+  DirectUploadTicket,
   ListStorageFilesBySourceReq,
   StorageFileDetailResp,
+  StorageQuotaView,
   UploadTaskDetailResp,
 } from '../types/storage';
 import type { FrontendUploadConfig } from '../types/auth';
@@ -56,8 +58,27 @@ export interface StorageDownloadLocation {
   expiresAtEpochSecond?: number;
 }
 
+/** 后端「当前存储后端不支持直传」错误码；命中时降级为服务端中转。 */
+export const STORAGE_DIRECT_UPLOAD_UNSUPPORTED_CODE = '24041';
+
 export interface StorageService {
+  /**
+   * 上传单个文件。
+   *
+   * <p>优先走对象存储直传（quarantine + 短时凭证 + HEAD 复核 + 配额预留）；后端/浏览器不支持时
+   * 自动降级为服务端中转，调用方无需感知差异。</p>
+   */
   uploadSimpleFile: (file: File, options?: UploadSimpleFileOptions) => Promise<UploadTaskDetailResp>;
+  /** 创建直传任务，返回带短时凭证的对象存储地址。 */
+  createDirectUploadTask: (req: {
+    fileName: string;
+    fileSize: number;
+    contentType?: string;
+  }) => Promise<DirectUploadTicket>;
+  /** 直传完成后回调服务端做 HEAD 复核与配额转正。 */
+  completeDirectUploadTask: (taskId: string) => Promise<void>;
+  /** 当前租户的存储配额。 */
+  getQuota: () => Promise<StorageQuotaView>;
   createUploadTask: (req: CreateUploadTaskReq) => Promise<string>;
   uploadTaskPart: (
     taskId: string,
@@ -117,9 +138,53 @@ function normalizeSourceReq(req: ListStorageFilesBySourceReq): ListStorageFilesB
     : { sourceEntity: req.sourceEntity, sourceId: req.sourceId };
 }
 
+function isDirectUploadUnsupported(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && code === STORAGE_DIRECT_UPLOAD_UNSUPPORTED_CODE;
+}
+
+/**
+ * 把文件 PUT 到对象存储的短时签名地址。
+ *
+ * <p>直传不经过本服务，因此不能带 {@code Authorization}：鉴权信息全在签名 URL 与票据头里。
+ * {@code fetch} 没有上传进度事件，进度只在完成后补一次 100%。</p>
+ */
+export async function putToPresignedUrl(
+  ticket: DirectUploadTicket,
+  file: File | Blob,
+  onUploadProgress?: UploadProgressHandler,
+): Promise<void> {
+  const response = await fetch(ticket.url, {
+    method: ticket.method ?? 'PUT',
+    headers: ticket.headers,
+    body: file,
+  });
+  if (!response.ok) {
+    throw new Error(`对象存储直传失败：HTTP ${response.status}`);
+  }
+  onUploadProgress?.({ loaded: file.size, total: file.size });
+}
+
 export function createStorageService(request: StorageRequestFn): StorageService {
+  const createDirectUploadTask: StorageService['createDirectUploadTask'] = (req) =>
+    request<DirectUploadTicket>({
+      url: '/api/storage/upload-tasks/direct',
+      method: 'post',
+      data: req,
+    });
+
+  const completeDirectUploadTask: StorageService['completeDirectUploadTask'] = async (taskId) => {
+    await request<void>({
+      url: `/api/storage/upload-tasks/${encodeURIComponent(taskId)}/complete-direct`,
+      method: 'post',
+    });
+  };
+
   return {
-    uploadSimpleFile(file, options) {
+    async uploadSimpleFile(file, options) {
+      const direct = await tryDirectUpload({ request, createDirectUploadTask, completeDirectUploadTask }, file, options);
+      if (direct) return direct;
+
       const formData = new FormData();
       formData.append('file', file);
       formData.append('fileName', options?.fileName ?? file.name);
@@ -131,6 +196,14 @@ export function createStorageService(request: StorageRequestFn): StorageService 
         headers: { 'Content-Type': 'multipart/form-data' },
         onUploadProgress: options?.onUploadProgress,
       });
+    },
+
+    createDirectUploadTask,
+
+    completeDirectUploadTask,
+
+    getQuota() {
+      return request<StorageQuotaView>({ url: '/api/storage/quota', method: 'get' });
     },
 
     createUploadTask(req) {
@@ -377,3 +450,40 @@ function toPercent(loaded: number, total: number): number {
   return Math.min(100, Math.max(0, (loaded / total) * 100));
 }
 
+interface DirectUploadDeps {
+  request: StorageRequestFn;
+  createDirectUploadTask: StorageService['createDirectUploadTask'];
+  completeDirectUploadTask: StorageService['completeDirectUploadTask'];
+}
+
+/**
+ * 尝试直传；返回 undefined 表示"应当降级为服务端中转"。
+ *
+ * <p>只有后端明确回 {@code STORAGE_DIRECT_UPLOAD_UNSUPPORTED} 才降级——配额超限、
+ * 对象复核不一致这类错误必须原样抛给调用方，否则会把"上传被拒"伪装成"换个通道再试一次"。</p>
+ */
+async function tryDirectUpload(
+  deps: DirectUploadDeps,
+  file: File,
+  options?: UploadSimpleFileOptions,
+): Promise<UploadTaskDetailResp | undefined> {
+  let ticket: DirectUploadTicket;
+  try {
+    ticket = await deps.createDirectUploadTask({
+      fileName: options?.fileName ?? file.name,
+      fileSize: file.size,
+      ...(file.type ? { contentType: file.type } : {}),
+    });
+  } catch (error: unknown) {
+    if (isDirectUploadUnsupported(error)) return undefined;
+    throw error;
+  }
+  if (!ticket?.taskId || !ticket.url) return undefined;
+
+  await putToPresignedUrl(ticket, file, options?.onUploadProgress);
+  await deps.completeDirectUploadTask(ticket.taskId);
+  return deps.request<UploadTaskDetailResp>({
+    url: `/api/storage/upload-tasks/${encodeURIComponent(ticket.taskId)}`,
+    method: 'get',
+  });
+}

@@ -49,6 +49,7 @@ Nebula 是一个基于 Spring 生态的 **Java 模块化中台工程**。它不�
 | `nebula-storage` | 统一文件存储：普通/分片上传、鉴权下载、短时签名分享下载 | [Storage 模块](./storage/index.md) |
 | `nebula-frontend` | 前端支撑：启动配置、主题/语言/导航布局偏好、动态缓存治理、应用版本与升级检查 | [Frontend 模块](./frontend/index.md) |
 | `nebula-notify` | 统一消息中心：通知模板与渠道变体、通知类别、站内信、公告、订阅偏好、移动推送与设备注册 | [Notify 模块](./notify/index.md) |
+| `nebula-scheduler` | 定时任务：平台行定义、共享触发器 `0:jobCode`、租户参数覆盖 | [Scheduler 模块](./scheduler/index.md) |
 | 多租户 | 跨模块能力：租户子域名解析、平台账号与租户账号分离、强制绑定、数据/缓存/异步隔离 | [多租户](./tenant/index.md) |
 | `mobile/` | 移动端基座（React Native 新架构，一套代码输出 iOS / Android / 鸿蒙） | [移动端基座](./mobile/index.md) |
 
@@ -62,6 +63,7 @@ Nebula 是一个基于 Spring 生态的 **Java 模块化中台工程**。它不�
 - [Storage 模块](./storage/index.md) - nebula-storage 模块的总览、业务功能、设计实现、接入方式、配置与建表说明
 - [Frontend 模块](./frontend/index.md) - nebula-frontend 模块的总览、业务功能、设计实现、接入方式、配置与建表说明
 - [Notify 模块](./notify/index.md) - nebula-notify 模块的总览、业务功能、设计实现、接入方式、配置与建表说明
+- [Scheduler 模块](./scheduler/index.md) - 任务定义平台化、共享触发器与租户参数覆盖
 - [多租户](./tenant/index.md) - 租户解析、平台账号强制绑定、企业切换、数据隔离、配置与建表说明
 - [移动端基座](./mobile/index.md) - React Native 移动端基座工程与端无关共享契约 `packages/client-sdk`
 - **接口文档**：模块对外接口不再在本站维护，接入 nebula 后端运行时 OpenAPI 文档（启动后访问 `doc.html` / `swagger-ui.html`），与代码实时一致

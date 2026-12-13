@@ -1,5 +1,5 @@
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
-import { Button, Form, Popconfirm } from 'antd';
+import { Button, Form, Popconfirm, Tag, Tooltip } from 'antd';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { DictLabel } from '@/components/dict-select';
 import { useDictItems } from '@/components/dict-select';
@@ -9,7 +9,7 @@ import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
 import { useNotice } from '@/hooks/use-notice';
 import { paramService as defaultParamService } from '@/services/param';
 import type { ParamService } from '@/services/param';
-import { DataType, type SystemParamResp } from '@/types/param';
+import { DataType, ParamSource, type SystemParamResp } from '@/types/param';
 import { ParamFormModal } from './param-form-modal';
 import {
   PARAM_DATA_TYPE_VALUES,
@@ -141,6 +141,36 @@ export function ParamManagementPage({ service = defaultParamService }: { readonl
     },
     [notice, service, translate],
   );
+  const resetOverride = useCallback(
+    async (record: SystemParamResp) => {
+      if (!record.paramKey) return;
+      await service.resetOverride(record.paramKey);
+      notice.success(translate(paramI18n.feedback.resetSuccess));
+      await actionRef.current?.reload();
+    },
+    [notice, service, translate],
+  );
+
+  const renderSource = useCallback(
+    (record: SystemParamResp) => {
+      if (record.platformOnly) {
+        return (
+          <Tooltip title={translate(paramI18n.source.platformOnlyHint)}>
+            <Tag color="geekblue">{translate(paramI18n.source.platform)}</Tag>
+          </Tooltip>
+        );
+      }
+      if (record.source === ParamSource.OVERRIDDEN) return <Tag color="blue">{translate(paramI18n.source.overridden)}</Tag>;
+      if (record.source === ParamSource.TENANT) return <Tag>{translate(paramI18n.source.tenant)}</Tag>;
+      return (
+        <Tooltip title={translate(paramI18n.source.platformHint)}>
+          <Tag color="geekblue">{translate(paramI18n.source.platform)}</Tag>
+        </Tooltip>
+      );
+    },
+    [translate],
+  );
+
   const renderParamValue = useParamValueRenderer({ service, notice, translate });
 
   const columns = useMemo<NebulaProColumns<SystemParamResp>[]>(() => [
@@ -172,6 +202,13 @@ export function ParamManagementPage({ service = defaultParamService }: { readonl
       render: (_, record) => renderParamValue(record),
     },
     {
+      title: translate(paramI18n.columns.source),
+      key: 'source',
+      width: 120,
+      search: false,
+      render: (_, record) => renderSource(record),
+    },
+    {
       title: translate(paramI18n.columns.dataType),
       dataIndex: 'dataType',
       width: 140,
@@ -187,9 +224,26 @@ export function ParamManagementPage({ service = defaultParamService }: { readonl
       valueType: 'option',
       search: false,
       render: (_, record) => [
-        <Button key="edit" type="link" icon={<EditOutlined />} disabled={!record.id} onClick={() => void openEditModal(record)}>
+        <Button
+          key="edit"
+          type="link"
+          icon={<EditOutlined />}
+          disabled={!record.id || record.platformOnly === true}
+          onClick={() => void openEditModal(record)}
+        >
           {translate(paramI18n.actions.edit)}
         </Button>,
+        record.resetable === true ? (
+          <Popconfirm
+            key="reset"
+            title={translate(paramI18n.confirm.resetTitle)}
+            okText={translate(paramI18n.confirm.resetConfirm)}
+            cancelText={translate(paramI18n.actions.cancel)}
+            onConfirm={() => void resetOverride(record)}
+          >
+            <Button type="link">{translate(paramI18n.confirm.resetConfirm)}</Button>
+          </Popconfirm>
+        ) : null,
         <Popconfirm
           key="delete"
           title={translate(paramI18n.confirm.deleteTitle)}
@@ -198,13 +252,19 @@ export function ParamManagementPage({ service = defaultParamService }: { readonl
           disabled={!record.id}
           onConfirm={() => void removeParam(record)}
         >
-          <Button type="link" danger icon={<DeleteOutlined />} disabled={!record.id}>
+          <Button
+            type="link"
+            danger
+            icon={<DeleteOutlined />}
+            disabled={!record.id || record.source === ParamSource.PLATFORM}
+          >
             {translate(paramI18n.actions.delete)}
           </Button>
         </Popconfirm>,
       ],
     },
-  ], [dataTypeOptions, dataTypeValueEnum, moduleSelectOptions, openEditModal, removeParam, renderParamValue, translate]);
+  ], [dataTypeOptions, dataTypeValueEnum, moduleSelectOptions, openEditModal, removeParam, renderParamValue,
+    renderSource, resetOverride, translate]);
 
   return (
     <>
@@ -215,7 +275,7 @@ export function ParamManagementPage({ service = defaultParamService }: { readonl
         rowKey={(record) => getParamRevealKey(record) ?? record.paramName ?? record.moduleCode ?? ''}
         onRequestError={() => notice.error(translate(paramI18n.feedback.listLoadFailed))}
         size="middle"
-        scroll={{ x: 1120 }}
+        scroll={{ x: 1240 }}
         toolBarRender={() => [
           <Button key="create" type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
             {translate(paramI18n.actions.create)}

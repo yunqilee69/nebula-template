@@ -1,5 +1,5 @@
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
-import { Button, Popconfirm } from 'antd';
+import { Button, Popconfirm, Tag } from 'antd';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { NebulaProTable } from '@/components/nebula-pro-table';
 import type { NebulaProColumns, NebulaProTableAction } from '@/components/nebula-pro-table';
@@ -102,6 +102,17 @@ export function DictManagementPage({ service = defaultDictService, defaultPageSi
     { title: t(dictTypeI18n.columns.name), dataIndex: 'name', sorter: true, width: 180 },
     { title: t(dictTypeI18n.columns.remark), dataIndex: 'remark', search: false, width: 260, ellipsis: true },
     {
+      title: t(dictTypeI18n.columns.source),
+      dataIndex: 'source',
+      search: false,
+      width: 110,
+      render: (_, record) => {
+        if (record.source === 'OVERRIDDEN') return <Tag color="blue">{t(dictTypeI18n.source.overridden)}</Tag>;
+        if (record.source === 'TENANT') return <Tag>{t(dictTypeI18n.source.tenant)}</Tag>;
+        return <Tag color="geekblue">{t(dictTypeI18n.source.platform)}</Tag>;
+      },
+    },
+    {
       title: t(dictTypeI18n.columns.actions),
       key: 'actions',
       valueType: 'option',
@@ -114,17 +125,34 @@ export function DictManagementPage({ service = defaultDictService, defaultPageSi
         <Button key="edit" type="link" icon={<EditOutlined />} onClick={() => openEditModal(record)}>
           {t(dictTypeI18n.actions.edit)}
         </Button>,
-        <Popconfirm
-          key="delete"
-          title={t(dictTypeI18n.confirm.typeDeleteTitle)}
-          okText={t(dictTypeI18n.actions.delete)}
-          cancelText={t(dictTypeI18n.actions.cancel)}
-          onConfirm={() => void removeType(record)}
-        >
-          <Button type="link" danger icon={<DeleteOutlined />}>
-            {t(dictTypeI18n.actions.delete)}
-          </Button>
-        </Popconfirm>,
+        record.resetable ? (
+          <Popconfirm
+            key="reset"
+            title={t(dictTypeI18n.confirm.resetTitle)}
+            okText={t(dictTypeI18n.confirm.resetConfirm)}
+            cancelText={t(dictTypeI18n.actions.cancel)}
+            onConfirm={async () => {
+              await service.resetType(record.id);
+              notice.success(t(dictTypeI18n.feedback.typeResetSuccess));
+              await actionRef.current?.reload();
+            }}
+          >
+            <Button type="link">{t(dictTypeI18n.actions.reset)}</Button>
+          </Popconfirm>
+        ) : null,
+        record.deletable === false ? null : (
+          <Popconfirm
+            key="delete"
+            title={t(dictTypeI18n.confirm.typeDeleteTitle)}
+            okText={t(dictTypeI18n.actions.delete)}
+            cancelText={t(dictTypeI18n.actions.cancel)}
+            onConfirm={() => void removeType(record)}
+          >
+            <Button type="link" danger icon={<DeleteOutlined />}>
+              {t(dictTypeI18n.actions.delete)}
+            </Button>
+          </Popconfirm>
+        ),
       ],
     },
   ], [openEditModal, openItemModal, removeType, t]);

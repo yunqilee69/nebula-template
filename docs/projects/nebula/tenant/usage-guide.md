@@ -8,7 +8,7 @@
 
 1. 使用包含多租户字段的初始化 SQL 重建数据库（见 [建表与数据模型](./ddl.md)）；
 2. 配置 `nebula.tenant.enabled=true`；
-3. 配置 `nebula.tenant.base-domains`、`auth-domain`、默认租户 ID 与系统租户 ID；
+3. 配置 `nebula.tenant.base-domains`、`auth-domain` 与默认租户 ID；
 4. 启动应用，确认 `TenantTableRegistry` 启动校验通过；
 5. 通过平台管理员账号在默认租户内创建第一个业务租户；
 6. Web 端按子域名部署，移动端配置企业代码入口。
@@ -24,7 +24,6 @@ nebula:
       - app.example.com
     auth-domain: auth.app.example.com
     default-tenant-id: "0194f3c8b6b77c0d91a7d9af9c7d0100"
-    system-tenant-id: "__system__"
   person:
     binding-ticket-ttl-seconds: 600
     username-min-length: 3
@@ -68,8 +67,8 @@ OrderEntity selectById(@Param("tenantId") String tenantId, @Param("id") String i
 // 以指定租户身份执行，结束后恢复原上下文
 TenantContext.runAs(tenantId, () -> orderDao.list());
 
-// 以系统租户身份执行，仅用于读取模板数据；业务数据不要用它兜底
-TenantContext.runAsSystem(() -> menuDao.list());
+// 以平台层身份读写 tenant_id='0' 的配置行；业务数据不要用它兜底
+TenantContext.runAsPlatform(() -> menuDao.list());
 
 // 启动期、定时任务等没有请求上下文的场景，使用配置的默认租户
 TenantContext.runAs(defaultTenantId, () -> jobDao.list());

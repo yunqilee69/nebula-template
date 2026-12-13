@@ -43,6 +43,10 @@ CREATE TABLE IF NOT EXISTS auth_tenant (
     timezone VARCHAR(64) COMMENT '默认时区',
     branding_json TEXT COMMENT '登录页品牌配置 JSON',
     settings_json TEXT COMMENT '租户设置 JSON',
+    template_code VARCHAR(64) DEFAULT NULL COMMENT '创建时使用的模板编码',
+    template_version INT DEFAULT NULL COMMENT '创建时使用的模板版本',
+    provision_status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE' COMMENT '开通状态：REQUESTED/PROVISIONING/VERIFYING/ACTIVE/FAILED',
+    storage_limit_bytes BIGINT NOT NULL DEFAULT 0 COMMENT '存储配额上限，0=不限制',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
@@ -151,6 +155,60 @@ CREATE TABLE IF NOT EXISTS auth_tenant_invitation (
     UNIQUE KEY uk_tenant_invitation_token (token_hash),
     KEY idx_tenant_invitation_tenant (tenant_id, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='租户邀请表';
+
+CREATE TABLE IF NOT EXISTS auth_tenant_template (
+    id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
+    code VARCHAR(64) NOT NULL COMMENT '模板编码，当前固定 default',
+    name VARCHAR(100) NOT NULL COMMENT '模板名称',
+    version INT NOT NULL DEFAULT 1 COMMENT '版本号',
+    status VARCHAR(20) NOT NULL DEFAULT 'DRAFT' COMMENT 'DRAFT/PUBLISHED/ARCHIVED',
+    content_json LONGTEXT NOT NULL COMMENT '角色、菜单编码、授权、限额、默认值',
+    remark VARCHAR(255) DEFAULT NULL COMMENT '备注',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_tenant_template (code, version)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='租户开通模板';
+
+CREATE TABLE IF NOT EXISTS auth_tenant_provision_step (
+    id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID',
+    step_code VARCHAR(64) NOT NULL COMMENT '步骤编码',
+    status VARCHAR(20) NOT NULL COMMENT 'PENDING/RUNNING/SUCCESS/FAILED/SKIPPED',
+    attempt INT NOT NULL DEFAULT 0 COMMENT '尝试次数',
+    error_code VARCHAR(64) DEFAULT NULL COMMENT '错误码',
+    error_message VARCHAR(512) DEFAULT NULL COMMENT '错误信息',
+    start_time DATETIME DEFAULT NULL COMMENT '开始时间',
+    finish_time DATETIME DEFAULT NULL COMMENT '完成时间',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_provision_step (tenant_id, step_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='租户开通步骤';
+
+CREATE TABLE IF NOT EXISTS auth_tenant_template_apply (
+    id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID',
+    from_version INT DEFAULT NULL COMMENT '原版本',
+    to_version INT NOT NULL COMMENT '目标版本',
+    result VARCHAR(20) NOT NULL COMMENT 'SUCCESS/FAILED/SKIPPED',
+    detail_json LONGTEXT DEFAULT NULL COMMENT '变更明细',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (id),
+    KEY idx_template_apply_tenant (tenant_id, create_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='租户模板升级记录';
+
+CREATE TABLE IF NOT EXISTS auth_external_identity (
+    id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
+    namespace_type VARCHAR(32) NOT NULL COMMENT '命名空间类型',
+    namespace_id VARCHAR(255) NOT NULL COMMENT '命名空间标识',
+    external_subject VARCHAR(255) NOT NULL COMMENT '外部主体',
+    person_id CHAR(32) DEFAULT NULL COMMENT '关联平台账号',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_external_identity (namespace_type, namespace_id, external_subject)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='全局外部身份';
+
 
 -- Tables: auth_user
 -- ----------------------------------------------------------------------------
@@ -360,6 +418,9 @@ CREATE TABLE IF NOT EXISTS auth_oauth2_account (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
     tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
     provider_config_id CHAR(32) NULL COMMENT '租户 OAuth2 配置 ID',
+    namespace_type VARCHAR(32) NULL COMMENT 'WECHAT_APP/WECHAT_OPEN_PLATFORM/OIDC_ISSUER/GITHUB',
+    namespace_id VARCHAR(255) NULL COMMENT 'appId/开放平台账号/issuer',
+    external_subject VARCHAR(255) NULL COMMENT 'openid/unionid/sub/GitHub user id',
     user_id CHAR(32) NOT NULL COMMENT '用户ID',
     provider_id VARCHAR(50) NOT NULL COMMENT '提供商ID',
     provider_user_id VARCHAR(100) NOT NULL COMMENT '提供商用户ID',
@@ -368,7 +429,7 @@ CREATE TABLE IF NOT EXISTS auth_oauth2_account (
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
-    UNIQUE KEY uk_provider_user (tenant_id, provider_id, provider_user_id),
+    UNIQUE KEY uk_oauth2_external (tenant_id, provider_config_id, namespace_type, namespace_id, external_subject),
     KEY idx_oauth2_account_user_id (tenant_id, user_id),
     KEY idx_oauth2_account_provider_config (provider_config_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='OAuth2账户表';
@@ -383,10 +444,13 @@ CREATE TABLE IF NOT EXISTS sys_dict_type (
     code VARCHAR(100) NOT NULL COMMENT '字典编码，唯一',
     name VARCHAR(100) NOT NULL COMMENT '字典名称',
     remark VARCHAR(255) COMMENT '备注',
+    platform_type_id CHAR(32) DEFAULT NULL COMMENT '平台字典类型ID；租户覆盖行填写',
+    is_builtin TINYINT(1) NOT NULL DEFAULT 0 COMMENT '平台内建，租户不可删除',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
-    UNIQUE KEY uk_dict_type_code (tenant_id, code)
+    UNIQUE KEY uk_dict_type_code (tenant_id, code),
+    UNIQUE KEY uk_dict_type_platform (tenant_id, platform_type_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='字典类型表';
 
 CREATE TABLE IF NOT EXISTS sys_dict_item (
@@ -401,9 +465,12 @@ CREATE TABLE IF NOT EXISTS sys_dict_item (
     is_enabled TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
     tag_color VARCHAR(50) COMMENT '标签颜色',
     remark VARCHAR(255) COMMENT '备注',
+    platform_item_id CHAR(32) DEFAULT NULL COMMENT '平台字典项ID；租户覆盖行填写',
+    is_hidden TINYINT(1) NOT NULL DEFAULT 0 COMMENT '租户是否隐藏平台项（仅租户行有效）',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
+    UNIQUE KEY uk_dict_item_value (tenant_id, dict_code, item_value),
     KEY idx_dict_item_dict_code (tenant_id, dict_code),
     KEY idx_dict_item_is_enabled (tenant_id, is_enabled),
     KEY idx_dict_item_sort (tenant_id, dict_code, sort),
@@ -475,10 +542,12 @@ CREATE TABLE IF NOT EXISTS sys_notify_template (
     template_name VARCHAR(100) NOT NULL COMMENT '模板名称',
     remark VARCHAR(500) COMMENT '备注',
     category_code VARCHAR(32) DEFAULT NULL COMMENT '通知类别 code：SECURITY/TODO/BUSINESS/ANNOUNCEMENT/DEFAULT，空值归入 DEFAULT',
+    platform_template_id VARCHAR(64) DEFAULT NULL COMMENT '平台模板ID；租户覆盖行填写',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_notify_template_code (tenant_id, template_code),
+    UNIQUE KEY uk_notify_template_platform (tenant_id, platform_template_id),
     KEY idx_notify_template_category (tenant_id, category_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='通知模板表';
 
@@ -492,6 +561,7 @@ CREATE TABLE IF NOT EXISTS sys_notify_template_field (
     default_value VARCHAR(500) COMMENT '默认值',
     example_value VARCHAR(500) COMMENT '示例值',
     remark VARCHAR(500) COMMENT '备注',
+    platform_field_id VARCHAR(64) DEFAULT NULL COMMENT '平台字段ID；租户覆盖行填写',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
@@ -509,6 +579,7 @@ CREATE TABLE IF NOT EXISTS sys_notify_template_variant (
     html_content_template TEXT COMMENT 'HTML 内容模板（仅邮件渠道）',
     is_enabled TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否启用',
     remark VARCHAR(500) COMMENT '备注',
+    platform_variant_id VARCHAR(64) DEFAULT NULL COMMENT '平台渠道变体ID；租户覆盖行填写',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
@@ -576,10 +647,12 @@ CREATE TABLE IF NOT EXISTS sys_notify_category (
     is_builtin TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否内置类别：不可删、编码不可改',
     is_enabled TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用；停用后不出现在设置页、不可被新模板选中',
     remark VARCHAR(500) DEFAULT NULL COMMENT '备注',
+    platform_category_id VARCHAR(64) DEFAULT NULL COMMENT '平台类别ID；租户覆盖行填写',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
-    UNIQUE KEY uk_notify_category_code (tenant_id, code)
+    UNIQUE KEY uk_notify_category_code (tenant_id, code),
+    UNIQUE KEY uk_notify_category_platform (tenant_id, platform_category_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='通知类别表';
 
 CREATE TABLE IF NOT EXISTS sys_site_message (
@@ -738,6 +811,23 @@ CREATE TABLE IF NOT EXISTS sys_param (
     KEY idx_sys_param_data_type (tenant_id, data_type)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='系统参数表';
 
+-- 参数变更历史（tenant_id='0' 表示平台行）
+CREATE TABLE IF NOT EXISTS sys_param_history (
+    id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID；0 表示平台行',
+    param_key VARCHAR(150) NOT NULL COMMENT '参数键',
+    old_value TEXT COMMENT '旧值（脱敏/密文，禁止明文）',
+    new_value TEXT COMMENT '新值（脱敏/密文，禁止明文）',
+    old_encrypted TINYINT(1) NOT NULL DEFAULT 0 COMMENT '旧值是否加密',
+    new_encrypted TINYINT(1) NOT NULL DEFAULT 0 COMMENT '新值是否加密',
+    change_source VARCHAR(20) NOT NULL COMMENT '变更来源：CONTROL/TENANT/SYSTEM',
+    operator_id CHAR(32) DEFAULT NULL COMMENT '操作人ID',
+    operator_name VARCHAR(128) DEFAULT NULL COMMENT '操作人名称',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '变更时间',
+    PRIMARY KEY (id),
+    KEY idx_param_history_key (tenant_id, param_key, create_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='参数变更历史';
+
 -- ============================================================================
 -- Module: scheduler
 -- Source: scheduler/02-scheduler-schema-mysql.sql
@@ -763,6 +853,20 @@ CREATE TABLE IF NOT EXISTS scheduler_job (
     PRIMARY KEY (id),
     UNIQUE KEY uk_scheduler_job_code (tenant_id, job_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='调度任务定义表';
+
+-- 租户级任务参数覆盖（任务定义在 scheduler_job 的 tenant_id='0' 行）
+CREATE TABLE IF NOT EXISTS scheduler_job_param (
+    id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID；0 表示平台默认',
+    job_code VARCHAR(128) NOT NULL COMMENT '任务编码',
+    param_json LONGTEXT NOT NULL COMMENT '该租户的任务参数 JSON',
+    param_version INT NOT NULL DEFAULT 1 COMMENT '参数版本，每次保存 +1',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_job_param (tenant_id, job_code),
+    KEY idx_job_param_job (job_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='租户级任务参数覆盖';
 
 CREATE TABLE IF NOT EXISTS scheduler_job_run (
     id VARCHAR(64) NOT NULL COMMENT '主键',
@@ -930,6 +1034,10 @@ CREATE TABLE IF NOT EXISTS storage_upload_task (
     status VARCHAR(20) NOT NULL COMMENT '上传任务状态',
     upload_user_id CHAR(32) DEFAULT NULL COMMENT '上传用户ID',
     last_chunk_time DATETIME DEFAULT NULL COMMENT '最后分片上传时间',
+    upload_mode VARCHAR(16) NOT NULL DEFAULT 'SERVER_PROXY' COMMENT '上传模式：SERVER_PROXY/DIRECT',
+    reserve_bytes BIGINT NOT NULL DEFAULT 0 COMMENT '配额预留字节数',
+    object_key VARCHAR(500) DEFAULT NULL COMMENT '直传对象键（quarantine 前缀）',
+    expire_time DATETIME DEFAULT NULL COMMENT '凭证/任务过期时间',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
@@ -937,6 +1045,15 @@ CREATE TABLE IF NOT EXISTS storage_upload_task (
     KEY idx_storage_upload_task_user (tenant_id, upload_user_id),
     KEY idx_storage_upload_task_create_time (tenant_id, create_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='存储上传任务表';
+
+CREATE TABLE IF NOT EXISTS storage_quota_usage (
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID',
+    used_bytes BIGINT NOT NULL DEFAULT 0 COMMENT '正式文件占用',
+    reserved_bytes BIGINT NOT NULL DEFAULT 0 COMMENT '未完成任务的预留',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (tenant_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='租户存储用量';
+
 
 CREATE TABLE IF NOT EXISTS storage_upload_part (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',

@@ -6,6 +6,13 @@ import { DashboardPage } from '@/pages/dashboard';
 import { LoginPage } from '@/pages/login';
 import { PersonsPage } from '@/pages/persons';
 import { TenantsPage } from '@/pages/tenants';
+import { PlatformDictPage } from '@/pages/platform/reused/PlatformDictPage';
+import { PlatformParamPage } from '@/pages/platform/reused/PlatformParamPage';
+import { PlatformSchedulerPage } from '@/pages/platform/PlatformSchedulerPage';
+import { PlatformStoragePage } from '@/pages/platform/PlatformStoragePage';
+import { PlatformOAuth2Page } from '@/pages/platform/PlatformOAuth2Page';
+import { PlatformTenantTemplatesPage } from '@/pages/platform/PlatformTenantTemplatesPage';
+import { PlatformAuditPage } from '@/pages/platform/PlatformAuditPage';
 
 function SessionBoot() {
   return (
@@ -61,6 +68,13 @@ export function ControlApp() {
           <Route index element={<DashboardPage />} />
           <Route path="tenants" element={<TenantsPage />} />
           <Route path="persons" element={<PersonsPage />} />
+          <Route path="platform/dict" element={<PlatformDictPage />} />
+          <Route path="platform/param" element={<PlatformParamPage />} />
+          <Route path="platform/scheduler" element={<PlatformSchedulerPage />} />
+          <Route path="platform/storage" element={<PlatformStoragePage />} />
+          <Route path="platform/oauth2" element={<PlatformOAuth2Page />} />
+          <Route path="platform/tenant-templates" element={<PlatformTenantTemplatesPage />} />
+          <Route path="platform/audit" element={<PlatformAuditPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

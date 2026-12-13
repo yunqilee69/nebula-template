@@ -29,6 +29,10 @@ export interface TenantOAuth2Provider {
   userinfoUrl?: string;
   scope?: string;
   configJson?: string;
+  /** 配置来源：PLATFORM 继承平台默认 / TENANT 租户自建 / OVERRIDDEN 覆盖平台默认。 */
+  source?: 'PLATFORM' | 'TENANT' | 'OVERRIDDEN';
+  /** 是否可恢复平台默认（删除本租户配置行即回落平台配置）。 */
+  resetable?: boolean;
 }
 
 /** 保存请求（对应后端 `UpsertTenantOAuth2ProviderReq`）；`clientSecret` 只写不读。 */

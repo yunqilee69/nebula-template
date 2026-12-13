@@ -27,6 +27,17 @@ export const scheduler: NebulaSchedulerMessages = {
       enable: '启用',
       disable: '停用',
       detail: '详情',
+      param: '参数',
+    },
+    /** 租户参数覆盖抽屉。 */
+    param: {
+      title: '任务参数',
+      description: '任务定义（Cron、启停、默认参数）由平台统一维护，这里只维护本租户的参数覆盖。',
+      defaultTitle: '平台默认参数',
+      overrideTitle: '本租户覆盖参数',
+      effectiveTitle: '合并后生效参数',
+      overridableDisabled: '该任务不允许租户覆盖参数',
+      overridePlaceholder: '请输入 JSON 对象作为本租户的覆盖参数',
     },
     fields: {
       jobCode: '任务编码',
@@ -81,6 +92,15 @@ export const scheduler: NebulaSchedulerMessages = {
       detailLoadFailed: '任务详情加载失败',
       actionSuccess: '任务操作成功',
       actionFailed: '任务操作失败',
+      paramLoadFailed: '任务参数加载失败',
+      paramSaveSuccess: '任务参数已保存',
+      paramSaveFailed: '任务参数保存失败',
+      paramResetSuccess: '已恢复平台默认参数',
+      paramResetFailed: '恢复平台默认参数失败',
+    },
+    confirm: {
+      paramResetTitle: '恢复平台默认参数？',
+      paramResetConfirm: '恢复',
     },
     empty: {
       paramSchema: '暂无参数说明',

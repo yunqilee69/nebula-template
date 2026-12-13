@@ -32,15 +32,14 @@ SET search_path TO public;
 -- ----------------------------------------------------------------------------
 -- auth-core / tenant & platform account seed data
 -- default tenant id : 0194f3c8b6b77c0d91a7d9af9c7d0100
--- system tenant id  : __system__
+-- platform scope id : 0（平台行，不是租户）
 -- superadmin id     : 0194f3c8b6b77c0d91a7d9af9c7d0101
 -- 控制平面平台管理员：只存在于 auth_person，不绑定默认租户 auth_user，也不持有租户角色。
 -- ----------------------------------------------------------------------------
 INSERT INTO auth_tenant (
     id, code, name, status, logo, contact_email, settings_json, create_time, update_time
 ) VALUES
-    ('0194f3c8b6b77c0d91a7d9af9c7d0100', 'default', 'Default Tenant', 'ACTIVE', NULL, 'admin@nebula.local', NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-    ('__system__', 'system', 'System', 'ACTIVE', NULL, NULL, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+    ('0194f3c8b6b77c0d91a7d9af9c7d0100', 'default', 'Default Tenant', 'ACTIVE', NULL, 'admin@nebula.local', NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
 ON CONFLICT (code) DO UPDATE SET
     name = EXCLUDED.name,
     status = EXCLUDED.status,
@@ -990,16 +989,15 @@ ON CONFLICT (tenant_id, code) DO UPDATE SET
     update_time = EXCLUDED.update_time;
 
 -- ----------------------------------------------------------------------------
--- auth-core / 系统租户完整模板
--- 系统租户不是可登录租户，只保存新建租户的默认组织、角色、管理员账号、菜单和权限目录。
--- 新建租户时由 TenantResourceProvisioner 从这里整体复制一份；复制出的账号默认 admin / 123456。
--- 使用 F 前缀生成系统租户侧资源 ID；默认租户保留上面的固定 ID，二者互不覆盖。
+-- auth-core / 平台模板目录（tenant_id='0'）
+-- 平台行不是租户：只保存菜单/按钮/API/角色/授权目录，新租户由 TenantProvisioningService 按 code 复制。
+-- 使用 F 前缀生成平台行资源 ID；默认租户保留上面的固定 ID，二者互不覆盖。
 -- ----------------------------------------------------------------------------
 INSERT INTO auth_role (
     id, tenant_id, code, name, description, status, create_time, update_time
 ) VALUES (
     'F194f3c8b6b77c0d91a7d9af9c7d0002',
-    '__system__',
+    '0',
     'ADMIN',
     'Administrator',
     'Built-in administrator role',
@@ -1013,74 +1011,9 @@ ON CONFLICT (id) DO UPDATE SET
     status = EXCLUDED.status,
     update_time = EXCLUDED.update_time;
 
-INSERT INTO auth_org (
-    id, tenant_id, name, parent_id, path, sort, code, type, status, create_time, update_time
-) VALUES (
-    'F194f3c8b6b77c0d91a7d9af9c7d0003',
-    '__system__',
-    'Nebula',
-    NULL,
-    '/',
-    1,
-    'ROOT',
-    'COMPANY',
-    1,
-    CURRENT_TIMESTAMP,
-    CURRENT_TIMESTAMP
-)
-ON CONFLICT (id) DO UPDATE SET
-    name = EXCLUDED.name,
-    path = EXCLUDED.path,
-    sort = EXCLUDED.sort,
-    type = EXCLUDED.type,
-    status = EXCLUDED.status,
-    update_time = EXCLUDED.update_time;
 
-INSERT INTO auth_user (
-    id, tenant_id, username, password, nickname, avatar, email, phone, status, create_time, update_time
-) VALUES (
-    'F194f3c8b6b77c0d91a7d9af9c7d0001',
-    '__system__',
-    'admin',
-    '$2a$10$uHC/qtYABWJ2QGDv3F0btOOtUXJeFMyw6S.Zs/QqfcRxmHmfLiIaS',
-    'Administrator',
-    NULL,
-    NULL,
-    NULL,
-    1,
-    CURRENT_TIMESTAMP,
-    CURRENT_TIMESTAMP
-)
-ON CONFLICT (id) DO UPDATE SET
-    password = EXCLUDED.password,
-    nickname = EXCLUDED.nickname,
-    status = EXCLUDED.status,
-    update_time = EXCLUDED.update_time;
 
-INSERT INTO auth_user_role (
-    id, tenant_id, user_id, role_id, create_time, update_time
-) VALUES (
-    'F194f3c8b6b77c0d91a7d9af9c7d0004',
-    '__system__',
-    'F194f3c8b6b77c0d91a7d9af9c7d0001',
-    'F194f3c8b6b77c0d91a7d9af9c7d0002',
-    CURRENT_TIMESTAMP,
-    CURRENT_TIMESTAMP
-)
-ON CONFLICT DO NOTHING;
 
-INSERT INTO auth_user_org (
-    id, tenant_id, user_id, org_id, is_main_org, create_time, update_time
-) VALUES (
-    'F194f3c8b6b77c0d91a7d9af9c7d0005',
-    '__system__',
-    'F194f3c8b6b77c0d91a7d9af9c7d0001',
-    'F194f3c8b6b77c0d91a7d9af9c7d0003',
-    TRUE,
-    CURRENT_TIMESTAMP,
-    CURRENT_TIMESTAMP
-)
-ON CONFLICT DO NOTHING;
 
 INSERT INTO auth_menu (
     id, tenant_id, name, parent_id, path, sort, code, icon, component, type, status,
@@ -1089,7 +1022,7 @@ INSERT INTO auth_menu (
 )
 SELECT
     ('F' || SUBSTRING(id FROM 2))::CHAR(32),
-    '__system__',
+    '0',
     name,
     CASE WHEN parent_id IS NULL THEN NULL
          ELSE ('F' || SUBSTRING(parent_id FROM 2))::CHAR(32) END,
@@ -1117,7 +1050,7 @@ INSERT INTO auth_button (
 )
 SELECT
     ('F' || SUBSTRING(id FROM 2))::CHAR(32),
-    '__system__',
+    '0',
     ('F' || SUBSTRING(menu_id FROM 2))::CHAR(32),
     code,
     name,
@@ -1135,7 +1068,7 @@ INSERT INTO auth_api (
 )
 SELECT
     ('F' || SUBSTRING(id FROM 2))::CHAR(32),
-    '__system__',
+    '0',
     code,
     name,
     module,
@@ -1512,7 +1445,7 @@ INSERT INTO auth_permission (
 )
 SELECT
     REPLACE(gen_random_uuid()::text, '-', ''),
-    '__system__',
+    '0',
     'ROLE',
     'F194f3c8b6b77c0d91a7d9af9c7d0002',
     r.resource_type,
@@ -1522,11 +1455,11 @@ SELECT
     CURRENT_TIMESTAMP,
     CURRENT_TIMESTAMP
 FROM (
-    SELECT 'MENU' AS resource_type, id AS resource_id FROM auth_menu WHERE tenant_id = '__system__'
+    SELECT 'MENU' AS resource_type, id AS resource_id FROM auth_menu WHERE tenant_id = '0'
     UNION ALL
-    SELECT 'BUTTON', id FROM auth_button WHERE tenant_id = '__system__'
+    SELECT 'BUTTON', id FROM auth_button WHERE tenant_id = '0'
     UNION ALL
-    SELECT 'API', id FROM auth_api WHERE tenant_id = '__system__'
+    SELECT 'API', id FROM auth_api WHERE tenant_id = '0'
 ) r
 ON CONFLICT (tenant_id, subject_type, subject_id, resource_type, resource_id) DO NOTHING;
 
@@ -1539,13 +1472,13 @@ ON CONFLICT (tenant_id, subject_type, subject_id, resource_type, resource_id) DO
 -- 字典项 path 不在此重写：建租户复制时由 DictTenantDataProvisioner 按 parent_id 重新生成。
 -- ----------------------------------------------------------------------------
 INSERT INTO sys_dict_type (id, tenant_id, code, name, remark, create_time, update_time)
-SELECT 'S' || substr(id, 2), '__system__', code, name, remark, create_time, update_time
+SELECT 'S' || substr(id, 2), '0', code, name, remark, create_time, update_time
 FROM sys_dict_type WHERE tenant_id = current_setting('nebula.default_tenant_id')
 ON CONFLICT (tenant_id, code) DO NOTHING;
 
 INSERT INTO sys_dict_item (id, tenant_id, dict_code, name, parent_id, path, item_value,
                            sort, is_enabled, tag_color, remark, create_time, update_time)
-SELECT 'S' || substr(id, 2), '__system__', dict_code, name,
+SELECT 'S' || substr(id, 2), '0', dict_code, name,
        CASE WHEN parent_id IS NULL THEN NULL ELSE 'S' || substr(parent_id, 2) END,
        path, item_value, sort, is_enabled, tag_color, remark, create_time, update_time
 FROM sys_dict_item WHERE tenant_id = current_setting('nebula.default_tenant_id')
@@ -1554,14 +1487,14 @@ ON CONFLICT DO NOTHING;
 INSERT INTO sys_notify_category (id, tenant_id, code, name, description, is_mandatory,
                                  is_default_enabled, sort, allowed_channels, is_builtin,
                                  is_enabled, remark, create_time, update_time)
-SELECT 'S' || substr(id, 2), '__system__', code, name, description, is_mandatory,
+SELECT 'S' || substr(id, 2), '0', code, name, description, is_mandatory,
        is_default_enabled, sort, allowed_channels, is_builtin, is_enabled, remark, create_time, update_time
 FROM sys_notify_category WHERE tenant_id = current_setting('nebula.default_tenant_id')
 ON CONFLICT (tenant_id, code) DO NOTHING;
 
 INSERT INTO sys_notify_template (id, tenant_id, template_code, template_name, remark,
                                  category_code, create_time, update_time)
-SELECT 'S' || substr(id, 2), '__system__', template_code, template_name, remark,
+SELECT 'S' || substr(id, 2), '0', template_code, template_name, remark,
        category_code, create_time, update_time
 FROM sys_notify_template WHERE tenant_id = current_setting('nebula.default_tenant_id')
 ON CONFLICT (tenant_id, template_code) DO NOTHING;
@@ -1569,7 +1502,7 @@ ON CONFLICT (tenant_id, template_code) DO NOTHING;
 INSERT INTO sys_notify_template_field (id, tenant_id, template_id, field_code, field_name,
                                        is_required, default_value, example_value, remark,
                                        create_time, update_time)
-SELECT 'S' || substr(id, 2), '__system__', 'S' || substr(template_id, 2),
+SELECT 'S' || substr(id, 2), '0', 'S' || substr(template_id, 2),
        field_code, field_name, is_required, default_value, example_value, remark, create_time, update_time
 FROM sys_notify_template_field WHERE tenant_id = current_setting('nebula.default_tenant_id')
 ON CONFLICT (tenant_id, template_id, field_code) DO NOTHING;
@@ -1578,8 +1511,33 @@ INSERT INTO sys_notify_template_variant (id, tenant_id, template_id, channel_typ
                                          subject_template, content_template,
                                          html_content_template, is_enabled,
                                          remark, create_time, update_time)
-SELECT 'S' || substr(id, 2), '__system__', 'S' || substr(template_id, 2),
+SELECT 'S' || substr(id, 2), '0', 'S' || substr(template_id, 2),
        channel_type, subject_template, content_template, html_content_template,
        is_enabled, remark, create_time, update_time
 FROM sys_notify_template_variant WHERE tenant_id = current_setting('nebula.default_tenant_id')
 ON CONFLICT (tenant_id, template_id, channel_type) DO NOTHING;
+
+-- ----------------------------------------------------------------------------
+-- 开户模板：default@1（与代码模板 tenant-template/default.json 一致）
+-- ----------------------------------------------------------------------------
+INSERT INTO auth_tenant_template (
+    id, code, name, version, status, content_json, remark, create_time, update_time
+) VALUES (
+    '0194f3c8b6b77c0d91a7d9af9c7d0200', 'default', '默认模板', 1, 'PUBLISHED',
+    '{"roles":[{"code":"ADMIN","name":"管理员","builtin":true},{"code":"MEMBER","name":"成员","builtin":true}],"entitlements":{"storage.quota.bytes":10737418240},"defaults":{"locale":"zh-CN","timezone":"Asia/Shanghai"}}',
+    '与代码内置模板保持一致', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+)
+ON CONFLICT (code, version) DO NOTHING;
+
+-- ----------------------------------------------------------------------------
+-- 默认租户不保留字典/参数/通知的复制行：这些配置由平台行（tenant_id='0'）继承。
+-- 保留默认租户自己的品牌、限额与业务数据。
+-- ----------------------------------------------------------------------------
+DELETE FROM sys_dict_item WHERE tenant_id = current_setting('nebula.default_tenant_id');
+DELETE FROM sys_dict_type WHERE tenant_id = current_setting('nebula.default_tenant_id');
+DELETE FROM sys_notify_template_variant WHERE tenant_id = current_setting('nebula.default_tenant_id');
+DELETE FROM sys_notify_template_field WHERE tenant_id = current_setting('nebula.default_tenant_id');
+DELETE FROM sys_notify_template WHERE tenant_id = current_setting('nebula.default_tenant_id');
+DELETE FROM sys_notify_category WHERE tenant_id = current_setting('nebula.default_tenant_id');
+DELETE FROM sys_param WHERE tenant_id = current_setting('nebula.default_tenant_id');
+

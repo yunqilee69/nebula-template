@@ -23,6 +23,8 @@ export interface DictService {
   createItem: (data: CreateDictItemReq) => Promise<void>;
   updateItem: (id: string, data: UpdateDictItemReq) => Promise<void>;
   deleteItem: (id: string) => Promise<void>;
+  resetItem: (id: string) => Promise<void>;
+  resetType: (id: string) => Promise<void>;
   listItemsByCode: (dictCode: string) => Promise<DictItemTreeResp[]>;
 }
 
@@ -37,5 +39,7 @@ export const dictService: DictService = {
   createItem: (data) => request<void>({ method: 'POST', url: '/api/dict/items', data }),
   updateItem: (id, data) => request<void>({ method: 'PUT', url: `/api/dict/items/${id}`, data }),
   deleteItem: (id) => request<void>({ method: 'DELETE', url: `/api/dict/items/${id}` }),
+  resetItem: (id) => request<void>({ method: 'POST', url: `/api/dict/items/${id}/reset` }),
+  resetType: (id) => request<void>({ method: 'POST', url: `/api/dict/types/${id}/reset` }),
   listItemsByCode: (dictCode) => request<DictItemTreeResp[]>({ method: 'GET', url: `/api/dict/items/dict/${dictCode}` }),
 };
