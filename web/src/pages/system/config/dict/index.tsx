@@ -155,7 +155,7 @@ export function DictManagementPage({ service = defaultDictService, defaultPageSi
         ),
       ],
     },
-  ], [openEditModal, openItemModal, removeType, t]);
+  ], [notice, openEditModal, openItemModal, removeType, service, t]);
 
   return (
     <>

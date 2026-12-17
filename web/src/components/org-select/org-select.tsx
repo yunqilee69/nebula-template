@@ -30,6 +30,7 @@ export function OrgSelect({
 
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [selectedOrgs, setSelectedOrgs] = useState<OrgResp[]>([]);
+  const { current: currentPage, pageSize } = tablePagination;
 
   const modalTitle = title ?? t('auth.orgManagement.title');
 
@@ -65,9 +66,9 @@ export function OrgSelect({
 
   useEffect(() => {
     if (open) {
-      void loadTableData(selectedOrgId, searchKeyword, tablePagination.current, tablePagination.pageSize);
+      void loadTableData(selectedOrgId, searchKeyword, currentPage, pageSize);
     }
-  }, [open, selectedOrgId, searchKeyword, tablePagination.current, tablePagination.pageSize, loadTableData]);
+  }, [open, selectedOrgId, searchKeyword, currentPage, pageSize, loadTableData]);
 
   const handleTableChange: TableProps<OrgResp>['onChange'] = (pagination) => {
     setTablePagination({ current: pagination.current ?? 1, pageSize: pagination.pageSize ?? 10 });

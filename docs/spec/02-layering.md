@@ -120,6 +120,8 @@ nebula-{module}-local/
         └── {Module}LocalAutoConfiguration.java
 ```
 
+> 第三方登录回调 Controller（`oauth2.<provider>.local` 包）不属于 `controller` 包，是 Controller 包位置规则的例外，见 `03-naming.md` §1.6。
+
 **Req/Resp 类职责说明**：
 
 | 类型 | 职责 | 说明 |

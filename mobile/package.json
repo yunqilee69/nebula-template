@@ -10,6 +10,7 @@
     "ios": "react-native run-ios",
     "ohos": "react-native run-harmony",
     "typecheck": "tsc --noEmit",
+    "lint": "eslint src --ext .ts,.tsx",
     "test": "node --test \"test/**/*.test.ts\""
   },
   "dependencies": {
@@ -36,6 +37,9 @@
     "@react-native/babel-preset": "0.77.1",
     "@react-native/metro-config": "0.77.1",
     "@types/react": "^18.3.12",
+    "@typescript-eslint/parser": "8.46.4",
+    "eslint": "9.39.2",
+    "eslint-plugin-react-hooks": "5.2.0",
     "typescript": "^5.9.3"
   },
   "engines": {

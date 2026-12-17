@@ -34,6 +34,8 @@ format: md
 
 ### Added
 
+- **统一代码规范检查**。`nebula-quality-maven-plugin` 随 Nebula 同版本发布，内置 ArchUnit Controller 规则与 Checkstyle（Tab、120 字符行宽、通配符导入）检查，只扫描生产源码（`src/main/java`）与生产编译产物，测试源码不在自动扫描范围。Controller 包位置规则默认豁免 `nebula-auth-oauth2-provider-*` 的第三方登录回调（见 `docs/spec/03-naming.md` §1.6）；Web 和移动端接入 ESLint，将 Hooks 调用位置与依赖数组完整性都作为 error 检查（移动端 `no-console` 仅为 warning，不阻塞门禁）。主仓和完整模板仓可使用 `scripts/quality-check.sh` 汇总三端检查结果；报告区分静态违规、warning 与工具错误，无生产源码的模块记为 `EMPTY`；聚合入口校验 Java 插件报告的 schema 版本、嵌套结构和状态/违规一致性，畸形报告记为 `tool-error`。详见[项目规范](../spec/index.md)。
+  - Java 违规按新规则清零 430 条（403 条 120 字符超长行 + 27 条通配符导入，分布在 42 个模块 154 个文件）：其中既有存量 405 条（378 条超长行 + 27 条通配符导入，41 个模块 150 个文件）仅做折行与导入展开，字符串逐字节不变、方法签名与逻辑未改；其余 25 条位于本 PR 新增的插件模块 4 个文件，除折行外含规则标识映射（`LINE_LENGTH` / `AVOID_STAR_IMPORT`）与单行 `if` 补花括号。严格门禁因此从 `failed` 转为 `passed`。行宽上限维持 120 字符（与阿里 P3C、SonarQube S103、IntelliJ 默认一致），未放宽规则。
 - 构建 / 发布：**新增内网私服快照通道，日常构建不再消耗 Maven Central 发布额度**。主干版本切到 `0.4.0-SNAPSHOT`，由内网 Jenkins 的 `nebula-snapshot` 流水线（仓库根 `Jenkinsfile`）在 master 推送后构建并发布到 Nexus `maven-snapshots`；正式版仍由 `v*` 标签触发 `release.yml` 发到 Central。根 `pom.xml` 与 `nebula-dependency` 同步改造：
   - `maven-deploy-plugin` 的 skip 从字面量 `true` 改为 `${maven.deploy.skip}`——字面量写法无法被 `-Dmaven.deploy.skip=false` 覆盖，私服通道会静默失效；
   - `central-publishing-maven-plugin` 从主 build 移入 `release` profile。它带 `extensions=true`，一旦出现在生效模型里，`DeployLifecycleParticipant` 就会清掉 `default-deploy` 绑定并注入 `publish`，放在主 build 时即使 `skip=false` + 配好 `distributionManagement` 也发不出任何文件（已实测）；

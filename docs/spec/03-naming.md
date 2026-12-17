@@ -192,6 +192,7 @@ public class UserPageReq extends BasePageReq {
 - **后缀**: `Controller`
 - **位置**: `controller` 包下（local 模块）
 - **命名**: `XxxController`
+- **例外（第三方登录回调）**: `nebula-auth-oauth2-provider-*` 模块的 `GitHubOAuth2Controller`、`WechatOAuth2Controller` 位于 `oauth2.<provider>.local` 包；Controller 包位置规则（`CONTROLLER_PACKAGE`）默认豁免这些 artifact，后缀规则（`CONTROLLER_SUFFIX`）仍然适用
 
 ```
 // ✅ 正确

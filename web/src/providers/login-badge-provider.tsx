@@ -28,17 +28,34 @@ function resolveLoginBadge(options?: LoginBadgeOptions): NebulaLoginBadgeContext
 const NebulaLoginBadgeContext = createContext<NebulaLoginBadgeContextValue>(defaultLoginBadge);
 
 export function NebulaLoginBadgeProvider({ loginBadge, children }: PropsWithChildren<{ loginBadge?: LoginBadgeOptions }>) {
+  const loginPath = loginBadge?.loginPath;
+  const registerPath = loginBadge?.registerPath;
+  const defaultLoginMethods = loginBadge?.defaultLoginMethods;
+  const extraLoginBadges = loginBadge?.extraLoginBadges;
+  const authService = loginBadge?.authService;
+  const onLoginSuccess = loginBadge?.onLoginSuccess;
+  const onLogoutSuccess = loginBadge?.onLogoutSuccess;
+  const onRegisterSuccess = loginBadge?.onRegisterSuccess;
   const value = useMemo(
-    () => resolveLoginBadge(loginBadge),
+    () => resolveLoginBadge({
+      loginPath,
+      registerPath,
+      defaultLoginMethods,
+      extraLoginBadges,
+      authService,
+      onLoginSuccess,
+      onLogoutSuccess,
+      onRegisterSuccess,
+    }),
     [
-      loginBadge?.loginPath,
-      loginBadge?.registerPath,
-      loginBadge?.defaultLoginMethods,
-      loginBadge?.extraLoginBadges,
-      loginBadge?.authService,
-      loginBadge?.onLoginSuccess,
-      loginBadge?.onLogoutSuccess,
-      loginBadge?.onRegisterSuccess,
+      loginPath,
+      registerPath,
+      defaultLoginMethods,
+      extraLoginBadges,
+      authService,
+      onLoginSuccess,
+      onLogoutSuccess,
+      onRegisterSuccess,
     ],
   );
 

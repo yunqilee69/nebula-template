@@ -192,25 +192,39 @@ function NeUploadView({
   );
 
   // 业务直传数组按内容（url 序列）判定变化：调用方每次渲染重建数组不应该触发重新装载
-  const downloadLocationsKey = useMemo(
-    () => (downloadLocations ?? []).map((location) => location.url ?? '').join('\n'),
-    [downloadLocations],
-  );
+  const downloadLocationsKey = (downloadLocations ?? []).map((location) => location.url ?? '').join('\n');
+
+  // Effect 中实际使用的字段也纳入指纹；调用方重建等价数组时依赖值仍保持稳定。
+  const downloadLocationsContentKey = JSON.stringify((downloadLocations ?? []).map((location) => ({
+    fileId: location.fileId,
+    fileName: location.fileName,
+    fileSize: location.fileSize,
+    fileMimeType: location.fileMimeType,
+    mode: location.mode,
+    url: location.url,
+    expiresAtEpochSecond: location.expiresAtEpochSecond,
+  })));
 
   // 来源参数指纹：source 三元组 + 直传数组 + 外部刷新令牌。用于区分"来源变了"与"同一个来源重跑一次"
-  const seedKey = [sourceEntity ?? '', sourceId ?? '', sourceType ?? '', downloadLocationsKey, String(refreshToken ?? '')]
-    .join('|');
+  const seedKey = [
+    sourceEntity ?? '',
+    sourceId ?? '',
+    sourceType ?? '',
+    downloadLocationsKey,
+    String(refreshToken ?? ''),
+  ].join('|');
 
   useEffect(() => {
     const sourceReq = buildSourceReq(sourceEntity, sourceId, sourceType);
     const hasSuppliedLocations = downloadLocationsKey.length > 0;
+    const suppliedLocations = JSON.parse(downloadLocationsContentKey) as StorageDownloadLocation[];
     // 二选一：业务直传优先（零请求），否则按业务归属向服务端解析下载位置
     if (!hasSuppliedLocations && !sourceReq) return;
 
     let active = true;
     previewRetryRef.current.clear();
     const resolving = hasSuppliedLocations
-      ? Promise.resolve<readonly StorageDownloadLocation[]>(downloadLocations ?? [])
+      ? Promise.resolve<readonly StorageDownloadLocation[]>(suppliedLocations)
       : appStorageService.getDownloadLocationsBySource(sourceReq!);
 
     resolving
@@ -218,20 +232,24 @@ function NeUploadView({
         if (!active) return;
         const currentMaxCount = maxCountRef.current;
         const seeded = (items ?? []).map(mapLocationToUploadFile);
+        const isInitialLoad = lastSeedKeyRef.current === null;
+        const isReload = !isInitialLoad && lastSeedKeyRef.current !== seedKey;
         // 组件不负责 bind，本地条目必须按"这次装载是不是重新装载"区别对待：
         // - 首次装载：只要没有 fileId 就保留——它可能是装载请求还在飞的时候传完的（有 taskId、未 bind）；
         // - 重新装载（业务保存成功 / 归属变化）：已拿到 taskId 的"待保存"文件已被服务端接管，让位给新种子，
-        //   只留还在上传或上传失败的条目。
-        const isReload = lastSeedKeyRef.current !== null && lastSeedKeyRef.current !== seedKey;
+        //   只留还在上传或上传失败的条目。仅展示元数据变化不代表新来源，不移除待保存任务。
         const localEntries = pendingFilesRef.current.filter(
           (file) => !file.fileId && (isReload ? !file.taskId : true),
         );
+        const removedFileIds = new Set(removedFilesRef.current.map((file) => file.fileId));
+        const visibleSeeded = isInitialLoad || isReload
+          ? seeded
+          : seeded.filter((file) => !file.fileId || !removedFileIds.has(file.fileId));
         // 本地条目排在前面：单值资源位换图时，正在上传/待保存的本地文件必须顶掉已保存的那张
-        const merged = limitFiles([...localEntries, ...seeded], currentMaxCount);
+        const merged = limitFiles([...localEntries, ...visibleSeeded], currentMaxCount);
         // 只有"来源真的变了"才算重新装载（服务端状态已刷新，通常是保存成功）：清空待删除列表，
-        // 避免把已释放的文件再提交一次。effect 因依赖变化重跑时不能清，否则刚标记的删除会丢。
-        // 装载即代表服务端状态已刷新（首次进入或保存成功）：待删除列表随之清空，避免重复提交
-        applyRemovedFiles([]);
+        // 避免把已释放的文件再提交一次。元数据刷新不是服务端来源重载，不能清掉待删除列表。
+        if (isInitialLoad || isReload) applyRemovedFiles([]);
         lastSeedKeyRef.current = seedKey;
         pendingFilesRef.current = merged;
         if (!controlledRef.current) setInternalFiles(merged);
@@ -247,9 +265,18 @@ function NeUploadView({
     return () => {
       active = false;
     };
-    // 只依赖来源指纹：`downloadLocations` 已归一成内容字符串，其余可变参数走 ref，
-    // 保证"同一个来源只装载一次"，重跑不会误清刚标记的待删除文件
-  }, [applyRemovedFiles, seedKey]);
+    // 内容指纹触发直传位置的元数据刷新；seedKey 单独决定这是否是服务端来源重载，
+    // 避免仅展示字段变化时丢掉待上传任务或待删除记录。
+  }, [
+    applyRemovedFiles,
+    downloadLocationsContentKey,
+    downloadLocationsKey,
+    downloadLocationsKey.length,
+    seedKey,
+    sourceEntity,
+    sourceId,
+    sourceType,
+  ]);
 
 
   /** 上一次装载用的是哪一组"来源参数"：只有来源真的变了才算重新装载 */

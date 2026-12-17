@@ -20,7 +20,7 @@ import { setMobileLocale, translate } from './index.ts';
 import type { MobileMessageKey, MobileLocale } from './types.ts';
 
 /** 插值参数：`t('common.pagination.total', { total: 12 })` 对应词条 `共 {{total}} 条`。 */
-export type I18nOptions = Record<string, unknown>;
+export type I18nOptions = Record<string, unknown> & { lng?: MobileLocale };
 
 export type TranslateFn = (key: MobileMessageKey | string, options?: I18nOptions) => string;
 
@@ -35,14 +35,24 @@ export interface UseI18nResult {
   revision: number;
 }
 
+export function translateWithLocaleSnapshot(
+  locale: MobileLocale,
+  revision: number,
+  key: MobileMessageKey | string,
+  options?: I18nOptions,
+): string {
+  const currentLocale = getLocaleRevision() === revision ? locale : getCurrentLocale();
+  if (options?.lng !== undefined) return translate(key, options);
+  return translate(key, { ...options, lng: currentLocale });
+}
+
 export function useI18n(): UseI18nResult {
   // 语言变化 / 覆写套用都会 +1，因此订阅的是 revision 而不是语言字符串
   const revision = useSyncExternalStore(subscribeI18n, getLocaleRevision, getLocaleRevision);
   const locale = getCurrentLocale();
 
   const t = useCallback<TranslateFn>(
-    (key, options) => translate(key, options),
-    // locale 参与依赖：函数身份随语言变化更新，副作用/缓存依赖它时能正确重算
+    (key, options) => translateWithLocaleSnapshot(locale, revision, key, options),
     [locale, revision],
   );
 

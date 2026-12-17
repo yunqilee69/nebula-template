@@ -53,11 +53,11 @@ export const OrgTable = forwardRef<OrgTableHandle, OrgTableProps>(function OrgTa
   const didMountRef = useRef(false);
   const { message } = App.useApp();
   const { t } = useNebulaI18n();
-  const orgTypeLabels: Record<OrgType, string> = {
+  const orgTypeLabels = useMemo<Record<OrgType, string>>(() => ({
     COMPANY: t('auth.orgManagement.types.company'),
     DEPARTMENT: t('auth.orgManagement.types.department'),
     TEAM: t('auth.orgManagement.types.team'),
-  };
+  }), [t]);
 
   useImperativeHandle(ref, () => ({
     reload: () => actionRef.current?.reload() ?? Promise.resolve(),

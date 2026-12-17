@@ -387,6 +387,93 @@ describe('NeUpload', () => {
     await waitFor(() => expect(onChange).toHaveBeenLastCalledWith([expect.objectContaining({ fileId: 'file-9' })]));
   });
 
+  it('reloads supplied locations when display metadata changes even if the URL stays the same', async () => {
+    const onChange = vi.fn();
+    const downloadUrl = '/api/storage/download?fileId=file-9';
+    const { rerender } = renderWithApp(
+      <NeUpload
+        downloadLocations={[{ fileId: 'file-9', fileName: 'old-name.pdf', mode: 'PROXY', url: downloadUrl }]}
+        onChange={onChange}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByText('old-name.pdf')).toBeInTheDocument());
+
+    rerender(wrapInApp(
+      <NeUpload
+        downloadLocations={[{ fileId: 'file-9', fileName: 'new-name.pdf', mode: 'PROXY', url: downloadUrl }]}
+        onChange={onChange}
+      />,
+    ));
+
+    await waitFor(() => expect(screen.getByText('new-name.pdf')).toBeInTheDocument());
+    expect(screen.queryByText('old-name.pdf')).not.toBeInTheDocument();
+    expect(onChange).toHaveBeenLastCalledWith([expect.objectContaining({ fileId: 'file-9', name: 'new-name.pdf' })]);
+  });
+
+  it('preserves deferred removals during a metadata-only refresh', async () => {
+    const onRemovalChange = vi.fn();
+    const onBackfillComplete = vi.fn();
+    const downloadUrl = '/api/storage/download?fileId=file-9';
+    const { rerender } = renderWithApp(
+      <NeUpload
+        removalMode="deferred"
+        downloadLocations={[{ fileId: 'file-9', fileName: 'old-name.pdf', mode: 'PROXY', url: downloadUrl }]}
+        onRemovalChange={onRemovalChange}
+        onBackfillComplete={onBackfillComplete}
+      />,
+    );
+
+    await userEvent.click(await screen.findByRole('button', { name: '删除 old-name.pdf' }));
+    await waitFor(() => expect(onRemovalChange).toHaveBeenLastCalledWith(['file-9']));
+    await waitFor(() => expect(onBackfillComplete).toHaveBeenCalledTimes(1));
+
+    rerender(wrapInApp(
+      <NeUpload
+        removalMode="deferred"
+        downloadLocations={[{ fileId: 'file-9', fileName: 'new-name.pdf', mode: 'PROXY', url: downloadUrl }]}
+        onRemovalChange={onRemovalChange}
+        onBackfillComplete={onBackfillComplete}
+      />,
+    ));
+
+    await waitFor(() => expect(onBackfillComplete).toHaveBeenCalledTimes(2));
+    expect(onBackfillComplete).toHaveBeenLastCalledWith([], true);
+    expect(onRemovalChange).toHaveBeenLastCalledWith(['file-9']);
+    expect(screen.queryByText('new-name.pdf')).not.toBeInTheDocument();
+  });
+
+  it('keeps a completed upload when the same preview URL receives new metadata', async () => {
+    const downloadUrl = '/api/storage/download?fileId=file-old';
+    const uploadRequest = vi.fn().mockResolvedValue({
+      id: 'task-new', taskMode: 'simple', fileName: 'new.pdf', status: 'COMPLETED',
+    });
+    const { rerender } = renderWithApp(
+      <NeUpload
+        maxCount={1}
+        replaceable
+        downloadLocations={[{ fileId: 'file-old', fileName: 'old.pdf', mode: 'PROXY', url: downloadUrl }]}
+        uploadRequest={uploadRequest}
+      />,
+    );
+
+    await userEvent.upload(getFileInput(), createFile('new.pdf', 'content', 'application/pdf'));
+    await waitFor(() => expect(screen.getByText('new.pdf')).toBeInTheDocument());
+
+    rerender(wrapInApp(
+      <NeUpload
+        maxCount={1}
+        replaceable
+        downloadLocations={[{ fileId: 'file-new', fileName: 'new-server-name.pdf', mode: 'PROXY', url: downloadUrl }]}
+        uploadRequest={uploadRequest}
+      />,
+    ));
+
+    await waitFor(() => expect(screen.getByText('new.pdf')).toBeInTheDocument());
+    expect(screen.queryByText('new-server-name.pdf')).not.toBeInTheDocument();
+    expect(uploadRequest).toHaveBeenCalledTimes(1);
+  });
+
   it('reports nothing when neither download locations nor a source are configured', async () => {
     const onBackfillComplete = vi.fn();
 

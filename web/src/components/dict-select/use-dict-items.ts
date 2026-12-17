@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo } from 'react';
 import type { DictItemData, DictSelectOption, UseDictItemsResult } from './dict-select.types';
 import { useDictCacheStore } from '@/stores/dict-cache-store';
 
+const EMPTY_DICT_ITEMS: readonly DictItemData[] = [];
+
 /**
  * 递归将字典项转换为 Select 选项（扁平化）
  */
@@ -59,7 +61,7 @@ export function useDictItems(dictCode: string, flatten = true): UseDictItemsResu
   const fetchDictItems = useDictCacheStore((state) => state.fetchDictItems);
   const cacheEntry = useDictCacheStore((state) => state.caches[dictCode]);
 
-  const cachedItems = cacheEntry?.items ?? [];
+  const items = cacheEntry?.items ?? EMPTY_DICT_ITEMS;
   const loading = cacheEntry?.loading ?? false;
 
   useEffect(() => {
@@ -67,8 +69,6 @@ export function useDictItems(dictCode: string, flatten = true): UseDictItemsResu
       fetchDictItems(dictCode).catch(() => {});
     }
   }, [dictCode, fetchDictItems]);
-
-  const items = useMemo(() => cachedItems, [cachedItems]);
 
   const options = useMemo(() => {
     return flatten ? flattenDictItems(items) : topDictItems(items);

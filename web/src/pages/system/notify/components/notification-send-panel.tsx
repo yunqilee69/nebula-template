@@ -24,6 +24,7 @@ const NOTIFY_CHANNEL_TYPE = 'NOTIFY_CHANNEL_TYPE';
 const WECOM_CHANNEL = 'WECOM_GROUP_WEBHOOK';
 const FEISHU_CHANNEL = 'FEISHU_GROUP_WEBHOOK';
 const DINGTALK_CHANNEL = 'DINGTALK_GROUP_WEBHOOK';
+const EMPTY_CHANNEL_TYPES: readonly ChannelType[] = [];
 
 type SendFormValues = {
   readonly channelTypes?: readonly ChannelType[];
@@ -206,7 +207,7 @@ export function NotificationSendPanel({
     void loadTemplateDetail(initialTemplateId);
   }, [form, initialTemplateId, loadTemplateDetail]);
 
-  const selectedChannelTypes = Form.useWatch('channelTypes', form) ?? [];
+  const selectedChannelTypes = Form.useWatch('channelTypes', form) ?? EMPTY_CHANNEL_TYPES;
   const includesUserRecipientChannel = selectedChannelTypes.includes('SITE') || selectedChannelTypes.includes('EMAIL');
   const includesWecomTargetChannel = selectedChannelTypes.includes(WECOM_CHANNEL);
   const includesFeishuTargetChannel = selectedChannelTypes.includes(FEISHU_CHANNEL);

@@ -14,7 +14,7 @@ Nebula 中台的前后端完整模板。克隆下来就是一个可直接开发�
 | `packages/` | 端无关共享包（`client-sdk`：纯 TS 类型、token 规则、端点常量） |
 | `docs/` | `spec/` 项目规范（分层 / 命名 / 数据库 / 接口 / 异常 / 日志 / 安全 / 配置 / 开发）；`sql/` 数据库脚本——`init/` 是全量初始化（MySQL、PostgreSQL 两套方言），`<版本号>/` 是逐版本升级脚本 |
 | `.agents/` | 项目 skills：AI 辅助开发时复用（模块导读、功能分析、规范检索等） |
-| `scripts/` | `rename-project.sh`：fork 后一键改名（groupId / artifactId / Java 包名 / 数据库名 / 容器名等）。主仓自用的发布与审计脚本不同步到模板仓 |
+| `scripts/` | `rename-project.sh` 用于 fork 后一键改名，`quality-check.sh` 用于交付前统一校验 |
 
 环境要求与三步启动（PostgreSQL + Redis → 后端 → 前端）见根 `README.md`；后端细节见 `backend/README.md`，
 数据平面细节见 `web/README.md`，控制平面细节见 `control/README.md`。
@@ -62,3 +62,19 @@ git merge upstream/main    # 在业务开发分支上执行
   （`web/src/request|route|stores|i18n|providers`）少改，冲突自然收敛在应用层。
 - 想固定在某个上游版本，就 merge tag 而不是主干：`git fetch upstream --tags && git merge v0.2.5`
   （前后端同 tag 发布，版本一一配对）。
+
+## 三、开发完成前的校验
+
+人工和 AI 完成代码修改后，都必须从当前业务仓库根目录执行统一校验，并运行本次变更涉及的测试。AI 应主动执行，无需等待用户另行要求，也无需检出 Nebula 框架主仓。
+
+```bash
+# 首次使用或锁文件变更后安装依赖
+(cd web && pnpm install --frozen-lockfile)
+(cd mobile && npm ci)
+
+bash scripts/quality-check.sh
+```
+
+- 统一入口编译 `backend/`，使用 `backend/pom.xml` 中 `nebula.version` 对应的 Maven 插件运行 ArchUnit 和 Checkstyle（Controller 命名/包位置、Tab、120 字符行宽、通配符导入），再执行 Web 和移动端 ESLint。项目自己的规则和其他测试仍按本仓库约定执行。
+- 检查失败时，读取 `target/nebula-quality/quality-report.json` 及其中指向的明细，按规则修复本次变更新增或受影响的问题，然后重新执行统一校验和受影响的测试。不得通过跳过校验、关闭规则或降低严重级别来通过检查。
+- 若遇到依赖解析、环境或既有违规等阻塞，能修复的先修复并复跑。仍无法通过时，交付说明应列出失败命令、具体原因及尚未通过的检查，不能将校验标记为已通过。

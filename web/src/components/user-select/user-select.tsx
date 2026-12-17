@@ -32,6 +32,7 @@ export function UserSelect({
 
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [selectedUsers, setSelectedUsers] = useState<UserResp[]>([]);
+  const { current: currentPage, pageSize } = tablePagination;
 
   const modalTitle = title ?? t('auth.userManagement.title');
 
@@ -71,9 +72,9 @@ export function UserSelect({
 
   useEffect(() => {
     if (open) {
-      void loadTableData(selectedOrgId, selectedRoleId, searchKeyword, tablePagination.current, tablePagination.pageSize);
+      void loadTableData(selectedOrgId, selectedRoleId, searchKeyword, currentPage, pageSize);
     }
-  }, [open, selectedOrgId, selectedRoleId, searchKeyword, tablePagination.current, tablePagination.pageSize, loadTableData]);
+  }, [open, selectedOrgId, selectedRoleId, searchKeyword, currentPage, pageSize, loadTableData]);
 
   const handleTableChange: TableProps<UserResp>['onChange'] = (pagination) => {
     setTablePagination({ current: pagination.current ?? 1, pageSize: pagination.pageSize ?? 10 });

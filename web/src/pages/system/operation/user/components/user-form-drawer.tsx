@@ -20,7 +20,7 @@ interface UserFormDrawerProps {
 
 function useSafeHtmlId(prefix: string) {
   const reactId = useId();
-  return useMemo(() => `${prefix}-${reactId.replace(/:/g, '')}`, [reactId]);
+  return useMemo(() => `${prefix}-${reactId.replace(/:/g, '')}`, [prefix, reactId]);
 }
 
 export function UserFormDrawer({

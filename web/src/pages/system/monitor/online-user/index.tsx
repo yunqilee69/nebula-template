@@ -12,7 +12,7 @@ import {
   CLIENT_TYPE_VALUES,
   DEVICE_TYPE_LABEL_KEY,
 } from '@/enums/client-type';
-import { LOGIN_RECORD_TYPE_LABEL_KEY, LOGIN_RECORD_TYPE_VALUES } from '@/enums/login-record';
+import { LOGIN_RECORD_TYPE_LABEL_KEY } from '@/enums/login-record';
 import {
   DEFAULT_ONLINE_USER_TOKEN_TYPE,
   ONLINE_USER_TOKEN_TYPE_LABEL_KEY,
@@ -132,13 +132,6 @@ export function OnlineUserPage({ service: serviceProp }: OnlineUserPageProps) {
     [t],
   );
 
-  const loginTypeValueEnum = useMemo(
-    () => Object.fromEntries(
-      LOGIN_RECORD_TYPE_VALUES.map((loginType) => [loginType, { text: t(LOGIN_RECORD_TYPE_LABEL_KEY[loginType]) }]),
-    ),
-    [t],
-  );
-
   const tokenTypeValueEnum = useMemo(
     () => Object.fromEntries(
       ONLINE_USER_TOKEN_TYPE_VALUES.map((tokenType) => [tokenType, { text: t(ONLINE_USER_TOKEN_TYPE_LABEL_KEY[tokenType]) }]),
@@ -242,7 +235,7 @@ export function OnlineUserPage({ service: serviceProp }: OnlineUserPageProps) {
         </Space>
       ),
     },
-  ], [clientTypeValueEnum, kickOutAllSessions, kickOutUser, kickingKey, loginTypeValueEnum, renderCodeTags, t, tokenTypeValueEnum]);
+  ], [clientTypeValueEnum, kickOutAllSessions, kickOutUser, kickingKey, renderCodeTags, t, tokenTypeValueEnum]);
 
   return (
     <div className="h-full flex flex-col gap-4">

@@ -211,7 +211,7 @@ export function LoginPage() {
         }
       }
     },
-    [autoLogin, loginBadge.authService, loginBadge.onLoginSuccess, loginRedirectPath, navigate, setUser],
+    [autoLogin, loginBadge, loginRedirectPath, navigate, setUser],
   );
 
   const handleLoginSuccess = useCallback(
@@ -232,7 +232,7 @@ export function LoginPage() {
         navigate(loginRedirectPath, { replace: true });
       }
     },
-    [autoLogin, loginBadge.authService, loginBadge.onLoginSuccess, loginRedirectPath, navigate, setUser],
+    [autoLogin, loginBadge, loginRedirectPath, navigate, setUser],
   );
 
   if (configLoading) {

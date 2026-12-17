@@ -235,7 +235,7 @@ export function DictItemModal({ open, dictCode, dictName, service = dictService,
         ),
       ],
     },
-  ], [enabledOptions, enabledValueEnum, openEditForm, parentNameById, parentOptions, removeItem, t]);
+  ], [enabledOptions, enabledValueEnum, notice, openEditForm, parentNameById, parentOptions, removeItem, service, t]);
 
   if (!dictCode) return null;
 

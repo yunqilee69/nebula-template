@@ -504,8 +504,10 @@ long count = userDAO.countByUsername(command.getUsername());
 | **Use tab character** | false | 禁止使用 Tab |
 | **Right margin** | 120 | 行最大长度 120 |
 | **Keep blank lines** | 1 | 方法/类体内最多保留 1 空行 |
-| **Class count to use import with '*'** | 5 | 同包超过 5 类才使用通配符 |
-| **Names count to use static import with '*'** | 3 | 静态导入超过 3 才用通配符 |
+| **Class count to use import with '*'** | 0 | 禁止通配符导入（见 §1.2） |
+| **Names count to use static import with '*'** | 0 | 禁止静态通配符导入（见 §1.2） |
+
+> 通配符导入一律禁止（含静态导入），IDE 阈值须设为 0；以 §1.2 的禁止条目为准，`src/main/java` 由 Checkstyle `AvoidStarImport` 自动检查。
 
 **Import Layout 配置**（顺序）：
 
@@ -791,7 +793,7 @@ feature/authLogin  # 应使用连字符 feature/auth-login
 | 缩进 | 4 空格 | IDE 设置、`.editorconfig` |
 | 行最大长度 | 120 字符 | IDE 右边界线 |
 | Import 分组 | java → 第三方 → Spring → Lombok → Swagger → cn.cloudomni → static | IDE 自动排序 |
-| 通配符导入 | 禁止（同包超过 5/3 类才允许） | IDE 设置阈值 |
+| 通配符导入 | 禁止（含静态导入，IDE 阈值设为 0） | IDE 设置阈值、Checkstyle `AvoidStarImport`（`src/main/java`） |
 | 类注解排列 | 文档 → 条件 → 组件 → Lombok | 人工检查 |
 | 方法间空行 | 1 行 | 人工检查 |
 | 左大括号 | 不换行 | 人工检查 |
