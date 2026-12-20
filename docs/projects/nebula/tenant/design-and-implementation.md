@@ -6,14 +6,14 @@
 
 | 位置 | 职责 |
 | --- | --- |
-| `nebula-base-common` | `TenantProperties`、`PersonProperties`、`TenantContext`、`TenantDataProvisioner`、`TenantStatusListener` |
+| `nebula-base-common` | `TenantProperties`、`PersonProperties`、`TenantContext`、`PlatformConfigStore`、`TenantStatusListener` |
 | `nebula-base-mybatis` | `TenantTableRegistry`、`NebulaTenantLineHandler`、`TenantBaseEntity`、MyBatis 拦截器注册 |
 | `nebula-base-cache` | `TenantAwareCache`、`TenantAwareDynamicTtlCache`、租户缓存前缀 |
 | `nebula-base-web` | `NebulaContextTaskExecutor` 传播租户与用户上下文 |
 | `nebula-base-cloud` | Feign 入站恢复与出站传播 `X-Tenant-Id` / `X-Tenant-Code` |
 | `nebula-auth` | 租户解析、绑定、会话、平台/租户管理接口、租户资源初始化 |
 | `nebula-frontend` | `init` 返回当前租户品牌信息 |
-| 各业务模块 | 继承 `TenantBaseEntity`、实现 `TenantDataProvisioner`、按需实现 `TenantStatusListener` |
+| 各业务模块 | 租户实体继承 `TenantBaseEntity`，按需实现 `TenantStatusListener` |
 | `web` / `mobile` / `packages/client-sdk` | 子域识别、企业码、绑定挑战、企业切换、租户级推送 |
 
 ## 2. 租户解析链路
@@ -48,7 +48,12 @@ flowchart TD
 - 平台层 `'0'` 不是 `auth_tenant` 行，不能作为登录租户，解析时按租户不存在处理；
 - `SUSPENDED` / `EXPIRED` / `DELETED` 返回 `19003 TENANT_DISABLED`。
 
-> 匿名场景下 `X-Tenant-Code` 优先于 Host，用于登录页手动输入企业代码；租户子域上的前端默认不传企业码。
+> 匿名场景下 `X-Tenant-Code` 优先于 Host，用于登录页手动输入企业代码；Web 端也可能从当前
+> 子域自动提取企业码并发送该头。已认证请求只信令牌所属租户，不用请求头覆盖它。
+
+`GET /api/frontend/init` 和 `GET /api/frontend/brand-assets/{slot}` 有单独的匿名品牌兜底规则：没有显式企业码时，针对配置的裸基域或可识别、但未找到租户的子域，可使用 ACTIVE 默认租户。显式企业码解析失败不回退；这不是普通 API 的默认租户兜底。平台登录和令牌刷新有独立处理，不要求从 Host 解析租户。
+
+内置 Gateway 默认删除 `X-Tenant-Id` 和 `X-Tenant-Code`。因此移动端或非子域 Web 仅发送企业码头并不足以在默认 Gateway 后选中租户。子域部署应验证 Auth 实际看到的 Host；确需企业码入口时应单独设计并验证其网关策略。Feign 的内部上下文恢复默认关闭，只可在可信服务通信中按需启用。
 
 ### 2.2 已认证请求
 
@@ -76,13 +81,13 @@ sequenceDiagram
     U->>W: 输入租户用户名/验证码/OAuth
     W->>A: POST /api/auth/login
     A->>A: 解析租户 + 校验租户状态与登录方式
-    A->>D: 认证 auth_user
+    A->>D: 在当前 tenant_id 认证 auth_user
     A->>D: 查询 (tenant_id, user_id) 关联
     alt 关联 ACTIVE 且平台账号 ACTIVE
         A->>A: 签发租户会话
         A-->>W: accessToken / refreshToken
     else 无关联 / PENDING / REVOKED
-        A-->>W: bindingRequired + bindingReason + bindingTicket
+        A-->>W: bindingRequired + bindingReason（非 PENDING 才有票据）
     end
     W->>U: 展示绑定页
 ```
@@ -93,6 +98,7 @@ sequenceDiagram
 - 登录前不查询平台账号，不根据输入的用户名/邮箱/手机号猜测账号是否存在；
 - 没有有效绑定时不签发任何租户令牌；
 - `PENDING` 只返回等待审批，不签发绑定票据，也不允许再建第二条关联。
+- 手机/邮箱验证码与 OAuth 也先在当前租户定位 `auth_user`，再进行平台账号绑定；它们不会通过全局 `person` 猜测租户。
 
 ### 3.2 判定结果
 
@@ -117,13 +123,12 @@ sequenceDiagram
 | 动作 | 行为 |
 | --- | --- |
 | `CREATE_NEW`（默认） | 以租户用户名为建议值创建平台账号；用户名全局冲突返回 `19009` |
-| `BIND_EXISTING` | 服务端独立校验已有平台账号凭据（用户名密码 / 邮箱验证码 / 手机验证码）后建立关联 |
+| `BIND_EXISTING` | 服务端独立校验已有平台账号的用户名和密码后建立关联 |
 
 `CREATE_NEW` 的约束：
 
 - 用户名重新格式化与校验：小写、3–32 位、字母开头、只允许 ASCII 字母/数字/`.`/`_`/`-`；
-- 必须设置平台密码，长度按登录配置校验，不能复用租户密码；
-- 邮箱/手机号只有在平台绑定专用验证码通过后才写入，并置 `email_verified` / `phone_verified`；
+- 必须设置平台密码，长度按 `nebula.person` 密码配置校验；
 - 平台账号已存在但无本租户关联时，仍然返回 `NO_LINK`，不自动关联；
 - 同一平台账号已关联本租户其他用户时返回 `19018`。
 
@@ -163,10 +168,10 @@ Web 端每个子域独立使用 `localStorage` 存令牌；Mobile 同一时刻�
 ### 6.1 MyBatis 拦截器
 
 - `TenantLineInnerInterceptor` 在 `PaginationInnerInterceptor` **之前**注册；
-- **单租户也注册租户插件**：系统租户模板数据与默认租户数据同处租户表，读取隔离不能省略；
+- **单租户也注册租户插件**：平台层模板/默认配置与默认租户数据同处租户表，读取隔离不能省略；
 - 租户表查询自动追加 `tenant_id = ?`；插入不依赖数据库默认值，由 `TenantIdResolver` 显式填充；
-- 拦截器的租户 ID 同样走 `TenantIdResolver`：实体已设置 → 当前 `TenantContext` → 多租户缺失即失败 → 单租户 `default-tenant-id`；
-- 无租户上下文且单租户默认值缺失时，查询/写入立即失败，不写空串、不回退系统租户。
+- 拦截器的租户条件由 `TenantIdResolver` 使用当前 `TenantContext` 解析；多租户缺失即失败，单租户回退 `default-tenant-id`。实体未显式设置 `tenantId` 时，写入填充也用该解析器。不要让客户端直接赋值实体的 `tenantId`；
+- 无租户上下文且单租户默认值缺失时，查询/写入立即失败，不写空串、不回退平台层。
 
 ### 6.2 表分类
 
@@ -183,21 +188,20 @@ Web 端每个子域独立使用 `localStorage` 存令牌；Mobile 同一时刻�
 - 无实体基类的租户表实体实现 `TenantScoped` 并提供 `tenantId` 字段；只对 `TenantScoped` 自动填充；
 - 全局表实体继承 `BaseEntity`；
 - 数据库 `tenant_id` 为 `NOT NULL` 且无 DEFAULT；
-- 手写 SQL、注解 SQL、原生 JDBC 不会被拦截器改写，必须显式带 `tenant_id`；
+- 手写 SQL 必须显式绑定服务端解析的 `tenant_id`，不要假定所有语句都经过租户插件；原生 JDBC 不经过 MyBatis 租户插件；
 - `auth_person_user` 是全局表但含 `tenant_id`，禁止让拦截器自动填充/过滤，租户侧查询必须显式带条件。
 
 ### 6.4 查询语义
 
-- 租户表查不到就是没有，**运行时不回退系统租户**；
-- 系统租户只作为新建租户的模板源；
-- 平台级参数（验证码通道、存储后端）只写在默认租户，不复制到其他租户；
-- 租户级参数由 `SystemParamDefinitions` 在新建租户时物化为该租户自己的行。
+- 租户业务表查不到就是没有，**运行时不回退平台层**；
+- 平台层默认配置可作为配置读取的基线，新租户开通使用代码内置模板与步骤表；
+- 字典、参数、任务参数、通知模板和登录 provider 各自定义平台默认与租户覆盖规则，不靠 MyBatis 拦截器隐式合并；详见 [配置说明](./configuration.md)。
 
 ## 7. 缓存隔离
 
-- 未显式登记为全局的缓存自动加 `{tenantId}::` 前缀（`TenantAwareCache` / `TenantAwareDynamicTtlCache`）；
+- 多租户开启且已有租户上下文时，未登记为全局的缓存自动加 `{tenantId}::` 前缀（`TenantAwareCache` / `TenantAwareDynamicTtlCache`）；缺少上下文时包装器不加前缀，后台业务访问租户缓存前必须显式恢复租户；
 - 全局缓存通过 `nebula.tenant.ignore-caches` 登记，默认包括会话、绑定票据、OAuth state、登录失败/验证码/找回密码、租户域名解析等；
-- 全局缓存的 key 本身已是高熵一次性值，且读取发生在租户上下文建立之前，不能加租户前缀；
+- 全局缓存可能在租户上下文建立前读取；它们的专用 key 和校验规则由各调用方负责，不能把租户业务缓存放到该命名空间；
 - `RedisDynamicTtlCache` 与 Spring `RedisCacheManager` 两条路径规则一致。
 
 ## 8. 异步、事件、调度与存储
@@ -219,10 +223,10 @@ Web 端每个子域独立使用 `localStorage` 存令牌；Mobile 同一时刻�
 平台管理员创建租户时，`PlatformTenantServiceImpl.create` 在一个事务内完成：
 
 1. 校验并归一化租户编码（`^[a-z][a-z0-9-]{1,31}$`，不能是保留子域）；
-2. 写入 `auth_tenant`，状态 `ACTIVE`；
+2. 写入 `auth_tenant`，生命周期状态 `ACTIVE`、开通状态 `REQUESTED`；登录还要求开通完成；
 3. 如传了子域名，写入 `auth_tenant_domain`；
 4. 调用 `TenantProvisioningService`，按代码内置模板与 `auth_tenant_template` 执行步骤表；
-5. 覆盖管理员账号信息（用户名、密码、昵称、邮箱、手机号）；
+5. 开通步骤用请求指定的用户名、密码、昵称、邮箱覆盖管理员默认资料；
 6. 提交事务；状态联动在提交后执行。
 
 `TenantProvisioningService` 按步骤创建：
@@ -238,18 +242,15 @@ Web 端每个子域独立使用 `localStorage` 存令牌；Mobile 同一时刻�
 | 标识 | 用途 |
 | --- | --- |
 | 平台层 `'0'` | 只存平台默认配置，不是 `auth_tenant` 行，不能登录 |
-| 固定 ID / `default` | 第一个真实租户；平台管理员归属这里 |
+| 固定 ID / `default` | 第一个真实租户；用于单租户业务读写及指定的启动期操作 |
 
-默认租户受保护：不能暂停、不能删除（`19021 DEFAULT_TENANT_PROTECTED`）。
+默认租户受保护：不能暂停、不能删除（`19022 DEFAULT_TENANT_PROTECTED`）。
 
 ## 10. 平台管理员边界
 
-平台管理员不使用独立会话，判定条件是同时满足：
+控制平面 `control/` 通过 `POST /api/auth/platform-login` 认证 ACTIVE 平台管理员，签发不绑定 `tenantId` 或租户用户的 `PLATFORM` 会话。`PlatformAdminGuard` 同时校验会话类型与 `platformAdmin=true`；默认租户的 `TENANT` 令牌不能替代平台令牌。
 
-1. 当前租户会话绑定的平台账号 `platform_admin=true`；
-2. 当前租户是配置的默认租户。
-
-`PlatformAdminGuard` 统一校验上述条件。平台管理员能力包括租户管理、子域名、provider 目录、跨租户代配 OAuth；没有跨租户代登录、没有只读旁路、不能读取密码或 OAuth secret。
+数据平面的 `POST /api/auth/person-login` 是另一条路径：先检查该平台账号在当前租户的 ACTIVE 关联，再校验平台密码及租户用户状态，成功签发 `TENANT` 会话；没有有效关联返回 `19023`，不会进入绑定挑战。平台账号自助仍使用数据平面的租户会话。不提供跨租户代登录或跨租户换令牌。
 
 租户管理员只能操作当前租户；`TenantSettingsController` 允许平台管理员或当前租户 `ADMIN` 角色读写设置。租户 OAuth 配置中，平台管理员可通过查询参数显式指定目标租户，租户管理员只能操作当前租户。
 
@@ -270,5 +271,5 @@ nebula-auth/nebula-auth-core/.../service/TenantResolver.java
 nebula-auth/nebula-auth-core/.../service/PersonBindingService.java
 nebula-auth/nebula-auth-core/.../service/impl/DefaultLoginSessionService.java
 nebula-auth/nebula-auth-core/.../service/impl/PlatformTenantServiceImpl.java
-nebula-auth/nebula-auth-core/.../service/impl/TenantResourceProvisioner.java
+nebula-auth/nebula-auth-core/.../provisioning/TenantProvisioningService.java
 ```

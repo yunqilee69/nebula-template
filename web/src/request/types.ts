@@ -11,6 +11,10 @@ export interface NebulaRequestConfig {
   /** 上传进度回调，直接透传给 axios（分片/整文件上传的真实进度） */
   onUploadProgress?: ((progressEvent: AxiosProgressEvent) => void) | undefined;
   _nebulaSkipAuthRefresh?: boolean;
+  /** 安全票据认证端点不携带当前会话和租户上下文。 */
+  _nebulaAnonymous?: boolean;
+  /** 匿名认证请求仍需绑定当前租户时保留 X-Tenant-Code。 */
+  _nebulaKeepTenantCode?: boolean;
   /** 内部标记：响应失败时不弹全局错误提示，用于登录态探测等预期失败请求 */
   _nebulaSilent?: boolean;
 }

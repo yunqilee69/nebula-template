@@ -63,6 +63,82 @@ describe('createRequestClient', () => {
     expect(capturedConfig!.headers.get('Authorization')).toBeUndefined();
   });
 
+  it('omits tenant and session headers for one-time ticket requests', async () => {
+    let capturedConfig: InternalAxiosRequestConfig | undefined;
+    const client = createRequestClient({
+      getToken: () => 'old-session-token',
+      getTenantCode: () => 'stale-tenant',
+    });
+    client.defaults.adapter = mockAdapter((config) => {
+      capturedConfig = config;
+      return makeResponse(config);
+    });
+
+    await client.request({ method: 'POST', url: '/ticket', _nebulaAnonymous: true } as NebulaRequestConfig);
+
+    expect(capturedConfig!.headers.get('Authorization')).toBeUndefined();
+    expect(capturedConfig!.headers.get('X-Tenant-Code')).toBeUndefined();
+  });
+
+  it('retains tenant scope for anonymous registration without sending session credentials', async () => {
+    let capturedConfig: InternalAxiosRequestConfig | undefined;
+    const client = createRequestClient({
+      getToken: () => 'old-session-token',
+      getTenantCode: () => 'acme',
+    });
+    client.defaults.adapter = mockAdapter((config) => {
+      capturedConfig = config;
+      return makeResponse(config);
+    });
+
+    await client.request({
+      method: 'POST',
+      url: '/api/auth/register',
+      _nebulaAnonymous: true,
+      _nebulaKeepTenantCode: true,
+      _nebulaSkipAuthRefresh: true,
+    } as NebulaRequestConfig);
+
+    expect(capturedConfig!.headers.get('Authorization')).toBeUndefined();
+    expect(capturedConfig!.headers.get('X-Tenant-Code')).toBe('acme');
+  });
+
+  it('does not retain a caller-supplied tenant code when no trusted selection exists', async () => {
+    let capturedConfig: InternalAxiosRequestConfig | undefined;
+    const client = createRequestClient({ getToken: () => 'old-session-token' });
+    client.defaults.adapter = mockAdapter((config) => {
+      capturedConfig = config;
+      return makeResponse(config);
+    });
+
+    await client.request({
+      method: 'POST',
+      url: '/api/auth/person/phone-login',
+      headers: { 'X-Tenant-Code': 'untrusted-tenant' },
+      _nebulaAnonymous: true,
+      _nebulaKeepTenantCode: true,
+    } as NebulaRequestConfig);
+
+    expect(capturedConfig!.headers.get('Authorization')).toBeUndefined();
+    expect(capturedConfig!.headers.get('X-Tenant-Code')).toBeUndefined();
+  });
+
+  it('does not invalidate an existing session when an anonymous request returns 401', async () => {
+    const onUnauthorized = vi.fn();
+    const onError = vi.fn();
+    const client = createRequestClient({ onUnauthorized, onError });
+    client.defaults.adapter = mockAdapter((config) => Promise.reject(Object.assign(
+      new Error('Unauthorized'),
+      { response: makeResponse(config, 401), config, isAxiosError: true, toJSON: () => ({}) },
+    )));
+
+    await expect(client.request({ method: 'POST', url: '/api/auth/unified-login', _nebulaAnonymous: true } as NebulaRequestConfig))
+      .rejects.toThrow('Unauthorized');
+
+    expect(onUnauthorized).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
   it('injects the default X-Client-Type header of WEB', async () => {
     let capturedConfig: InternalAxiosRequestConfig | undefined;
 

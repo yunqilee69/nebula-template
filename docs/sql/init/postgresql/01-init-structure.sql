@@ -96,6 +96,10 @@ CREATE TABLE IF NOT EXISTS auth_person (
     id CHAR(32) PRIMARY KEY,
     username VARCHAR(64) NOT NULL,
     display_name VARCHAR(100),
+    email_normalized VARCHAR(254),
+    phone_normalized VARCHAR(16),
+    email_verified_at TIMESTAMP,
+    phone_verified_at TIMESTAMP,
     password_hash VARCHAR(100),
     status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
     platform_admin BOOLEAN NOT NULL DEFAULT FALSE,
@@ -104,12 +108,18 @@ CREATE TABLE IF NOT EXISTS auth_person (
     update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uk_person_username ON auth_person (username);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_person_email_normalized ON auth_person (email_normalized);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_person_phone_normalized ON auth_person (phone_normalized);
 
 
 COMMENT ON TABLE auth_person IS '平台账号表';
 COMMENT ON COLUMN auth_person.id IS '主键，UUID v7';
 COMMENT ON COLUMN auth_person.username IS '全局唯一用户名（小写）';
 COMMENT ON COLUMN auth_person.display_name IS '展示名';
+COMMENT ON COLUMN auth_person.email_normalized IS '全局邮箱规范化值（trim + lowercase）';
+COMMENT ON COLUMN auth_person.phone_normalized IS '全局手机号规范化值（E.164）';
+COMMENT ON COLUMN auth_person.email_verified_at IS '邮箱验证时间';
+COMMENT ON COLUMN auth_person.phone_verified_at IS '手机号验证时间';
 COMMENT ON COLUMN auth_person.password_hash IS '密码哈希';
 COMMENT ON COLUMN auth_person.status IS '状态：ACTIVE/DISABLED/LOCKED';
 COMMENT ON COLUMN auth_person.platform_admin IS '是否平台管理员';
@@ -128,6 +138,7 @@ CREATE TABLE IF NOT EXISTS auth_person_user (
     create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE UNIQUE INDEX IF NOT EXISTS uk_person_tenant ON auth_person_user (person_id, tenant_id);
 CREATE UNIQUE INDEX IF NOT EXISTS uk_person_user_tenant_user ON auth_person_user (tenant_id, user_id);
 CREATE INDEX IF NOT EXISTS idx_person_user_person ON auth_person_user (person_id);
 CREATE INDEX IF NOT EXISTS idx_person_user_tenant_status ON auth_person_user (tenant_id, link_status);

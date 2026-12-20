@@ -2,10 +2,12 @@
 
 ## 1. 配置总览
 
-多租户相关配置分为两组：
+多租户相关配置包括：
 
 - `nebula.tenant.*`：租户开关、域名解析、表/缓存分类；
 - `nebula.person.*`：平台账号绑定票据与用户名校验。
+- `nebula.web.trusted-proxy-cidrs`：服务端识别转发客户端 IP 时允许信任的代理网段。
+- `VITE_CONTROL_PLANE_URL`：数据平面 Web 构建时使用的控制台入口（完整 HTTPS URL，本地开发允许回环地址的 HTTP）。
 
 ```yaml
 nebula:
@@ -15,7 +17,6 @@ nebula:
     header: X-Tenant-Id
     code-header: X-Tenant-Code
     default-tenant-id: "0194f3c8b6b77c0d91a7d9af9c7d0100"
-    auth-domain: auth.app.example.com
     base-domains:
       - app.example.com
     reserved-subdomains:
@@ -28,17 +29,23 @@ nebula:
       - status
       - api
       - gateway
-    ignore-tables: []
-    ignore-caches:
-      - authSessionCache
-      - bindingTicketCache
-      - oauth2LoginStateCache
-      - oauth2BindStateCache
-      - tenantByDomainCache
   person:
     binding-ticket-ttl-seconds: 600
     username-min-length: 3
     username-max-length: 32
+```
+
+### 1.1 可信反向代理客户端 IP
+
+登录及验证码 IP 限流仅在应用能识别可信客户端地址时有效。默认空列表表示忽略所有转发 IP 头，直接使用
+socket 对端地址。仅将实际入口代理的 CIDR 加入列表；入口代理须覆盖用户自带的 `X-Forwarded-For` 并按连接
+地址生成可信链，应用网络访问也应限制为代理来源。详见[配置规范中的反向代理配置](../../../spec/10-config.md#56-反向代理客户端-ip-配置)。
+
+```yaml
+nebula:
+  web:
+    trusted-proxy-cidrs:
+      - 10.20.0.0/16
 ```
 
 ## 2. `nebula.tenant.*`
@@ -50,8 +57,10 @@ nebula:
 | `header` | `X-Tenant-Id` | 内部请求传播的租户 ID 头，仅用于可信内网 |
 | `code-header` | `X-Tenant-Code` | 匿名请求选择租户的编码头 |
 | `default-tenant-id` | `0194f3c8b6b77c0d91a7d9af9c7d0100` | 默认租户 ID；单租户下所有请求与写入都归属该租户，多租户下用于启动期和平台级操作 |
-| `auth-domain` | 无 | 平台账号中心域名，如 `auth.app.example.com` |
 | `base-domains` | 空 | 允许的租户基础域列表，用于 Host 子域名解析 |
+| `entry-url-template` | 未配置 | 邀请等邮件中的企业入口；支持 `{code}` 和 `{domain}`，留空时根据主域名或基础域拼装 |
+| `entry-scheme` / `entry-port` | `https` / 协议默认端口 | 未配置入口模板时使用 |
+| `email.*` | `provider=builtin-smtp` | 控制平面邮件，独立于租户 SMTP；可设 `provider=none` 关闭 |
 | `reserved-subdomains` | 内置 9 个 | 保留子域，不能分配给租户 |
 | `ignore-tables` | 空 | 额外按全局表处理的表名 |
 | `tenant-tables` | 空 | 没有实体类的租户表扩展清单；有实体的表通过实现 `TenantScoped` 自动识别 |
@@ -59,7 +68,7 @@ nebula:
 
 ### 2.1 `enabled`
 
-- `false`：不启用租户解析和平台账号绑定，也不启用租户缓存前缀；`TenantContextFilter` 为每个请求设置 `default-tenant-id` 上下文，租户拦截器仍然注册，所有租户表读写都限定在默认租户，系统租户模板数据不会进入业务查询。
+- `false`：不启用租户解析、强制绑定或租户缓存前缀；普通租户表访问仍由租户拦截器限定在默认租户，不混入平台配置行。
 - `true`：启用完整链路；平台账号层自动启用，租户登录必须完成绑定；缺少租户上下文的后台写入直接失败，不回退默认租户。
 
 这是部署级开关，不是运行时热切换开关。数据库结构必须先按多租户版本初始化。
@@ -83,21 +92,17 @@ nebula:
 
 通常配置一个基础域，配合通配证书 `*.app.example.com`。
 
-### 2.4 `auth-domain`
-
-平台账号中心域名，Web 端用它判断当前是否在平台域。默认保留子域中包含 `auth`，因此该域名不会被解析为租户。
-
-### 2.5 `default-tenant-id`
+### 2.4 `default-tenant-id`
 
 - 必填；单租户模式下所有请求、后台任务和写入都由 `TenantIdResolver` 解析到该值；
 - 数据库的 `tenant_id` 列没有 DEFAULT，值只来自租户上下文或该配置；
 - 启动时校验该 ID 对应的 `auth_tenant` 行存在且状态为 `ACTIVE`；
 - 多租户模式下用于启动期、平台级操作和显式 `TenantContext.runAs(defaultTenantId)`，普通请求仍以会话/域名租户为准；
-- 新建租户的模板来自代码内置模板与 `auth_tenant_template`，平台默认配置写在 `tenant_id='0'`，平台管理员归属默认租户；
-- `PlatformAdminGuard` 要求当前租户等于该值，否则平台管理接口返回 `19014`；
-- 默认租户不能暂停、不能删除（`19021`）。
+- 新建租户的模板来自代码内置模板与 `auth_tenant_template`；平台默认配置在 `tenant_id='0'`；
+- 控制平面会话不绑定租户，`PlatformAdminGuard` 不比较默认租户 ID；
+- 默认租户不能暂停、不能删除（`19022`）。
 
-### 2.6 平台层 `'0'`
+### 2.5 平台层 `'0'`
 
 平台默认配置不属于任何租户，统一写在 `tenant_id='0'`（`TenantScopes.PLATFORM`）：
 
@@ -106,9 +111,14 @@ nebula:
 - 读写必须走 `PlatformConfigStore`（内部是 `TenantContext.runAsPlatform`），数据平面接口不得写入平台行；
 - 租户侧看到的是「平台行 + 本租户覆盖」的合并结果，恢复默认就是删掉覆盖行。
 
-`system-tenant-id` 与 `TenantContext.runAsSystem` 已删除，配置文件里不要再写。
+#### 2.5.1 平台作用域的版本边界
 
-### 2.7 `ignore-tables`
+当前版本统一使用 `tenant_id='0'` 表示平台配置作用域，通过 `TenantScopes.PLATFORM` /
+`PlatformConfigStore` 访问；它不是 `auth_tenant`，不能登录，也不能作为 `default-tenant-id`。
+应用配置、环境变量和示例工程均不再提供旧的平台租户配置键。backend 示例必须与发布的
+starter 和初始化 SQL 成套升级，不能混用不同版本的数据库契约。
+
+### 2.6 `ignore-tables`
 
 用于把额外的表按全局表处理，不参与自动租户过滤。适用于：
 
@@ -118,7 +128,7 @@ nebula:
 
 不要把租户表误登记到 `ignore-tables`，否则会绕开自动隔离。
 
-### 2.8 `ignore-caches`
+### 2.7 `ignore-caches`
 
 默认全局缓存包括：
 
@@ -141,7 +151,7 @@ personBindCodeCache
 personBindCodeSendTimestampCache
 ```
 
-这些缓存的 key 本身是高熵一次性值，且读取发生在租户上下文建立之前，必须保持全局命名空间。新增此类缓存时要登记到这里；普通业务缓存不要登记，否则会失去租户隔离。
+这些缓存可能在租户上下文建立前读取，或管理全局身份，需要保持全局命名空间。显式配置 `ignore-caches` 会替换列表而不是追加；自定义时须保留仍在使用的默认项，不要把普通业务缓存加进去。
 
 ## 3. `nebula.person.*`
 
@@ -150,6 +160,7 @@ personBindCodeSendTimestampCache
 | `binding-ticket-ttl-seconds` | `600` | 绑定票据有效期，单位秒 |
 | `username-min-length` | `3` | 平台用户名最小长度 |
 | `username-max-length` | `32` | 平台用户名最大长度 |
+| `password-min-length` / `password-max-length` | `8` / `20` | 平台密码长度范围，与租户登录密码策略独立 |
 
 平台账号层不单独开关，随 `nebula.tenant.enabled=true` 自动启用。
 
@@ -168,28 +179,35 @@ personBindCodeSendTimestampCache
 - `ADMIN` 角色、`ROOT` 组织；
 - user-role、user-org 关联；
 - 菜单、按钮、API 目录与 `ADMIN` 授权；
-- 平台管理员平台账号 `platform_admin`；
-- 平台管理员与默认租户管理员的绑定关系；
-- provider 目录（GitHub、微信 web/mini）。
 
-新建租户按代码内置模板与 `auth_tenant_template` 开通，不复制任何现有租户。模板管理员默认 `admin / 123456`，创建租户时可以通过 `adminUsername` / `adminPassword` / `adminNickname` / `adminEmail` / `adminPhone` 覆盖。
+此外，SQL 单独种入全局 `superadmin`（`auth_person.platform_admin=1`）；它不绑定默认租户。
+
+新建租户按代码内置模板与 `auth_tenant_template` 开通，不复制任何现有租户。创建租户时请显式指定管理员密码，避免使用内置开发默认值；可通过 `adminUsername` / `adminPassword` / `adminNickname` / `adminEmail` 覆盖模板资料。
 
 ## 5. SQL 文件
 
 | 文件 | 说明 |
 | --- | --- |
 | `docs/sql/init/postgresql/01-init-structure.sql` | PostgreSQL 表结构（默认方言，含租户字段与新增表） |
-| `docs/sql/init/postgresql/02-init-data.sql` | PostgreSQL 初始化数据（默认租户、系统租户、平台管理员等） |
+| `docs/sql/init/postgresql/02-init-data.sql` | PostgreSQL 初始化数据（默认租户、平台层 `'0'`、平台管理员等） |
 | `docs/sql/init/mysql/01-init-structure.sql` | MySQL 表结构（可选方言） |
 | `docs/sql/init/mysql/02-init-data.sql` | MySQL 初始化数据（可选方言） |
 
-多租户改造只修改全量初始化 SQL，不提供 `unreleased` 增量迁移脚本，也不做存量数据回填。当前数据库均为开发库，直接删库后执行初始化脚本重建即可。
+全量 SQL 只用于新库。存量库按目标发布版的版本目录执行增量脚本，不能重跑全量初始化，也不能把 `unreleased` 当作生产升级包。
+
+当前 `0.4.0-SNAPSHOT` 主线的 MySQL / PostgreSQL 开发脚本 `14-saas-platform-config.sql`、`15-saas-platform-data-migration.sql`、`16-auth-person-contact-identifiers.sql` 和 `99-verify-saas-platform.sql` 分别用于结构准备、数据迁移、新增全局联系方式列及唯一约束、以及结果校验。`15` 会移动部分 `__system__` 配置行并物理删除旧租户等数据；它使用固定 ID，不涵盖任意自定义旧系统租户 ID。`16` 不回填或自动验证既有联系方式。上线前须按目标版本说明停写、备份并在副本演练。
+
+参数密文迁移不同于 SQL 改 `tenant_id`：当前源码包含 `PlatformParamScopeMigrationRunner`（启动时处理平台行）和 `param.encrypt.scope-migrate`（需显式执行，按 ACTIVE 租户分发）。它们把旧 AAD `paramKey` 改为 `tenantId:paramKey`；需保留可解密旧值的密钥并检查迁移失败项。SQL 执行、应用启动或其他分支有同名脚本，都不能证明目标构建已完成重加密。
 
 ## 6. 配置与部署建议
 
-- **域名与证书**：准备 `*.app.example.com` 通配证书，`auth` 保留子域同时覆盖；
+- **域名与证书**：为租户子域准备 `*.app.example.com` 通配 DNS 与证书；控制平面用自己的域名或端口；
+- **统一登录**：单实例也须配置 Redis；多实例须共用 Redis，以共享登录限流、验证码和一次性交接票据。邮箱验证码使用 `nebula.tenant.email.*`；手机号验证码需要可用的全局短信发送通道。控制台交接使用 `VITE_CONTROL_PLANE_URL`；未配置时仍可从控制台独立登录；
 - **默认租户**：`default-tenant-id` 必须与初始化 SQL 一致；启动时会校验该租户存在且为 `ACTIVE`，不一致直接启动失败；
-- **网关**：外部请求不要透传 `X-Tenant-Id`；匿名请求只允许 `X-Tenant-Code`；
+- **网关**：外部请求不要透传 `X-Tenant-Id`。仓库内置 Gateway 默认同时移除 `X-Tenant-Id`、
+  `X-Tenant-Code` 及身份头，因此经该 Gateway 的匿名企业码登录不会自动到达 Auth；应使用
+  正确的租户子域名/Host，或为企业码入口配置受控的可信路由。不要把“后端支持
+  `X-Tenant-Code`”理解为“默认网关会透传该头”；
 - **反向代理**：确保 Host 正确传递，且只信任可信代理的 `Host` / `X-Forwarded-Host`；
 - **监控**：关注 `TENANT_CONTEXT_MISSING`、租户解析失败、未分类表 WARN、绑定失败率；
 - **备份**：删除租户是软删除，但域名会禁用、关联会撤销；恢复需要单独处理。

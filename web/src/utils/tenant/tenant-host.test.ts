@@ -95,4 +95,12 @@ describe('buildTenantUrl', () => {
     });
     expect(buildTenantUrl({ code: 'delta' })).toBe('http://delta.localhost:5173');
   });
+
+  it('uses the current host as the base domain when selecting from a bare root host', () => {
+    vi.stubGlobal('window', {
+      location: { hostname: 'example.com', port: '', protocol: 'https:' },
+    });
+
+    expect(buildTenantUrl({ code: 'acme' })).toBe('https://acme.example.com');
+  });
 });

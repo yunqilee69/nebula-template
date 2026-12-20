@@ -131,7 +131,7 @@ export function buildTenantUrl(tenant: { code?: string; subdomain?: string }): s
   const subdomain = tenant.subdomain?.trim() || tenant.code?.trim();
   if (!subdomain) return null;
   if (typeof window === 'undefined') return null;
-  const baseDomain = getBaseDomain();
+  const baseDomain = getBaseDomain() ?? window.location.hostname;
   if (!baseDomain) return null;
   const port = window.location.port ? `:${window.location.port}` : '';
   // 平台租户列表返回的 subdomain 已是完整域名，个人企业列表返回的是裸标签。

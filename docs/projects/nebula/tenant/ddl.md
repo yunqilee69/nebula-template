@@ -129,27 +129,25 @@ CREATE TABLE auth_person (
     id CHAR(32) NOT NULL,
     username VARCHAR(64) NOT NULL COMMENT '全局唯一用户名（小写）',
     display_name VARCHAR(100),
-    email VARCHAR(100),
-    email_verified TINYINT(1) NOT NULL DEFAULT 0,
-    phone VARCHAR(32),
-    phone_verified TINYINT(1) NOT NULL DEFAULT 0,
+    email_normalized VARCHAR(254) NULL COMMENT '全局邮箱规范化值（trim + lowercase）',
+    phone_normalized VARCHAR(16) NULL COMMENT '全局手机号规范化值（E.164）',
+    email_verified_at DATETIME NULL,
+    phone_verified_at DATETIME NULL,
     password_hash VARCHAR(100),
     status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE'
         COMMENT 'ACTIVE/DISABLED/LOCKED',
     platform_admin TINYINT(1) NOT NULL DEFAULT 0,
-    recovery_mode VARCHAR(20) NOT NULL DEFAULT 'ADMIN_ONLY'
-        COMMENT 'EMAIL/PHONE/ADMIN_ONLY',
     last_login_time DATETIME,
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     UNIQUE KEY uk_person_username (username),
-    UNIQUE KEY uk_person_email (email),
-    UNIQUE KEY uk_person_phone (phone)
+    UNIQUE KEY uk_person_email_normalized (email_normalized),
+    UNIQUE KEY uk_person_phone_normalized (phone_normalized)
 );
 ```
 
-空的 `email` / `phone` 写 `NULL`，不能写空串，否则会破坏全局唯一键。
+空的 `email_normalized` / `phone_normalized` 写 `NULL`，不能写空串，否则会破坏全局唯一键。只有对应 `email_verified_at` / `phone_verified_at` 非空时，才可作为全局 person OTP 登录标识。当前 Controller 已提供 `/api/auth/person/send-email-code`、`/api/auth/person/send-phone-code`、`/api/auth/person/email-login` 与 `/api/auth/person/phone-login`，多租户启用时接入 person OTP 发送与认证流程；发送验证码仍依赖已配置的发送通道。全局 person 联系方式与租户 `auth_user.email/phone` 工作联系方式分离，不能从工作联系方式、邀请收件人或 OAuth 返回值自动复制或验证。MySQL 初始化表与 PostgreSQL 初始化表使用同名全局唯一索引；未发版迁移应与初始化结构保持一致。
 
 ### 2.4 `auth_person_user`：平台账号-租户账号关联
 
@@ -168,6 +166,7 @@ CREATE TABLE auth_person_user (
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
+    UNIQUE KEY uk_person_tenant (person_id, tenant_id),
     UNIQUE KEY uk_person_user_tenant_user (tenant_id, user_id),
     KEY idx_person_user_person (person_id),
     KEY idx_person_user_tenant_status (tenant_id, link_status)
@@ -177,8 +176,9 @@ CREATE TABLE auth_person_user (
 约束语义：
 
 - `(tenant_id, user_id)` 唯一：一个租户账号最多一条关联；
-- 一个平台账号可以关联多个租户，但同一租户内只能关联一个租户账号；“同一平台账号是否已关联本租户”由业务查询校验，冲突返回 `19018`；
-- 修改关联时更新原记录，不追加第二行。
+- `(person_id, tenant_id)` 唯一：一个平台身份在同一租户最多关联一个租户账号；同一 person 可关联多个不同租户；冲突返回 `19018`；
+- 每种关联最多一行；撤销、恢复或重新绑定均更新既有关联记录，不保留多条历史 link 行；`REVOKED` 记录通过更新恢复，不插入第二行；
+- 两个唯一键分别保证“一个租户账号最多绑定一个 person”和“一个 person 在一个租户最多绑定一个租户账号”。
 
 ### 2.5 `auth_oauth2_provider`：平台 provider 目录
 
@@ -288,7 +288,7 @@ CREATE TABLE auth_tenant_invitation (
 - 所有租户表的联合索引以 `tenant_id` 开头，保证自动追加的租户条件能命中索引；
 - 唯一约束必须包含 `tenant_id`，同名角色、组织、字典、参数可以在不同租户重复存在；
 - 全局表 `auth_person` 的用户名/邮箱/手机号保持全局唯一；
-- 手写 SQL 必须显式写 `tenant_id`，拦截器不会改写；
+- 手写 SQL 必须显式带服务端解析的 `tenant_id`，不依赖拦截器改写；
 - 统计、报表、运维脚本访问租户表时要显式指定租户或用 `TenantContext.ignore` 做全局扫描。
 
 ## 5. 初始化数据
@@ -298,19 +298,18 @@ CREATE TABLE auth_tenant_invitation (
 | 数据 | 说明 |
 | --- | --- |
 | `auth_tenant` 一行 | 默认租户 `0194f3c8b6b77c0d91a7d9af9c7d0100 / default`；平台层 `'0'` 不占 `auth_tenant` 行 |
-| 平台管理员 person | `platform_admin`，`platform_admin=1` |
+| 平台管理员 person | `superadmin`，`platform_admin=1`，不绑定默认租户 |
 | 默认租户管理员 | `auth_user` admin、`ADMIN` 角色、`ROOT` 组织 |
-| 关联 | 平台管理员 person 与默认租户 admin 的 `auth_person_user` |
 | 平台配置行 | 字典、参数、任务定义、通知模板写在 `tenant_id='0'`；开户模板在代码与 `auth_tenant_template` |
 | provider 目录 | GitHub、微信 web/mini |
 | 租户/平台菜单 | 租户设置、租户 OAuth、成员邀请、平台租户管理、平台账号 |
 
 新建租户按代码内置模板与 `auth_tenant_template` 开通。字典、通知、参数运行时读平台行，租户需要不同取值时写覆盖行，不再复制一份。
 
-## 6. 数据库重建说明
+## 6. 新建库与存量升级
 
-- 多租户改造只维护全量初始化 SQL，不提供增量脚本，也不做存量数据回填；
-- 当前仓库的数据库都是开发库，直接删除后执行 `docs/sql/init/{mysql,postgresql}/01-init-structure.sql` 与 `02-init-data.sql` 重建；
+- 新库按后端版本选择 `docs/sql/init/{mysql,postgresql}/01-init-structure.sql` 与 `02-init-data.sql`；
+- 存量库不得重跑全量 SQL；版本匹配和旧 `__system__` 数据迁移见[配置说明](./configuration.md#5-sql-文件)；
 - 单租户模式也必须使用同一套表结构：所有租户表写入默认租户，开启 `enabled=true` 后无需再改表；
 - 不要直接在生产库执行 `ALTER TABLE` 后开启 `enabled=true`，缺少 `auth_person_user` 关联会导致所有租户用户无法登录。
 

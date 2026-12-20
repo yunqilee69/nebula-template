@@ -15,6 +15,10 @@ function createMockAuthService(partial?: Partial<AuthService>): AuthService {
     personLogin: partial?.personLogin ?? vi.fn(),
     phoneLogin: partial?.phoneLogin ?? vi.fn(),
     emailLogin: partial?.emailLogin ?? vi.fn(),
+    unifiedLogin: partial?.unifiedLogin ?? vi.fn(),
+    continueTenantSelection: partial?.continueTenantSelection ?? vi.fn(),
+    sendPersonPhoneCode: partial?.sendPersonPhoneCode ?? vi.fn(),
+    sendPersonEmailCode: partial?.sendPersonEmailCode ?? vi.fn(),
     register: partial?.register ?? vi.fn(),
     sendPhoneCode: partial?.sendPhoneCode ?? vi.fn(),
     sendEmailCode: partial?.sendEmailCode ?? vi.fn(),
@@ -66,6 +70,97 @@ function renderRegisterPage(overrides: { authService?: AuthService; onRegisterSu
 }
 
 describe('RegisterPage', () => {
+  it('registers linked platform identity and requires verified optional contact codes', async () => {
+    const user = userEvent.setup();
+    const register = vi.fn().mockResolvedValue('user-1');
+    const sendPersonPhoneCode = vi.fn().mockResolvedValue(undefined);
+    const sendPersonEmailCode = vi.fn().mockResolvedValue(undefined);
+    const authService = createMockAuthService({
+      getAuthConfig: vi.fn().mockResolvedValue({ ...defaultConfig, tenantEnabled: true }),
+      register,
+      sendPersonPhoneCode,
+      sendPersonEmailCode,
+    });
+
+    renderRegisterPage({ authService });
+
+    await user.type(await screen.findByLabelText('用户名'), 'tenant-alice');
+    await user.type(screen.getByLabelText('密码'), 'tenant-password');
+    await user.type(screen.getByLabelText('确认密码'), 'tenant-password');
+    await user.type(screen.getByLabelText('个人身份用户名'), 'alice');
+    await user.type(screen.getByLabelText('个人身份显示名称'), 'Alice');
+    await user.type(screen.getByLabelText('个人身份密码'), 'platform-password');
+    await user.type(screen.getByLabelText('确认个人身份密码'), 'platform-password');
+    await user.type(screen.getByLabelText('个人手机号'), '13800000000');
+    await user.click(screen.getByRole('button', { name: '发送个人手机验证码' }));
+    await waitFor(() => expect(sendPersonPhoneCode).toHaveBeenCalledWith({
+      phone: '13800000000',
+      purpose: 'REGISTER_CONTACT',
+    }));
+
+    await user.click(screen.getByRole('button', { name: /注\s*册/ }));
+    expect(await screen.findByText('请输入个人手机验证码')).toBeInTheDocument();
+    expect(register).not.toHaveBeenCalled();
+
+    await user.type(screen.getByLabelText('个人手机验证码'), '123456');
+    await user.type(screen.getByLabelText('个人邮箱'), 'alice@example.com');
+    await user.click(screen.getByRole('button', { name: '发送个人邮箱验证码' }));
+    await waitFor(() => expect(sendPersonEmailCode).toHaveBeenCalledWith({
+      email: 'alice@example.com',
+      purpose: 'REGISTER_CONTACT',
+    }));
+    await user.type(screen.getByLabelText('个人邮箱验证码'), '654321');
+    await user.click(screen.getByRole('button', { name: /注\s*册/ }));
+
+    await waitFor(() => expect(register).toHaveBeenCalledWith({
+      username: 'tenant-alice',
+      password: 'tenant-password',
+      platformUsername: 'alice',
+      platformDisplayName: 'Alice',
+      platformPassword: 'platform-password',
+      personalPhone: '13800000000',
+      personalPhoneCode: '123456',
+      personalEmail: 'alice@example.com',
+      personalEmailCode: '654321',
+    }));
+  });
+
+  it.each([
+    ['shorter than the tenant minimum', 'short'],
+    ['longer than the tenant maximum', 'platform-password-over-limit'],
+  ])('does not apply tenant password bounds to a platform password %s', async (_description, platformPassword) => {
+    const user = userEvent.setup();
+    const register = vi.fn().mockResolvedValue('user-1');
+    const authService = createMockAuthService({
+      getAuthConfig: vi.fn().mockResolvedValue({
+        ...defaultConfig,
+        tenantEnabled: true,
+        usernamePasswordMinLength: 8,
+        usernamePasswordMaxLength: 12,
+      }),
+      register,
+    });
+
+    renderRegisterPage({ authService });
+
+    await user.type(await screen.findByLabelText('用户名'), 'tenant-alice');
+    await user.type(screen.getByLabelText('密码'), 'tenant-pass');
+    await user.type(screen.getByLabelText('确认密码'), 'tenant-pass');
+    await user.type(screen.getByLabelText('个人身份用户名'), 'alice');
+    await user.type(screen.getByLabelText('个人身份显示名称'), 'Alice');
+    await user.type(screen.getByLabelText('个人身份密码'), platformPassword);
+    await user.type(screen.getByLabelText('确认个人身份密码'), platformPassword);
+    await user.click(screen.getByRole('button', { name: /注\s*册/ }));
+
+    await waitFor(() => expect(register).toHaveBeenCalledWith(expect.objectContaining({
+      username: 'tenant-alice',
+      password: 'tenant-pass',
+      platformUsername: 'alice',
+      platformDisplayName: 'Alice',
+      platformPassword,
+    })));
+  });
+
   it('shows alert when usernameRegisterAllowed is false', async () => {
     const authService = createMockAuthService({
       getAuthConfig: vi.fn().mockResolvedValue({

@@ -38,7 +38,11 @@ function createMockAuthService(partial?: Partial<AuthService>): AuthService {
     personLogin: partial?.personLogin ?? vi.fn(),
     phoneLogin: partial?.phoneLogin ?? vi.fn(),
     emailLogin: partial?.emailLogin ?? vi.fn(),
+    personPhoneLogin: partial?.personPhoneLogin,
+    personEmailLogin: partial?.personEmailLogin,
     register: partial?.register ?? vi.fn(),
+    sendPersonPhoneCode: partial?.sendPersonPhoneCode,
+    sendPersonEmailCode: partial?.sendPersonEmailCode,
     sendPhoneCode: partial?.sendPhoneCode ?? vi.fn(),
     sendEmailCode: partial?.sendEmailCode ?? vi.fn(),
     sendForgotPasswordCode: partial?.sendForgotPasswordCode ?? vi.fn(),
@@ -218,6 +222,29 @@ describe('LoginPage', () => {
     expect(screen.getByRole('tab', { name: '账号密码登录' })).toHaveAttribute('aria-selected', 'true');
   });
 
+  it('keeps the primary username login form unchanged when the unified methods are absent', async () => {
+    const user = userEvent.setup();
+    const authService = createPasswordLoginAuthService();
+    renderLoginPage({ authService });
+
+    expect(await screen.findByLabelText('用户名')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('用户名'), 'admin');
+    await user.type(screen.getByLabelText('密码'), 'password123');
+    await user.click(screen.getByRole('button', { name: /^登\s*录$/ }));
+
+    await waitFor(() => expect(authService.login).toHaveBeenCalledWith({ username: 'admin', password: 'password123' }));
+  });
+
+  it('offers a separate unified login link in tenant mode', async () => {
+    const authService = createMockAuthService({
+      getAuthConfig: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true }),
+    });
+    renderLoginPage({ authService });
+
+    expect(await screen.findByLabelText('用户名')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '统一身份登录' })).toHaveAttribute('href', '/login/unified');
+  });
+
   it('offers a separate platform account login method in tenant mode', async () => {
     const user = userEvent.setup();
     const authService = createMockAuthService({
@@ -257,6 +284,118 @@ describe('LoginPage', () => {
     expect(await screen.findByLabelText('用户名')).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: '平台账号登录' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '平台账号登录' })).not.toBeInTheDocument();
+  });
+
+  it('uses global person phone OTP login in tenant mode and persists only a session', async () => {
+    const user = userEvent.setup();
+    const personPhoneLogin = vi.fn().mockResolvedValue({ ...loginResp, flowStatus: 'SESSION' });
+    const sendPersonPhoneCode = vi.fn().mockResolvedValue(undefined);
+    const phoneLogin = vi.fn().mockResolvedValue(loginResp);
+    const sendPhoneCode = vi.fn().mockResolvedValue(undefined);
+    const authService = createMockAuthService({
+      getAuthConfig: vi.fn().mockResolvedValue({ ...fullConfig, tenantEnabled: true }),
+      personPhoneLogin,
+      sendPersonPhoneCode,
+      phoneLogin,
+      sendPhoneCode,
+    });
+
+    renderLoginPage({ authService });
+
+    await user.click(await screen.findByRole('tab', { name: '手机号登录' }));
+    await user.type(screen.getByLabelText('手机号'), '13800000000');
+    await user.click(screen.getByRole('button', { name: '发送验证码' }));
+    await waitFor(() => {
+      expect(sendPersonPhoneCode).toHaveBeenCalledWith({ phone: '13800000000', purpose: 'PERSON_LOGIN' });
+    });
+    await user.type(screen.getByLabelText('验证码'), '123456');
+    await user.click(screen.getByRole('button', { name: /^登\s*录$/ }));
+
+    await waitFor(() => {
+      expect(personPhoneLogin).toHaveBeenCalledWith({ phone: '13800000000', code: '123456' });
+    });
+    expect(sendPhoneCode).not.toHaveBeenCalled();
+    expect(phoneLogin).not.toHaveBeenCalled();
+    expect(saveAuthTokens).toHaveBeenCalledWith(expect.objectContaining({ flowStatus: 'SESSION' }), { persist: true });
+  });
+
+  it('uses global person email OTP login in tenant mode and persists only a session', async () => {
+    const user = userEvent.setup();
+    const personEmailLogin = vi.fn().mockResolvedValue({ ...loginResp, flowStatus: 'SESSION' });
+    const sendPersonEmailCode = vi.fn().mockResolvedValue(undefined);
+    const emailLogin = vi.fn().mockResolvedValue(loginResp);
+    const sendEmailCode = vi.fn().mockResolvedValue(undefined);
+    const authService = createMockAuthService({
+      getAuthConfig: vi.fn().mockResolvedValue({ ...fullConfig, tenantEnabled: true }),
+      personEmailLogin,
+      sendPersonEmailCode,
+      emailLogin,
+      sendEmailCode,
+    });
+
+    renderLoginPage({ authService });
+
+    await screen.findByLabelText('用户名');
+    await user.click(screen.getByRole('button', { name: '邮箱登录' }));
+    await user.type(screen.getByLabelText('邮箱'), 'alice@example.com');
+    await user.click(screen.getByRole('button', { name: '发送验证码' }));
+    await waitFor(() => {
+      expect(sendPersonEmailCode).toHaveBeenCalledWith({ email: 'alice@example.com', purpose: 'PERSON_LOGIN' });
+    });
+    await user.type(screen.getByLabelText('验证码'), '654321');
+    await user.click(screen.getByRole('button', { name: /^登\s*录$/ }));
+
+    await waitFor(() => {
+      expect(personEmailLogin).toHaveBeenCalledWith({ email: 'alice@example.com', code: '654321' });
+    });
+    expect(sendEmailCode).not.toHaveBeenCalled();
+    expect(emailLogin).not.toHaveBeenCalled();
+    expect(saveAuthTokens).toHaveBeenCalledWith(expect.objectContaining({ flowStatus: 'SESSION' }), { persist: true });
+  });
+
+  it('does not persist tenant person phone login results without a SESSION flow', async () => {
+    const user = userEvent.setup();
+    const personPhoneLogin = vi.fn().mockResolvedValue({ ...loginResp, flowStatus: 'TENANT_SELECTION' });
+    const authService = createMockAuthService({
+      getAuthConfig: vi.fn().mockResolvedValue({ ...fullConfig, tenantEnabled: true }),
+      personPhoneLogin,
+      sendPersonPhoneCode: vi.fn().mockResolvedValue(undefined),
+    });
+
+    renderLoginPage({ authService });
+
+    await user.click(await screen.findByRole('tab', { name: '手机号登录' }));
+    await user.type(screen.getByLabelText('手机号'), '13800000000');
+    await user.type(screen.getByLabelText('验证码'), '123456');
+    await user.click(screen.getByRole('button', { name: /^登\s*录$/ }));
+
+    await waitFor(() => {
+      expect(personPhoneLogin).toHaveBeenCalledWith({ phone: '13800000000', code: '123456' });
+    });
+    expect(saveAuthTokens).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when tenant person phone OTP APIs are unavailable', async () => {
+    const user = userEvent.setup();
+    const phoneLogin = vi.fn().mockResolvedValue(loginResp);
+    const sendPhoneCode = vi.fn().mockResolvedValue(undefined);
+    const authService = createMockAuthService({
+      getAuthConfig: vi.fn().mockResolvedValue({ ...fullConfig, tenantEnabled: true }),
+      personPhoneLogin: undefined,
+      sendPersonPhoneCode: undefined,
+      phoneLogin,
+      sendPhoneCode,
+    });
+
+    renderLoginPage({ authService });
+
+    await user.click(await screen.findByRole('tab', { name: '手机号登录' }));
+
+    expect(screen.getByRole('button', { name: '发送验证码' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^登\s*录$/ })).toBeDisabled();
+    expect(screen.getByText('手机号验证码登录暂不可用，请联系管理员。')).toBeInTheDocument();
+    expect(phoneLogin).not.toHaveBeenCalled();
+    expect(sendPhoneCode).not.toHaveBeenCalled();
   });
 
   it('renders extra login badges from NebulaProvider loginBadge.extraLoginBadges', async () => {

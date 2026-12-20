@@ -3,13 +3,31 @@ import { Alert, Button, Form, Input, Typography } from 'antd';
 import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/auth/auth-context';
+import {
+  claimPlatformHandoffTicket,
+  getCapturedPlatformHandoffTicket,
+} from '@/lib/platform-handoff';
 import type { LoginRequest } from '@/types';
 
 export function LoginPage() {
-  const { status, user, login } = useAuth();
+  const { status, user, login, loginWithPlatformHandoff } = useAuth();
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [handoffTicket, setHandoffTicket] = useState(getCapturedPlatformHandoffTicket);
+
+  const acceptPlatformHandoff = () => {
+    if (submitting || status !== 'anonymous' || !handoffTicket || !claimPlatformHandoffTicket(handoffTicket)) return;
+    setHandoffTicket(null);
+    setSubmitting(true);
+    setError(null);
+    void loginWithPlatformHandoff(handoffTicket)
+      .then(() => navigate('/', { replace: true }))
+      .catch((caught) => {
+        setError(caught instanceof Error ? caught.message : '平台会话交接失败，请返回统一登录页重试。');
+      })
+      .finally(() => setSubmitting(false));
+  };
 
   if (status === 'booting') {
     return (
@@ -25,6 +43,7 @@ export function LoginPage() {
   }
 
   const submit = async (values: LoginRequest) => {
+    if (submitting) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -69,6 +88,21 @@ export function LoginPage() {
           </div>
 
           {error ? <Alert type="error" showIcon title={error} className="control-login__alert" /> : null}
+
+          {handoffTicket ? (
+            <Alert
+              type="info"
+              showIcon
+              title="收到统一登录交接请求"
+              description="仅当您刚刚从统一登录页选择进入控制台时才继续。"
+              action={(
+                <Button type="primary" loading={submitting} onClick={acceptPlatformHandoff}>
+                  继续进入控制台
+                </Button>
+              )}
+              className="control-login__alert"
+            />
+          ) : null}
 
           <Form<LoginRequest> layout="vertical" size="large" onFinish={submit} autoComplete="off">
             <Form.Item

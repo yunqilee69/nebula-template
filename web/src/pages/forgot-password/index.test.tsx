@@ -9,6 +9,9 @@ import { ForgotPasswordPage } from './index';
 
 vi.mock('@/utils/auth/token-session', () => ({
   saveAuthTokens: vi.fn(),
+  getStoredAccessToken: vi.fn(() => null),
+  getStoredRefreshToken: vi.fn(() => null),
+  clearAuthTokens: vi.fn(),
 }));
 
 function createMockAuthService(partial?: Partial<AuthService>): AuthService {

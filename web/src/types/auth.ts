@@ -173,6 +173,15 @@ export interface LoginResp {
   refreshToken?: string;
   accessTokenExpiresIn?: number;
   refreshTokenExpiresIn?: number;
+  /** 统一身份登录的会话分流结果；旧租户登录响应不包含此字段。 */
+  flowStatus?: 'SESSION' | 'TENANT_SELECTION' | 'PLATFORM_SESSION';
+  selectionTicket?: string;
+  /** selection ticket 的秒级有效期。 */
+  expiresIn?: number;
+  platformHandoffTicket?: string;
+  tenants?: UnifiedLoginTenant[];
+  tenantId?: string;
+  tenantName?: string;
   bindingRequired?: boolean;
   bindingReason?: 'NO_LINK' | 'LINK_PENDING' | 'LINK_REVOKED';
   linkStatus?: 'NONE' | 'PENDING' | 'REVOKED';
@@ -181,6 +190,27 @@ export interface LoginResp {
   tenantCode?: string;
   proposedUsername?: string;
   proposedDisplayName?: string;
+}
+
+export interface UnifiedLoginTenant {
+  tenantId: string;
+  code: string;
+  name: string;
+  primaryDomain?: string;
+}
+
+export interface UnifiedLoginReq {
+  identifier: string;
+  password: string;
+}
+
+export interface PersonPhoneLoginReq extends PhoneLoginReq {}
+
+export interface PersonEmailLoginReq extends EmailLoginReq {}
+
+export interface ContinueTenantSelectionReq {
+  selectionTicket: string;
+  tenantId: string;
 }
 
 export interface CompleteBindingReq {
@@ -285,6 +315,23 @@ export interface RegisterReq {
   nickname?: string;
   phone?: string;
   email?: string;
+  platformUsername?: string;
+  platformDisplayName?: string;
+  platformPassword?: string;
+  personalPhone?: string;
+  personalPhoneCode?: string;
+  personalEmail?: string;
+  personalEmailCode?: string;
+}
+
+export interface SendPersonPhoneCodeReq {
+  phone: string;
+  purpose: 'REGISTER_CONTACT' | 'PERSON_LOGIN';
+}
+
+export interface SendPersonEmailCodeReq {
+  email: string;
+  purpose: 'REGISTER_CONTACT' | 'PERSON_LOGIN';
 }
 
 export interface PhoneLoginReq {

@@ -72,6 +72,10 @@ CREATE TABLE IF NOT EXISTS auth_person (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
     username VARCHAR(64) NOT NULL COMMENT '全局唯一用户名（小写）',
     display_name VARCHAR(100) COMMENT '展示名',
+    email_normalized VARCHAR(254) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '全局邮箱规范化值（trim + lowercase）',
+    phone_normalized VARCHAR(16) DEFAULT NULL COMMENT '全局手机号规范化值（E.164）',
+    email_verified_at DATETIME DEFAULT NULL COMMENT '邮箱验证时间',
+    phone_verified_at DATETIME DEFAULT NULL COMMENT '手机号验证时间',
     password_hash VARCHAR(100) COMMENT '密码哈希',
     status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE' COMMENT '状态：ACTIVE/DISABLED/LOCKED',
     platform_admin TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否平台管理员',
@@ -79,7 +83,9 @@ CREATE TABLE IF NOT EXISTS auth_person (
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
-    UNIQUE KEY uk_person_username (username)
+    UNIQUE KEY uk_person_username (username),
+    UNIQUE KEY uk_person_email_normalized (email_normalized),
+    UNIQUE KEY uk_person_phone_normalized (phone_normalized)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='平台账号表';
 
 CREATE TABLE IF NOT EXISTS auth_person_user (
@@ -94,6 +100,7 @@ CREATE TABLE IF NOT EXISTS auth_person_user (
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
+    UNIQUE KEY uk_person_tenant (person_id, tenant_id),
     UNIQUE KEY uk_person_user_tenant_user (tenant_id, user_id),
     KEY idx_person_user_person (person_id),
     KEY idx_person_user_tenant_status (tenant_id, link_status)

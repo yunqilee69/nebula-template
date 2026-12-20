@@ -12,6 +12,9 @@ Nebula 的多租户不是简单地给每张表加一个 `tenant_id`，而是把�
 
 多租户默认关闭。`nebula.tenant.enabled=false` 时不启用租户解析、租户选择和平台账号绑定，但租户拦截器仍然生效，所有租户表读写都限定在默认租户；开启后平台账号层随之启用，并强制绑定。
 
+> **不要混淆平台层与历史系统租户。** 当前实现用 `tenant_id='0'` 保存平台默认配置，
+> 平台配置作用域使用 `tenant_id='0'`，不存在可登录的平台租户。
+
 ## 2. 核心概念
 
 | 概念 | 载体 | 说明 |
@@ -24,7 +27,7 @@ Nebula 的多租户不是简单地给每张表加一个 `tenant_id`，而是把�
 | 平台账号-租户账号关联 | `auth_person_user` | `PENDING / ACTIVE / REVOKED` 三种状态 |
 | 平台层 | `tenant_id = '0'`（`TenantScopes.PLATFORM`） | 只存平台默认配置，不是 `auth_tenant` 行，不能登录 |
 | 默认租户 | 初始化数据固定 ID，`code = default` | 第一个真实客户租户；单租户模式下所有请求都归属这里 |
-| 主租户 | 默认租户 | 平台级配置（验证码通道、存储后端）与平台管理员归属该租户 |
+| 控制平面 | `control/`、`PLATFORM` 会话 | 超级管理员管理企业和全局用户；与业务租户、默认租户和平台配置作用域分别独立 |
 
 ## 3. 身份模型
 
@@ -53,7 +56,7 @@ erDiagram
 | --- | --- |
 | 数据库 | `tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '')`，无 DEFAULT；查询由 `TenantLineInnerInterceptor` 追加条件，写入由服务端显式赋值 |
 | 实体 | 租户表实体继承 `TenantBaseEntity` 或实现 `TenantScoped`；插入时由 `TenantIdResolver` 显式填充 `tenant_id`，数据库无 DEFAULT |
-| 缓存 | 未登记为全局的缓存自动加 `{tenantId}:` 前缀 |
+| 缓存 | 多租户模式下，未登记为全局的缓存按已建立的租户上下文加 `{tenantId}::` 前缀 |
 | 线程上下文 | `TenantContext`（ThreadLocal）；异步执行器显式传播 |
 | 领域事件 | 事件 envelope 携带 `tenantId`，消费前 `TenantContext.runAs` |
 | Outbox | 扫描使用 `TenantContext.ignore`，逐条按事件租户恢复上下文 |
@@ -95,7 +98,7 @@ erDiagram
 | `nebula.tenant.enabled=false` | 不启用租户解析、租户缓存前缀和平台账号绑定；租户拦截器仍注册，读写限定默认租户 |
 | `nebula.tenant.enabled=true` | 启用租户解析、数据隔离、强制绑定；平台账号层自动启用 |
 
-开启前请先阅读 [配置说明](./configuration.md) 与 [建表与数据模型](./ddl.md)；关闭状态与开启状态的数据结构不同，切换不是运行时开关。
+两种模式使用同一套当前版本表结构。开启前请阅读 [配置说明](./configuration.md) 与 [建表与数据模型](./ddl.md)，并验证已有用户的绑定流程；切换不是运行时热开关。
 
 ## 8. 相关文档
 

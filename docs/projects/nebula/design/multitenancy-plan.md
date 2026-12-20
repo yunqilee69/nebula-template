@@ -8,7 +8,7 @@
 >
 > 2026-10 租户字段契约：所有租户表 `tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '')`，数据库不设 DEFAULT；写入统一由 `TenantIdResolver` 解析（当前上下文 → 单租户默认租户 → 多租户缺失即失败）。本文中“数据库默认租户承接”“插入自动补齐”等历史描述按此契约理解。
 >
-> 2026-07 平台层：`__system__` 系统租户、`system-tenant-id` 和 `TenantContext.runAsSystem` 已删除。平台默认配置写在 `tenant_id='0'`（`TenantScopes.PLATFORM`），经 `PlatformConfigStore` 读写。下文里“系统租户 / 从系统租户复制”是历史步骤，不要再实现。
+> 2026-07 平台层：历史模板租户已移除。平台默认配置写在 `tenant_id='0'`（`TenantScopes.PLATFORM`），经 `PlatformConfigStore` 读写。下文中保留的旧模板租户描述仅用于迁移追溯，不是当前实现。
 
 ---
 
@@ -1287,9 +1287,7 @@ nebula:
     enabled: ${NEBULA_TENANT_ENABLED:false}
     strict: true
     base-domains: ${NEBULA_TENANT_BASE_DOMAINS:app.example.com}
-    auth-domain: ${NEBULA_TENANT_AUTH_DOMAIN:auth.app.example.com}
     default-tenant-id: ${NEBULA_TENANT_DEFAULT_ID:...}
-    system-tenant-id: ${NEBULA_TENANT_SYSTEM_ID:...}
   person:
     binding-ticket-ttl-seconds: 600
 ```

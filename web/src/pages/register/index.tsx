@@ -1,4 +1,4 @@
-import { Alert, Button, Flex, Form, Input, Spin, Typography } from 'antd';
+import { Alert, Button, Flex, Form, Input, Spin, Typography, type FormInstance } from 'antd';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useNebulaLoginBadge } from '@/providers/login-badge-provider';
@@ -10,6 +10,7 @@ import { resolveTenantHost, saveTenantCode } from '@/utils/tenant/tenant-host';
 
 interface RegisterFormValues extends RegisterReq {
   confirmPassword: string;
+  confirmPlatformPassword?: string;
 }
 
 const authConfigErrorDescription = '请稍后重试，或联系管理员检查认证配置。';
@@ -23,6 +24,24 @@ export function RegisterPage() {
   const [tenantError, setTenantError] = useState<string | null>(null);
   const [configReloadKey, setConfigReloadKey] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const [form] = Form.useForm<RegisterFormValues>();
+  const [sendingPhoneCode, setSendingPhoneCode] = useState(false);
+  const [sendingEmailCode, setSendingEmailCode] = useState(false);
+  const [phoneCountdown, setPhoneCountdown] = useState(0);
+  const [emailCountdown, setEmailCountdown] = useState(0);
+  const [codeError, setCodeError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (phoneCountdown <= 0) return;
+    const timer = window.setTimeout(() => setPhoneCountdown((value) => Math.max(0, value - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [phoneCountdown]);
+
+  useEffect(() => {
+    if (emailCountdown <= 0) return;
+    const timer = window.setTimeout(() => setEmailCountdown((value) => Math.max(0, value - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [emailCountdown]);
 
   useEffect(() => {
     if (!loginBadge.authService) {
@@ -117,7 +136,7 @@ export function RegisterPage() {
     );
   }
 
-  const handleSubmit = async ({ confirmPassword, ...values }: RegisterFormValues) => {
+  const handleSubmit = async ({ confirmPassword: _confirmPassword, confirmPlatformPassword: _confirmPlatformPassword, ...values }: RegisterFormValues) => {
     setSubmitting(true);
     try {
       await loginBadge.authService?.register(values);
@@ -132,9 +151,40 @@ export function RegisterPage() {
     }
   };
 
+  const handleSendContactCode = async (channel: 'phone' | 'email') => {
+    const authService = loginBadge.authService;
+    if (!authService) return;
+    const field = channel === 'phone' ? 'personalPhone' : 'personalEmail';
+    const value = String(form.getFieldValue(field) ?? '').trim();
+    if (!value) {
+      await form.validateFields([field]);
+      return;
+    }
+    const sendPhone = authService.sendPersonPhoneCode;
+    const sendEmail = authService.sendPersonEmailCode;
+    if ((channel === 'phone' && !sendPhone) || (channel === 'email' && !sendEmail)) return;
+    const setSending = channel === 'phone' ? setSendingPhoneCode : setSendingEmailCode;
+    const setCountdown = channel === 'phone' ? setPhoneCountdown : setEmailCountdown;
+    setSending(true);
+    setCodeError(null);
+    try {
+      if (channel === 'phone') {
+        await sendPhone?.({ phone: value, purpose: 'REGISTER_CONTACT' });
+      } else {
+        await sendEmail?.({ email: value, purpose: 'REGISTER_CONTACT' });
+      }
+      setCountdown(config?.phoneSendIntervalSeconds ?? 60);
+    } catch {
+      setCodeError('验证码发送失败，请稍后重试。');
+    } finally {
+      setSending(false);
+    }
+  };
+
   return (
     <AuthShell>
-      <Form<RegisterFormValues> layout="vertical" onFinish={handleSubmit}>
+      <Form<RegisterFormValues> form={form} layout="vertical" onFinish={handleSubmit}>
+        {codeError ? <Alert type="error" showIcon title={codeError} /> : null}
         <Form.Item label="用户名" name="username" rules={[{ required: true, message: '请输入用户名' }]}>
           <Input />
         </Form.Item>
@@ -153,6 +203,71 @@ export function RegisterPage() {
         >
           <Input.Password />
         </Form.Item>
+        {config?.tenantEnabled ? (
+          <>
+            <Typography.Title level={5}>普通身份账号</Typography.Title>
+            <Typography.Text type="secondary">注册后可使用此身份在统一登录入口进入已关联企业。</Typography.Text>
+            <Form.Item label="个人身份用户名" name="platformUsername" rules={[{ required: true, message: '请输入个人身份用户名' }]}>
+              <Input autoComplete="username" />
+            </Form.Item>
+            <Form.Item label="个人身份显示名称" name="platformDisplayName" rules={[{ required: true, message: '请输入个人身份显示名称' }]}>
+              <Input autoComplete="name" />
+            </Form.Item>
+            <Form.Item
+              label="个人身份密码"
+              name="platformPassword"
+              rules={[
+                { required: true, message: '请输入个人身份密码' },
+              ]}
+            >
+              <Input.Password autoComplete="new-password" />
+            </Form.Item>
+            <Form.Item
+              label="确认个人身份密码"
+              name="confirmPlatformPassword"
+              dependencies={['platformPassword']}
+              rules={[
+                { required: true, message: '请再次输入个人身份密码' },
+                ({ getFieldValue }) => ({
+                  validator(_, value) {
+                    if (!value || getFieldValue('platformPassword') === value) return Promise.resolve();
+                    return Promise.reject(new Error('两次个人身份密码不一致'));
+                  },
+                }),
+              ]}
+            >
+              <Input.Password autoComplete="new-password" />
+            </Form.Item>
+            <Typography.Title level={5}>个人联系方式（可选）</Typography.Title>
+            <Typography.Text type="secondary">填写联系方式时，需通过验证码验证后才会关联到普通身份。</Typography.Text>
+            <ContactCodeField
+              form={form}
+              field="personalPhone"
+              codeField="personalPhoneCode"
+              label="个人手机号"
+              codeLabel="个人手机验证码"
+              placeholder="仅填写个人手机号"
+              sending={sendingPhoneCode}
+              countdown={phoneCountdown}
+              buttonLabel="发送个人手机验证码"
+              onSend={() => handleSendContactCode('phone')}
+              rules={[{ pattern: /^\+?[\d\s()-]{6,20}$/, message: '请输入有效手机号' }]}
+            />
+            <ContactCodeField
+              form={form}
+              field="personalEmail"
+              codeField="personalEmailCode"
+              label="个人邮箱"
+              codeLabel="个人邮箱验证码"
+              placeholder="仅填写个人邮箱"
+              sending={sendingEmailCode}
+              countdown={emailCountdown}
+              buttonLabel="发送个人邮箱验证码"
+              onSend={() => handleSendContactCode('email')}
+              rules={[{ type: 'email', message: '请输入有效邮箱' }]}
+            />
+          </>
+        ) : null}
         <Form.Item
           label="确认密码"
           name="confirmPassword"
@@ -187,5 +302,72 @@ export function RegisterPage() {
         </Flex>
       )}
     </AuthShell>
+  );
+}
+
+interface ContactCodeFieldProps {
+  form: FormInstance<RegisterFormValues>;
+  field: 'personalPhone' | 'personalEmail';
+  codeField: 'personalPhoneCode' | 'personalEmailCode';
+  label: string;
+  codeLabel: string;
+  placeholder: string;
+  sending: boolean;
+  countdown: number;
+  buttonLabel: string;
+  onSend: () => void;
+  rules: NonNullable<Parameters<typeof Form.Item>[0]['rules']>;
+}
+
+function ContactCodeField({
+  form,
+  field,
+  codeField,
+  label,
+  codeLabel,
+  placeholder,
+  sending,
+  countdown,
+  buttonLabel,
+  onSend,
+  rules,
+}: ContactCodeFieldProps) {
+  return (
+    <>
+      <Form.Item label={label} name={field} rules={rules}>
+        <Input placeholder={placeholder} />
+      </Form.Item>
+      <Form.Item
+        label={codeLabel}
+        name={codeField}
+        dependencies={[field]}
+        rules={[
+          ({ getFieldValue }) => ({
+            validator(_, value) {
+              const contactValue = getFieldValue(field);
+              if (!contactValue && !value) return Promise.resolve();
+              if (!contactValue) return Promise.reject(new Error(`请先填写${label}`));
+              if (!value) return Promise.reject(new Error(`请输入${codeLabel}`));
+              return Promise.resolve();
+            },
+          }),
+        ]}
+      >
+        <Input
+          placeholder={codeLabel}
+          addonAfter={(
+            <Button
+              type="link"
+              size="small"
+              disabled={sending || countdown > 0}
+              loading={sending}
+              onClick={() => void onSend()}
+            >
+              {countdown > 0 ? `${countdown}s` : buttonLabel}
+            </Button>
+          )}
+        />
+      </Form.Item>
+    </>
   );
 }

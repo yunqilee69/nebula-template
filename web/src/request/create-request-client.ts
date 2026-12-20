@@ -9,6 +9,8 @@ interface RetriableRequestConfig extends InternalAxiosRequestConfig {
   _nebulaRetry?: boolean;
   _nebulaSkipAuthRefresh?: boolean;
   _nebulaSilent?: boolean;
+  _nebulaAnonymous?: boolean;
+  _nebulaKeepTenantCode?: boolean;
 }
 
 interface ApiResultPayload {
@@ -140,13 +142,23 @@ export function createRequestClient(options: RequestClientOptions = {}) {
       return config;
     }
 
-    const token = options.getToken?.();
-    if (token) {
-      headers.set('Authorization', `Bearer ${token}`);
+    if (retriableConfig._nebulaAnonymous) {
+      headers.delete('Authorization');
+      if (!retriableConfig._nebulaKeepTenantCode) headers.delete(TENANT_CODE_HEADER);
+      else {
+        headers.delete(TENANT_CODE_HEADER);
+        const tenantCode = options.getTenantCode?.();
+        if (tenantCode) headers.set(TENANT_CODE_HEADER, tenantCode);
+      }
     } else {
-      const tenantCode = options.getTenantCode?.();
-      if (tenantCode) {
-        headers.set(TENANT_CODE_HEADER, tenantCode);
+      const token = options.getToken?.();
+      if (token) {
+        headers.set('Authorization', `Bearer ${token}`);
+      } else {
+        const tenantCode = options.getTenantCode?.();
+        if (tenantCode) {
+          headers.set(TENANT_CODE_HEADER, tenantCode);
+        }
       }
     }
 
@@ -195,9 +207,9 @@ export function createRequestClient(options: RequestClientOptions = {}) {
         return Promise.reject(error);
       }
 
-      if (!options.refreshToken || !originalConfig || originalConfig._nebulaRetry || originalConfig._nebulaSkipAuthRefresh) {
+      if (!options.refreshToken || !originalConfig || originalConfig._nebulaRetry || originalConfig._nebulaSkipAuthRefresh || originalConfig._nebulaAnonymous) {
         if (!silent) {
-          options.onUnauthorized?.();
+          if (!originalConfig?._nebulaAnonymous) options.onUnauthorized?.();
           options.onError?.(error);
         }
         return Promise.reject(error);

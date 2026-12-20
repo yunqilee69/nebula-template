@@ -28,6 +28,12 @@ import type {
   WechatWebPrepareReq,
   WechatWebPrepareResp,
   WechatWebStatusResp,
+  UnifiedLoginReq,
+  ContinueTenantSelectionReq,
+  SendPersonPhoneCodeReq,
+  SendPersonEmailCodeReq,
+  PersonPhoneLoginReq,
+  PersonEmailLoginReq,
 } from '@/types/auth';
 
 export interface AuthService {
@@ -37,7 +43,13 @@ export interface AuthService {
   personLogin: (data: LoginReq) => Promise<LoginResp>;
   phoneLogin: (data: PhoneLoginReq) => Promise<LoginResp>;
   emailLogin: (data: EmailLoginReq) => Promise<LoginResp>;
-  register: (data: RegisterReq) => Promise<void>;
+  unifiedLogin?: (data: UnifiedLoginReq) => Promise<LoginResp>;
+  continueTenantSelection?: (data: ContinueTenantSelectionReq) => Promise<LoginResp>;
+  personPhoneLogin?: (data: PersonPhoneLoginReq) => Promise<LoginResp>;
+  personEmailLogin?: (data: PersonEmailLoginReq) => Promise<LoginResp>;
+  register: (data: RegisterReq) => Promise<string>;
+  sendPersonPhoneCode?: (data: SendPersonPhoneCodeReq) => Promise<void>;
+  sendPersonEmailCode?: (data: SendPersonEmailCodeReq) => Promise<void>;
   sendPhoneCode: (data: SendPhoneCodeReq) => Promise<void>;
   sendEmailCode: (data: SendEmailCodeReq) => Promise<void>;
   sendForgotPasswordCode: (data: ForgotPasswordSendCodeReq) => Promise<void>;
@@ -104,11 +116,72 @@ export const authService: AuthService = {
       data,
     }),
 
+  unifiedLogin: (data: UnifiedLoginReq) =>
+    request<LoginResp>({
+      method: 'POST',
+      url: '/api/auth/unified-login',
+      data,
+      _nebulaAnonymous: true,
+      _nebulaSkipAuthRefresh: true,
+    }),
+
+  continueTenantSelection: (data: ContinueTenantSelectionReq) =>
+    request<LoginResp>({
+      method: 'POST',
+      url: '/api/auth/tenant-selection/continue',
+      data,
+      _nebulaAnonymous: true,
+      _nebulaSkipAuthRefresh: true,
+    }),
+
+  personPhoneLogin: (data: PersonPhoneLoginReq) =>
+    request<LoginResp>({
+      method: 'POST',
+      url: '/api/auth/person/phone-login',
+      data,
+      _nebulaAnonymous: true,
+      _nebulaKeepTenantCode: true,
+      _nebulaSkipAuthRefresh: true,
+    }),
+
+  personEmailLogin: (data: PersonEmailLoginReq) =>
+    request<LoginResp>({
+      method: 'POST',
+      url: '/api/auth/person/email-login',
+      data,
+      _nebulaAnonymous: true,
+      _nebulaKeepTenantCode: true,
+      _nebulaSkipAuthRefresh: true,
+    }),
+
   register: (data: RegisterReq) =>
-    request<void>({
+    request<string>({
       method: 'POST',
       url: '/api/auth/register',
       data,
+      _nebulaAnonymous: true,
+      _nebulaKeepTenantCode: true,
+      _nebulaSkipAuthRefresh: true,
+    }),
+
+  sendPersonPhoneCode: (data: SendPersonPhoneCodeReq) =>
+      request<void>({
+      method: 'POST',
+      url: '/api/auth/person/send-phone-code',
+      data,
+      _nebulaAnonymous: true,
+      _nebulaKeepTenantCode: true,
+      _nebulaSkipAuthRefresh: true,
+    }),
+
+  sendPersonEmailCode: (data: SendPersonEmailCodeReq) =>
+    request<void>({
+      method: 'POST',
+      url: '/api/auth/person/send-email-code',
+      data,
+      _nebulaAnonymous: true,
+      _nebulaKeepTenantCode: true,
+      _nebulaSkipAuthRefresh: true,
     }),
 
   sendPhoneCode: (data: SendPhoneCodeReq) =>

@@ -40,6 +40,94 @@ beforeEach(() => {
 });
 
 describe('authService', () => {
+  it('unifiedLogin calls POST /api/auth/unified-login with platform identifier and password', async () => {
+    const data = { identifier: 'yunqi', password: 'secret' };
+    const mockResp = { flowStatus: 'TENANT_SELECTION', selectionTicket: 'ticket-1', expiresIn: 300, tenants: [] };
+    mockedRequest.mockResolvedValueOnce(mockResp);
+
+    const result = await authService.unifiedLogin!(data);
+
+    expect(result).toBe(mockResp);
+    expect(mockedRequest).toHaveBeenCalledWith({
+      method: 'POST',
+      url: '/api/auth/unified-login',
+      data,
+      _nebulaAnonymous: true,
+      _nebulaSkipAuthRefresh: true,
+    });
+  });
+
+  it('continues a ticket-authorized tenant selection without sending credentials or tokens', async () => {
+    const data = { selectionTicket: 'ticket-1', tenantId: 'tenant-1' };
+    const mockResp = { flowStatus: 'SESSION', accessToken: 'tenant-token', tenantCode: 'acme' };
+    mockedRequest.mockResolvedValueOnce(mockResp);
+
+    const result = await authService.continueTenantSelection!(data);
+
+    expect(result).toBe(mockResp);
+    expect(mockedRequest).toHaveBeenCalledWith({
+      method: 'POST',
+      url: '/api/auth/tenant-selection/continue',
+      data,
+      _nebulaAnonymous: true,
+      _nebulaSkipAuthRefresh: true,
+    });
+  });
+
+  it('uses global person phone OTP endpoints and PERSON_LOGIN purpose', async () => {
+    const loginData = { phone: '13800000000', code: '123456' };
+    const codeData = { phone: '13800000000', purpose: 'PERSON_LOGIN' as const };
+    mockedRequest.mockResolvedValueOnce({ accessToken: 'person-phone-token' });
+    mockedRequest.mockResolvedValueOnce(undefined);
+
+    await authService.personPhoneLogin!(loginData);
+    await authService.sendPersonPhoneCode!({ phone: codeData.phone, purpose: codeData.purpose });
+
+    expect(mockedRequest).toHaveBeenNthCalledWith(1, {
+      method: 'POST',
+      url: '/api/auth/person/phone-login',
+      data: loginData,
+      _nebulaAnonymous: true,
+      _nebulaKeepTenantCode: true,
+      _nebulaSkipAuthRefresh: true,
+    });
+    expect(mockedRequest).toHaveBeenNthCalledWith(2, {
+      method: 'POST',
+      url: '/api/auth/person/send-phone-code',
+      data: codeData,
+      _nebulaAnonymous: true,
+      _nebulaKeepTenantCode: true,
+      _nebulaSkipAuthRefresh: true,
+    });
+  });
+
+  it('uses global person email OTP endpoints and PERSON_LOGIN purpose', async () => {
+    const loginData = { email: 'alice@example.com', code: '123456' };
+    const codeData = { email: 'alice@example.com', purpose: 'PERSON_LOGIN' as const };
+    mockedRequest.mockResolvedValueOnce({ accessToken: 'person-email-token' });
+    mockedRequest.mockResolvedValueOnce(undefined);
+
+    await authService.personEmailLogin!(loginData);
+    await authService.sendPersonEmailCode!({ email: codeData.email, purpose: codeData.purpose });
+
+    expect(mockedRequest).toHaveBeenNthCalledWith(1, {
+      method: 'POST',
+      url: '/api/auth/person/email-login',
+      data: loginData,
+      _nebulaAnonymous: true,
+      _nebulaKeepTenantCode: true,
+      _nebulaSkipAuthRefresh: true,
+    });
+    expect(mockedRequest).toHaveBeenNthCalledWith(2, {
+      method: 'POST',
+      url: '/api/auth/person/send-email-code',
+      data: codeData,
+      _nebulaAnonymous: true,
+      _nebulaKeepTenantCode: true,
+      _nebulaSkipAuthRefresh: true,
+    });
+  });
+
   it('getAuthConfig calls GET /api/frontend/init and returns loginConfig', async () => {
     const loginConfig: AuthInitResp = {
       usernameEnabled: true,
@@ -182,6 +270,9 @@ describe('authService', () => {
       method: 'POST',
       url: '/api/auth/register',
       data,
+      _nebulaAnonymous: true,
+      _nebulaKeepTenantCode: true,
+      _nebulaSkipAuthRefresh: true,
     });
   });
 

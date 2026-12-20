@@ -8,6 +8,8 @@ import { TenantOAuthProvidersPage } from '@/pages/system/config/general/tenant-s
 import { BindingPage } from '@/pages/login/binding';
 import { GitHubCallbackPage } from '@/pages/login/github-callback';
 import { LoginPage } from '@/pages/login';
+import { UnifiedLoginPage } from '@/pages/login/unified';
+import { TenantSelectionPage } from '@/pages/login/tenant-selection';
 import { AcceptInvitationPage } from '@/pages/invitations/accept';
 import { ProfileBindCallbackPage } from '@/pages/profile/bind-callback';
 import { RegisterPage } from '@/pages/register';
@@ -26,6 +28,8 @@ const LazyNotificationInboxPage = lazy(() =>
 
 const authPagePaths = new Set([
   '/login',
+  '/login/unified',
+  '/login/tenant-selection',
   '/login/binding',
   '/login/github-callback',
   '/invitations/accept',
@@ -101,6 +105,12 @@ export function createNebulaRouter(options: CreateNebulaRouterOptions) {
   const builtInLayoutRoutes: RouteObject[] = [];
   if (!sourceRoutePaths.has('/login')) {
     builtInAuthRoutes.push({ path: '/login', element: <LoginPage /> });
+  }
+  if (!sourceRoutePaths.has('/login/unified')) {
+    builtInAuthRoutes.push({ path: '/login/unified', element: <UnifiedLoginPage /> });
+  }
+  if (!sourceRoutePaths.has('/login/tenant-selection')) {
+    builtInAuthRoutes.push({ path: '/login/tenant-selection', element: <TenantSelectionPage /> });
   }
   if (!sourceRoutePaths.has('/login/binding')) {
     builtInAuthRoutes.push({ path: '/login/binding', element: <BindingPage /> });

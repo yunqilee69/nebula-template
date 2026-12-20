@@ -83,6 +83,10 @@ function isDirectRedirectOAuthDescriptor(
   return method.kind === 'built-in' && method.method === 'github';
 }
 
+function isTenantSession(result: LoginResp): boolean {
+  return result.flowStatus === 'SESSION' && Boolean(result.accessToken);
+}
+
 function buildLoginMethodDescriptors(
   keys: string[],
   builtInMethods: BuiltInLoginMethodKey[],
@@ -431,6 +435,7 @@ function LoginMethodSwitcher({
         config={config}
         autoLogin={autoLogin}
         onAutoLoginChange={onAutoLoginChange}
+        tenantMode={Boolean(config?.tenantEnabled)}
       />
     ) : null;
   };
@@ -471,6 +476,7 @@ function LoginMethodSwitcher({
           config={config}
           autoLogin={autoLogin}
           onAutoLoginChange={onAutoLoginChange}
+          tenantMode={Boolean(config?.tenantEnabled)}
         />
       ) : null}
       {otherMethods.length > 0 ? (
@@ -504,11 +510,16 @@ function LoginMethodSwitcher({
         </Flex>
       ) : null}
 
-      {showsTenantAccountLinks && registerPath ? (
-        <Typography.Text type="secondary" style={{ textAlign: 'center' }}>
-          没有账号？
-          <Link to={registerPath}>立即注册</Link>
-        </Typography.Text>
+      {showsTenantAccountLinks ? (
+        <Flex vertical align="center" gap={token.marginXS}>
+          {registerPath ? (
+            <Typography.Text type="secondary" style={{ textAlign: 'center' }}>
+              没有账号？
+              <Link to={registerPath}>立即注册</Link>
+            </Typography.Text>
+          ) : null}
+          {config?.tenantEnabled ? <Link to="/login/unified">统一身份登录</Link> : null}
+        </Flex>
       ) : null}
 
       {directRedirectError ? <Typography.Text type="danger" data-testid="github-direct-redirect-error">{directRedirectError}</Typography.Text> : null}
@@ -524,6 +535,7 @@ interface LoginMethodPanelProps {
   config: AuthInitResp | null;
   autoLogin: boolean;
   onAutoLoginChange: (value: boolean) => void;
+  tenantMode: boolean;
 }
 
 function LoginMethodPanel({
@@ -534,6 +546,7 @@ function LoginMethodPanel({
   config,
   autoLogin,
   onAutoLoginChange,
+  tenantMode,
 }: LoginMethodPanelProps) {
   switch (method) {
     case 'password':
@@ -564,9 +577,23 @@ function LoginMethodPanel({
         />
       );
     case 'phone':
-      return <PhonePanel authService={authService} onSuccess={onSuccess} sendInterval={config?.phoneSendIntervalSeconds ?? 60} />;
+      return (
+        <PhonePanel
+          authService={authService}
+          onSuccess={onSuccess}
+          sendInterval={config?.phoneSendIntervalSeconds ?? 60}
+          tenantMode={tenantMode}
+        />
+      );
     case 'email':
-      return <EmailPanel authService={authService} onSuccess={onSuccess} sendInterval={config?.emailSendIntervalSeconds ?? 60} />;
+      return (
+        <EmailPanel
+          authService={authService}
+          onSuccess={onSuccess}
+          sendInterval={config?.emailSendIntervalSeconds ?? 60}
+          tenantMode={tenantMode}
+        />
+      );
     case 'github':
       return <OAuthRedirectPanel authService={authService} provider="github" />;
     case 'wechat':
@@ -653,14 +680,17 @@ interface PhonePanelProps {
   authService: AuthService;
   onSuccess: LoginSuccessHandler;
   sendInterval: number;
+  tenantMode: boolean;
 }
 
-function PhonePanel({ authService, onSuccess, sendInterval }: PhonePanelProps) {
+function PhonePanel({ authService, onSuccess, sendInterval, tenantMode }: PhonePanelProps) {
   const [loading, setLoading] = useState(false);
   const [sendingCode, setSendingCode] = useState(false);
   const [countdown, setCountdown] = useState(0);
+  const [error, setError] = useState<string | null>(null);
   const [form] = Form.useForm();
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const tenantLoginAvailable = Boolean(authService.personPhoneLogin && authService.sendPersonPhoneCode);
 
   useEffect(() => {
     return () => {
@@ -672,9 +702,19 @@ function PhonePanel({ authService, onSuccess, sendInterval }: PhonePanelProps) {
     const phone = form.getFieldValue('phone');
     if (!phone) return;
 
+    if (tenantMode ? !authService.sendPersonPhoneCode : !authService.sendPhoneCode) {
+      setError('手机号验证码发送暂不可用，请联系管理员。');
+      return;
+    }
+
     setSendingCode(true);
+    setError(null);
     try {
-      await authService.sendPhoneCode({ phone });
+      if (tenantMode) {
+        await authService.sendPersonPhoneCode!({ phone, purpose: 'PERSON_LOGIN' });
+      } else {
+        await authService.sendPhoneCode({ phone });
+      }
       setCountdown(sendInterval);
       if (timerRef.current) clearInterval(timerRef.current);
       timerRef.current = setInterval(() => {
@@ -694,8 +734,19 @@ function PhonePanel({ authService, onSuccess, sendInterval }: PhonePanelProps) {
 
   const handleSubmit = async (values: { phone: string; code: string }) => {
     setLoading(true);
+    setError(null);
     try {
-      const result = await authService.phoneLogin(values);
+      if (tenantMode ? !authService.personPhoneLogin : !authService.phoneLogin) {
+        setError('手机号验证码登录暂不可用，请联系管理员。');
+        return;
+      }
+      const result = tenantMode
+        ? await authService.personPhoneLogin!(values)
+        : await authService.phoneLogin(values);
+      if (tenantMode && !isTenantSession(result)) {
+        setError('登录结果无效，请重新开始登录。');
+        return;
+      }
       await onSuccess(result);
     } finally {
       setLoading(false);
@@ -704,6 +755,10 @@ function PhonePanel({ authService, onSuccess, sendInterval }: PhonePanelProps) {
 
   return (
     <Form form={form} onFinish={handleSubmit} layout="vertical">
+      {tenantMode && !tenantLoginAvailable ? (
+        <Alert type="warning" showIcon title="手机号验证码登录暂不可用，请联系管理员。" />
+      ) : null}
+      {error ? <Alert type="error" showIcon title={error} /> : null}
       <Form.Item name="phone" rules={[{ required: true, message: '请输入手机号' }]}>
         <Input
           aria-label="手机号"
@@ -715,14 +770,26 @@ function PhonePanel({ authService, onSuccess, sendInterval }: PhonePanelProps) {
       </Form.Item>
       <Form.Item label="验证码" name="code" rules={[{ required: true, message: '请输入验证码' }]}>
         <Flex gap={8}>
-          <Input className="flex-1" size="large" />
-          <Button onClick={handleSendCode} loading={sendingCode} disabled={countdown > 0} size="large">
+          <Input aria-label="验证码" className="flex-1" size="large" />
+          <Button
+            onClick={handleSendCode}
+            loading={sendingCode}
+            disabled={countdown > 0 || (tenantMode && !tenantLoginAvailable)}
+            size="large"
+          >
             {countdown > 0 ? `${countdown}s` : '发送验证码'}
           </Button>
         </Flex>
       </Form.Item>
       <Form.Item style={{ marginBottom: 0 }}>
-        <Button type="primary" htmlType="submit" loading={loading} block size="large">
+        <Button
+          type="primary"
+          htmlType="submit"
+          loading={loading}
+          disabled={tenantMode && !tenantLoginAvailable}
+          block
+          size="large"
+        >
           登录
         </Button>
       </Form.Item>
@@ -734,14 +801,17 @@ interface EmailPanelProps {
   authService: AuthService;
   onSuccess: LoginSuccessHandler;
   sendInterval: number;
+  tenantMode: boolean;
 }
 
-function EmailPanel({ authService, onSuccess, sendInterval }: EmailPanelProps) {
+function EmailPanel({ authService, onSuccess, sendInterval, tenantMode }: EmailPanelProps) {
   const [loading, setLoading] = useState(false);
   const [sendingCode, setSendingCode] = useState(false);
   const [countdown, setCountdown] = useState(0);
+  const [error, setError] = useState<string | null>(null);
   const [form] = Form.useForm();
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const tenantLoginAvailable = Boolean(authService.personEmailLogin && authService.sendPersonEmailCode);
 
   useEffect(() => {
     return () => {
@@ -753,9 +823,19 @@ function EmailPanel({ authService, onSuccess, sendInterval }: EmailPanelProps) {
     const email = form.getFieldValue('email');
     if (!email) return;
 
+    if (tenantMode ? !authService.sendPersonEmailCode : !authService.sendEmailCode) {
+      setError('邮箱验证码发送暂不可用，请联系管理员。');
+      return;
+    }
+
     setSendingCode(true);
+    setError(null);
     try {
-      await authService.sendEmailCode({ email });
+      if (tenantMode) {
+        await authService.sendPersonEmailCode!({ email, purpose: 'PERSON_LOGIN' });
+      } else {
+        await authService.sendEmailCode({ email });
+      }
       setCountdown(sendInterval);
       if (timerRef.current) clearInterval(timerRef.current);
       timerRef.current = setInterval(() => {
@@ -775,8 +855,19 @@ function EmailPanel({ authService, onSuccess, sendInterval }: EmailPanelProps) {
 
   const handleSubmit = async (values: { email: string; code: string }) => {
     setLoading(true);
+    setError(null);
     try {
-      const result = await authService.emailLogin(values);
+      if (tenantMode ? !authService.personEmailLogin : !authService.emailLogin) {
+        setError('邮箱验证码登录暂不可用，请联系管理员。');
+        return;
+      }
+      const result = tenantMode
+        ? await authService.personEmailLogin!(values)
+        : await authService.emailLogin(values);
+      if (tenantMode && !isTenantSession(result)) {
+        setError('登录结果无效，请重新开始登录。');
+        return;
+      }
       await onSuccess(result);
     } finally {
       setLoading(false);
@@ -785,6 +876,10 @@ function EmailPanel({ authService, onSuccess, sendInterval }: EmailPanelProps) {
 
   return (
     <Form form={form} onFinish={handleSubmit} layout="vertical">
+      {tenantMode && !tenantLoginAvailable ? (
+        <Alert type="warning" showIcon title="邮箱验证码登录暂不可用，请联系管理员。" />
+      ) : null}
+      {error ? <Alert type="error" showIcon title={error} /> : null}
       <Form.Item name="email" rules={[{ required: true, message: '请输入邮箱' }]}>
         <Input
           aria-label="邮箱"
@@ -796,14 +891,26 @@ function EmailPanel({ authService, onSuccess, sendInterval }: EmailPanelProps) {
       </Form.Item>
       <Form.Item label="验证码" name="code" rules={[{ required: true, message: '请输入验证码' }]}>
         <Flex gap={8}>
-          <Input className="flex-1" size="large" />
-          <Button onClick={handleSendCode} loading={sendingCode} disabled={countdown > 0} size="large">
+          <Input aria-label="验证码" className="flex-1" size="large" />
+          <Button
+            onClick={handleSendCode}
+            loading={sendingCode}
+            disabled={countdown > 0 || (tenantMode && !tenantLoginAvailable)}
+            size="large"
+          >
             {countdown > 0 ? `${countdown}s` : '发送验证码'}
           </Button>
         </Flex>
       </Form.Item>
       <Form.Item style={{ marginBottom: 0 }}>
-        <Button type="primary" htmlType="submit" loading={loading} block size="large">
+        <Button
+          type="primary"
+          htmlType="submit"
+          loading={loading}
+          disabled={tenantMode && !tenantLoginAvailable}
+          block
+          size="large"
+        >
           登录
         </Button>
       </Form.Item>
