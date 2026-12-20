@@ -407,7 +407,7 @@ try (InputStream temp = storageService.openUploadTaskContent(taskId)) {
 GET /api/storage/download-location?sourceEntity=deliveryOrder&sourceId=1870000000000000001&sourceType=signPhoto
 ```
 
-响应每项带 `fileId` / `fileName` / `fileMimeType` / `fileSize` / `mode` / `url`，列表页可直接遍历渲染。`fileId` 与 `sourceEntity`+`sourceId` 二选一，都不给报 `DOWNLOAD_LOCATION_PARAM_INVALID`（24027）。
+响应每项带 `fileId` / `fileName` / `fileMimeType` / `fileSize` / `mode` / `url`，列表页可直接遍历渲染。`fileId` 与 `sourceEntity`+`sourceId` 二选一，都不给报 `DOWNLOAD_LOCATION_PARAM_INVALID`（`storage.24027`）。
 
 适用场景：
 

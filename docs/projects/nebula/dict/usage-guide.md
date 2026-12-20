@@ -215,7 +215,7 @@ GET /api/dict/items/dict/order_status
 
 ## 7. 实现写操作 Hook
 
-在真正执行字典写入的应用里声明一个 Bean 即可覆盖默认空实现。
+在真正执行字典写入的应用里声明一个 Bean 即可覆盖默认空实现。示例中的 `MemberErrorInfo` 由业务模块实现 `IErrorInfo`，例如 `LEVEL_IN_USE` 返回 `member.30001`，并在中英文 bundle 登记同一个 key。
 
 ```java
 @Component
@@ -227,7 +227,7 @@ public class MemberLevelDictHook extends NoopDictOperationHook {
             return;
         }
         if (memberService.existsByLevel(existing.getItemValue())) {
-            throw new BusinessException("仍有会员使用该等级，不能删除");
+            throw new BusinessException(MemberErrorInfo.LEVEL_IN_USE);
         }
     }
 }

@@ -166,7 +166,7 @@ bind 是 storage 模块里最关键的业务动作。
 
 - 一次可转正多个 `addition`：同一 `(sourceEntity, sourceId, sourceType)` **允许多条正式文件**（通用多文件能力，单值资源位的约束由业务层自己保证，例如头像只允许 1 个）。
 - **返回结果顺序 = 入参 `additions` 顺序**，调用方可按位置对应。
-- **单次上限 10 个**，超出抛 `BIND_TASK_LIMIT_EXCEEDED`（`24030`）；同批重复 `taskId` 只处理一次并保持首次出现的位置。
+- **单次上限 10 个**，超出抛 `BIND_TASK_LIMIT_EXCEEDED`（`storage.24030`）；同批重复 `taskId` 只处理一次并保持首次出现的位置。
 - 整批在同一事务内：任一任务失败则整批回滚，且**不修改任何任务状态**（任务保持 `COMPLETED` 可重试）。
 
 ### 5.4 幂等与归属校验
@@ -176,9 +176,9 @@ bind 是 storage 模块里最关键的业务动作。
 | 情况 | 行为 |
 | --- | --- |
 | 该 `taskId` 已有正式文件，且 `(sourceEntity, sourceId, sourceType)` 一致 | 直接返回**既有 `fileId`**（重试幂等，不会因为任务行已被清理而报「上传任务不存在」） |
-| 该 `taskId` 已有正式文件，但 source 三元组不一致 | 抛 `UPLOAD_TASK_ALREADY_BOUND`（`24003`）——改绑会被拒绝，不会静默返回旧文件 |
-| 该 `taskId` 未绑定，但任务不存在 | 抛 `UPLOAD_TASK_NOT_FOUND`（`24001`） |
-| 批量接口签名不通过 | 抛 `INTERNAL_SIGNATURE_INVALID`（`24028`，响应不含密钥与期望值） |
+| 该 `taskId` 已有正式文件，但 source 三元组不一致 | 抛 `UPLOAD_TASK_ALREADY_BOUND`（`storage.24003`）——改绑会被拒绝，不会静默返回旧文件 |
+| 该 `taskId` 未绑定，但任务不存在 | 抛 `UPLOAD_TASK_NOT_FOUND`（`storage.24001`） |
+| 批量接口签名不通过 | 抛 `INTERNAL_SIGNATURE_INVALID`（`storage.24028`，响应不含密钥与期望值） |
 
 绑定成功后上传任务行、分片记录和临时内容继续保留，在保留期到期或显式删除任务时清理。这正是「必须先查正式文件」的原因：任务可能已被清理，但正式文件仍需支持幂等重试。`(tenant_id, upload_task_id)` 有唯一索引，同一任务并发转正不会落成两条正式文件。
 
@@ -326,7 +326,7 @@ bind 把“文件内容”变成“业务附件”。
 
 只有没有其他引用时，才会删除真实内容。
 
-此外，删除前会校验文件归属：文件记录的存储位置（provider/bucket）与当前配置的正式后端不一致时，**拒绝删除**（`STORAGE_BACKEND_MISMATCH`，`24026`）——防止切换后端后，旧后端残留对象被误清或被错误地按新后端口径统计。
+此外，删除前会校验文件归属：文件记录的存储位置（provider/bucket）与当前配置的正式后端不一致时，**拒绝删除**（`STORAGE_BACKEND_MISMATCH`，`storage.24026`）——防止切换后端后，旧后端残留对象被误清或被错误地按新后端口径统计。
 
 ### 9.2 业务价值
 

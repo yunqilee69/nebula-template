@@ -8,7 +8,7 @@ import type { FrontendLoginConfigResp } from '../../packages/client-sdk/index.ts
  *
  * <p>只有后端<b>明确</b>下发 `tenantEnabled === false`（单租户部署）才隐藏；
  * `true` / `null` / `undefined` / 字段缺失 / `loginConfig` 整个缺失一律显示，
- * 否则多租户首启（`init` 被 19001 拦截，`loginConfig` 必然缺失）会形成死路。</p>
+ * 否则多租户首启（`init` 被 `auth.19001` 拦截，`loginConfig` 必然缺失）会形成死路。</p>
  *
  * <p>本文件只验证纯函数规则，<b>不是</b> React Native 渲染测试。</p>
  */

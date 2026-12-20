@@ -58,7 +58,7 @@ nebula:
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
-| `nebula.notify.push.enabled` | `false` | 推送总开关，同时是**回退杠杆**。关闭时不注册任何厂商发送器，PUSH 投递记 `PUSH_DISABLED`（22024），设备注册被拒；站内信与邮件完全不受影响 |
+| `nebula.notify.push.enabled` | `false` | 推送总开关，同时是**回退杠杆**。关闭时不注册任何厂商发送器，PUSH 投递记 `PUSH_DISABLED`（`notify.22024`），设备注册被拒；站内信与邮件完全不受影响 |
 | `nebula.notify.push.max-devices-per-user` | `10` | 单用户单次扇出上限，超出按最后活跃时间保留前 N 台并打 WARN |
 
 ### 1.5 APNs 凭据（`nebula.notify.push.apns.*`）
@@ -202,7 +202,7 @@ nebula:
         secret: ${NEBULA_CRYPTO_KEY_1:}   # 生产密钥只走环境变量，禁止写进仓库/数据库/日志
 ```
 
-不配的后果是 **fail-closed**：保存加签密钥时加密失败，接口返回 `CHANNEL_TARGET_SIGN_SECRET_INVALID`（`22049`）并提示检查 `nebula.crypto` 配置——既不会退化成「悄悄存明文」，也不会把明文当密文落库。未配置加签密钥的机器人仍可按未加签方式正常发送，所以「加密密钥没配」表现为「加签配不进去」而不是「通知发不出」。
+不配的后果是 **fail-closed**：保存加签密钥时加密失败，接口返回 `CHANNEL_TARGET_SIGN_SECRET_INVALID`（`notify.22049`）并提示检查 `nebula.crypto` 配置——既不会退化成「悄悄存明文」，也不会把明文当密文落库。未配置加签密钥的机器人仍可按未加签方式正常发送，所以「加密密钥没配」表现为「加签配不进去」而不是「通知发不出」。
 
 单体应用由 `nebula-app-starter` 的 `application.yml` 统一配置（模板工程内置开发默认密钥，生产必须用 `NEBULA_CRYPTO_KEY_1` 覆盖）；密钥轮换时保留旧 `key` 条目用于解密历史密文。详见[敏感字段落库加密](../design/crypto)。
 

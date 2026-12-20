@@ -59,7 +59,7 @@ export interface StorageDownloadLocation {
 }
 
 /** 后端「当前存储后端不支持直传」错误码；命中时降级为服务端中转。 */
-export const STORAGE_DIRECT_UPLOAD_UNSUPPORTED_CODE = '24041';
+export const STORAGE_DIRECT_UPLOAD_UNSUPPORTED_CODE = 'storage.24041';
 
 export interface StorageService {
   /**

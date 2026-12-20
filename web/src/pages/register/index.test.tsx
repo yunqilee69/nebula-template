@@ -4,7 +4,9 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { NebulaProvider } from '@/providers/nebula-provider';
 import type { AuthService } from '@/api/auth';
+import { NebulaBusinessError } from '@/request/business-error';
 import type { AuthInitResp } from '@/types/auth';
+import { clearTenantCode } from '@/utils/tenant/tenant-host';
 import { RegisterPage } from './index';
 
 function createMockAuthService(partial?: Partial<AuthService>): AuthService {
@@ -203,6 +205,32 @@ describe('RegisterPage', () => {
     });
     expect(screen.getByText('请稍后重试，或联系管理员检查认证配置。')).toBeInTheDocument();
     expect(screen.queryByText(/internal host/i)).not.toBeInTheDocument();
+  });
+
+  it('lets the user replace an unknown tenant code before registering', async () => {
+    const user = userEvent.setup();
+    const getAuthConfig = vi.fn()
+      .mockRejectedValueOnce(new NebulaBusinessError('auth.19002', '租户不存在'))
+      .mockResolvedValueOnce(defaultConfig);
+
+    try {
+      renderRegisterPage({ authService: createMockAuthService({ getAuthConfig }) });
+
+      await user.type(await screen.findByLabelText('企业代码'), 'acme');
+      await user.click(screen.getByRole('button', { name: '进入企业' }));
+
+      expect(await screen.findByLabelText('用户名')).toBeInTheDocument();
+    } finally {
+      clearTenantCode();
+    }
+  });
+
+  it('does not ask for a different tenant code when the tenant is disabled', async () => {
+    const getAuthConfig = vi.fn().mockRejectedValue(new NebulaBusinessError('auth.19003', '租户已停用'));
+    renderRegisterPage({ authService: createMockAuthService({ getAuthConfig }) });
+
+    expect(await screen.findByText('加载认证配置失败')).toBeInTheDocument();
+    expect(screen.queryByLabelText('企业代码')).not.toBeInTheDocument();
   });
 
   it('validates confirm password mismatch', async () => {

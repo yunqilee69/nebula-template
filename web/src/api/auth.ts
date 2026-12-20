@@ -72,7 +72,7 @@ export const authService: AuthService = {
     const resp = await request<FrontendInitResp>({
       method: 'GET',
       url: '/api/frontend/init',
-      // 未指定企业时后端返回 19001/19002，登录页需要自行渲染企业码输入，不弹全局提示。
+      // 无法解析企业时后端返回 auth.19001 或 auth.19002，登录页自行渲染企业码输入，不弹全局提示。
       _nebulaSilent: true,
     });
     // init 响应同时携带上传策略，顺手写入缓存，后续上传无需再请求该端点

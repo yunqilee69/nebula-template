@@ -204,6 +204,7 @@ frontend 模块当前就采用了这种模式来维护自己的平台配置。
 ### 5.4 实现写操作 Hook
 
 在真正执行参数写入的应用里声明一个 Bean 即可覆盖默认空实现。业务工程通常依赖 `nebula-param-api`（`local` / `remote` 会把它带进来）。
+示例中的 `MemberErrorInfo` 是业务模块自定义的 `IErrorInfo` 枚举；为每个错误声明完整业务错误码，并在中英文 bundle 注册同名 key。
 
 ```java
 @Component
@@ -213,14 +214,14 @@ public class MemberLevelParamHook extends NoopSystemParamOperationHook {
     public void beforeUpdateSystemParam(UpdateSystemParamCommand command, SystemParamDetailDto existing) {
         if ("member.level.max".equals(existing.getParamKey())
                 && Integer.parseInt(command.getParamValue()) < currentUsedMaxLevel()) {
-            throw new BusinessException("会员等级上限不能低于当前已使用的最高等级");
+            throw new BusinessException(MemberErrorInfo.LEVEL_LIMIT_BELOW_CURRENT_USAGE);
         }
     }
 
     @Override
     public void beforeDeleteSystemParam(SystemParamDetailDto existing) {
         if ("member.level.max".equals(existing.getParamKey())) {
-            throw new BusinessException("该参数仍被会员模块引用，不能删除");
+            throw new BusinessException(MemberErrorInfo.LEVEL_LIMIT_REQUIRED);
         }
     }
 }

@@ -302,10 +302,10 @@ nebula:
 - 企业记录里留空的授权地址、Token 地址、用户信息地址，运行时回退本文件的 YAML 默认端点；`frontend-callback-uri` 留空时回退 YAML 默认承接页；
 - 企业配置的 `frontendCallbackUri` 只接受**站内相对路径**：以 `/` 开头且不是 `//`；`http/https` 绝对地址、`//host/xxx`、`javascript:` 等一律拒绝，这是防开放重定向的唯一防线；
 - 判定由 `OAuth2FrontendCallbackUri` 统一裁决（纯计算），保存期与 GitHub / 微信回调 Controller 共用同一规则与同一句消息措辞，避免「保存成功、登录 302 才失败」；
-- 运行期解析：企业启用且承接页非空则用企业值；企业未配置或未启用回退 YAML 的 `frontend-callback-uri`；企业值非法**不回退**，直接以 GitHub `19107` / 微信 `19213` 的 Provider 配置缺失码报错，保存期非法值则返回 `19005`；
+- 运行期解析：企业启用且承接页非空则用企业值；企业未配置或未启用回退 YAML 的 `frontend-callback-uri`；企业值非法**不回退**，直接以 GitHub `auth.19107` / 微信 `auth.19213` 的 Provider 配置缺失码报错，保存期非法值则返回 `auth.19005`；
 - YAML 默认承接页不做相对路径强校验：`github.frontend-callback-uri` 类默认值为 `/login/github-callback`，仓库 `application.yml` 为方便本地联调覆盖成 `http://localhost:5173/login/github-callback`，强校验只作用于企业配置值；
 - 账号绑定流程的 `frontendRedirect` 优先级最高，不受上述承接页影响；
-- 只支持 `github + WEB`、`wechat + WEB`、`wechat + MINI` 三种组合，其他组合保存时返回 `19005`；启用时还会校验凭据完整性，规则见 `docs/spec/12-multitenancy.md` §7.1.3。
+- 只支持 `github + WEB`、`wechat + WEB`、`wechat + MINI` 三种组合，其他组合保存时返回 `auth.19005`；启用时还会校验凭据完整性，规则见 `docs/spec/12-multitenancy.md` §7.1.3。
 
 相关源码：
 

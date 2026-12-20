@@ -280,7 +280,7 @@ export function CustomerDetailPage() {
 - 请求头只在 `web/src/request/create-request-client.ts` 一处写入：每次请求从 `locale-store` 取当前语言写 `Accept-Language`，与 `Authorization` / `X-Tenant-Code` / `X-Client-Type` 同级；token 刷新后的重试请求同样携带，避免重试退回后端默认语言。
 - **业务代码不手写这个头、也不传 `locale` 查询参数**：接口语言由界面语言决定，多一处来源就多一种「页面中文、报错英文」的错位。
 - 入口先 `await initNebulaI18n()` 再挂载，切语言调 `changeNebulaLanguage()`（i18next 实例与 locale-store 同步，antd / dayjs 由 `nebula-provider` 联动）。
-- 后端漏配词条时 `ApiResult.message` 是裸 key（如 `auth.10004`）：`web/src/request/business-error.ts` 按 `^[a-z][a-z0-9]*\.[0-9]{5,}$` 识别，界面显示通用文案「系统繁忙，请稍后重试」并 `console.warn` + 上报。**前端不做本地化补偿**（不用本地词表猜一条出来），否则漏配重新变成静默。
+- 客户端按完整字符串精确比较 `ApiResult.code`（如 `auth.10004`），不接受旧数字形式。业务文案缺词条时 `ApiResult.message` 与 `ApiResult.code` 相同：`web/src/request/business-error.ts` 按 `^[a-z][a-z0-9-]*\.[0-9]{5,}$` 识别裸错误码，界面显示通用文案「系统繁忙，请稍后重试」并 `console.warn` + 上报。**前端不做本地化补偿**，否则漏配会重新变成静默。
 
 ### 6.5 菜单/按钮文案走 `i18n_key`
 

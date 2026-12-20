@@ -13,7 +13,7 @@ interface TenantCodeFormValues {
 /**
  * 企业代码入口。
  *
- * <p>裸域名（如 `localhost:5173`）没有租户子域名，后端无法确定租户时返回 19001/19002；
+ * <p>裸域名（如 `localhost:5173`）没有租户子域名，后端无法确定租户时返回 `auth.19001` 或 `auth.19002`；
  * 此时不展示登录表单，先让用户输入企业代码并持久化。</p>
  */
 export function TenantCodeGate({ errorMessage, onSubmit }: TenantCodeGateProps) {

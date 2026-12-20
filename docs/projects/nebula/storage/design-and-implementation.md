@@ -169,8 +169,8 @@ storage 模块最关键的实现设计，是把上传拆成两个阶段。
 `StorageServiceImpl#applyFileChanges` 是业务保存流程实际调用的入口。一次调用先转正 `additions`，再按 `removedFileIds` 释放旧正式文件：
 
 1. 成对传入 `sourceEntity/sourceId` 时写入该业务主体；两者都为空时，归属列写入占位值 `__unbound__`，只为满足非空约束
-2. 归一化并按 `taskId` 去重 `additions`（保持入参顺序，超过 10 个抛 `24030`）
-3. 逐个 `taskId` 判定幂等：先查正式文件——命中且 `(sourceEntity, sourceId, sourceType)` 一致则返回既有 `fileId`；三元组不一致抛 `24003`
+2. 归一化并按 `taskId` 去重 `additions`（保持入参顺序，超过 10 个抛 `storage.24030`）
+3. 逐个 `taskId` 判定幂等：先查正式文件——命中且 `(sourceEntity, sourceId, sourceType)` 一致则返回既有 `fileId`；三元组不一致抛 `storage.24003`
 4. 未命中才锁定上传任务，只确认状态为 `COMPLETED`；不校验上传人
 5. 按 `fileHash + fileSize` 锁定一条可复用正式文件（`FOR UPDATE LIMIT 1`）
 6. 若可复用，则复用已有 `storageKey`；`(tenant_id, upload_task_id)` 唯一索引挡住同一任务并发落两条正式文件
@@ -200,7 +200,7 @@ storage 模块最关键的实现设计，是把上传拆成两个阶段。
 
 `StorageServiceImpl#deleteStorageFile` 的实现不是简单删数据库，而是：
 
-1. 校验文件归属：`provider`/`bucket` 与当前正式后端不一致 → 拒绝删除（`STORAGE_BACKEND_MISMATCH`，`24026`）
+1. 校验文件归属：`provider`/`bucket` 与当前正式后端不一致 → 拒绝删除（`STORAGE_BACKEND_MISMATCH`，`storage.24026`）
 2. 删除 `storage_file` 记录
 3. 按**内容键**（`storageKey`，不含 provider 限定）统计是否还有其他文件记录引用同一内容
 4. 只有引用数为 0 时，才删除真实内容
@@ -369,7 +369,7 @@ storage 模块把二进制内容存储抽象为两层。
    理由：服务端不知道客户端看到的 origin（网关 / 反向代理会终结 TLS 并改写 host+port），且 remote 模式下
    请求上下文是服务间调用的内网地址，按它拼绝对地址客户端必然访问不到。
 
-接口**恒返回数组**：按 `fileId` 解析是单元素数组，按业务归属解析是全部附件；每项带上 `fileId` / `fileName` / `fileMimeType` / `fileSize`，客户端列表页可直接渲染。按业务归属解析时按预览语义处理，不把 `filename` 套到批量结果上。两个定位方式都不给时抛 `DOWNLOAD_LOCATION_PARAM_INVALID`（24027）。
+接口**恒返回数组**：按 `fileId` 解析是单元素数组，按业务归属解析是全部附件；每项带上 `fileId` / `fileName` / `fileMimeType` / `fileSize`，客户端列表页可直接渲染。按业务归属解析时按预览语义处理，不把 `filename` 套到批量结果上。两个定位方式都不给时抛 `DOWNLOAD_LOCATION_PARAM_INVALID`（`storage.24027`）。
 
 能力由存储实现自行声明，不需要在 service 层写 if-else 判断类型：
 

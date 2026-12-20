@@ -49,11 +49,11 @@ tags: [nebula, notify, usage]
 
 - 删除被引用的模板需自行评估（模块不阻止删除，但历史记录里的 `template_code` 仍可读）。
 - 模板本身不绑定发送对象——发送时由调用方传 `receiverUserIds` / 渠道目标。
-- **类别不能在这里新增/删除**：类别是数据（见 §3 通知类别管理），模板表单只能从**启用中的类别**里选；未知或已停用的类别提交会被拒（`CATEGORY_CODE_UNKNOWN`，22037）。
+- **类别不能在这里新增/删除**：类别是数据（见 §3 通知类别管理），模板表单只能从**启用中的类别**里选；未知或已停用的类别提交会被拒（`CATEGORY_CODE_UNKNOWN`，`notify.22037`）。
 - 更新接口对 `categoryCode` 是**全量覆盖**：不传即清空并归入 `DEFAULT`，不是「保持原值」。
-- **字段编码有硬约束**：只允许 `^[A-Za-z_][A-Za-z0-9_]*$`，且不能使用保留变量 `notify`；不合规直接拒绝（`01040003`）。旧模板里的 `${key}` 不再兼容，必须迁移为 `[(${key})]`。
-- **HTML 正文只对 EMAIL 有效**：SITE、PUSH、群机器人渠道提交 `htmlContentTemplate` 会被拒绝（`22046`）。
-- 模板语法在创建/更新时校验，语法错误返回 `01040002`，不会保存坏模板。
+- **字段编码有硬约束**：只允许 `^[A-Za-z_][A-Za-z0-9_]*$`，且不能使用保留变量 `notify`；不合规直接拒绝（`common.01040003`）。旧模板里的 `${key}` 不再兼容，必须迁移为 `[(${key})]`。
+- **HTML 正文只对 EMAIL 有效**：SITE、PUSH、群机器人渠道提交 `htmlContentTemplate` 会被拒绝（`notify.22046`）。
+- 模板语法在创建/更新时校验，语法错误返回 `common.01040002`，不会保存坏模板。
 
 **接口**：`POST /api/notify/templates`、`PUT /api/notify/templates/{id}`、`DELETE /api/notify/templates/{id}`、`GET /api/notify/templates/{id}`、`POST /api/notify/templates/page`
 
@@ -71,10 +71,10 @@ tags: [nebula, notify, usage]
 
 **不能做什么**
 
-- **内置类别不可删除**（`CATEGORY_BUILTIN_PROTECTED`，22042），`code` 也不可修改；除 `code` 外其余属性都可改。
-- **被模板引用的类别禁删**（`CATEGORY_IN_USE`，22043）——删掉会让存量模板的类别失联；请先改模板或改为「停用」。
-- 类别编码只允许字母、数字、下划线且以字母开头（`^[A-Za-z][A-Za-z0-9_]*$`，最长 32），重复报 `CATEGORY_CODE_EXISTS`（22041）。
-- 允许渠道只能是用户维度渠道；`allowedChannels` 传空或不含任何合法渠道报 `CATEGORY_CHANNEL_UNSUPPORTED`（22044）。
+- **内置类别不可删除**（`CATEGORY_BUILTIN_PROTECTED`，`notify.22042`），`code` 也不可修改；除 `code` 外其余属性都可改。
+- **被模板引用的类别禁删**（`CATEGORY_IN_USE`，`notify.22043`）——删掉会让存量模板的类别失联；请先改模板或改为「停用」。
+- 类别编码只允许字母、数字、下划线且以字母开头（`^[A-Za-z][A-Za-z0-9_]*$`，最长 32），重复报 `CATEGORY_CODE_EXISTS`（`notify.22041`）。
+- 允许渠道只能是用户维度渠道；`allowedChannels` 传空或不含任何合法渠道报 `CATEGORY_CHANNEL_UNSUPPORTED`（`notify.22044`）。
 - **停用不等于删除**：`enabled=false` 的类别不出现在消息设置页、不能被新模板选中，但存量模板仍按它判定（因此不会被静默放行）。
 - 自定义类别在移动端**不新建操作系统通知渠道**，推送时回退 `DEFAULT` 系统渠道。
 
@@ -99,13 +99,13 @@ tags: [nebula, notify, usage]
 | `signSecret` 有值、`clearSignSecret` 空或 `false` | 加密后写入密钥列（覆盖原值） |
 | `signSecret` 为 `null` 或空白、`clearSignSecret` 空或 `false` | **保留原值**——编辑表单留空即「不改动已配密钥」 |
 | `signSecret` 为 `null` 或空白、`clearSignSecret=true` | 清除密钥，之后按未加签发送 |
-| `signSecret` 有值、`clearSignSecret=true` | 参数冲突，返回 `CHANNEL_TARGET_SIGN_SECRET_INVALID`（`22049`）且不落库 |
+| `signSecret` 有值、`clearSignSecret=true` | 参数冲突，返回 `CHANNEL_TARGET_SIGN_SECRET_INVALID`（`notify.22049`）且不落库 |
 
 **不能做什么**
 
-- **`PUSH` 不能建为渠道目标**——推送是用户维度通道，不走渠道目标；提交会得到 `CHANNEL_TARGET_CHANNEL_UNSUPPORTED`（22039）。
-- **只有钉钉渠道接受密钥**：企业微信 / 飞书提交非空 `signSecret` 返回 `22049`，不会「存下来但永远用不上」。
-- **密钥配不进去时不要绕过**：加密依赖 `nebula.crypto.keys`（见[配置说明](./configuration)），未配置时保存失败并返回 `22049`，不会退化成存明文。
+- **`PUSH` 不能建为渠道目标**——推送是用户维度通道，不走渠道目标；提交会得到 `CHANNEL_TARGET_CHANNEL_UNSUPPORTED`（`notify.22039`）。
+- **只有钉钉渠道接受密钥**：企业微信 / 飞书提交非空 `signSecret` 返回 `notify.22049`，不会「存下来但永远用不上」。
+- **密钥配不进去时不要绕过**：加密依赖 `nebula.crypto.keys`（见[配置说明](./configuration)），未配置时保存失败并返回 `notify.22049`，不会退化成存明文。
 - `config_json` 不是密钥容器：它会被详情/分页接口原样返回，加签密钥只能走专用密文列。
 
 **接口**：`POST /api/notify/channel-targets`、`PUT /{id}`、`DELETE /{id}`、`GET /{id}`、`POST /page`
@@ -130,9 +130,9 @@ tags: [nebula, notify, usage]
 
 **群机器人发送失败怎么读**
 
-- 错误码按渠道区分，不再共用一条文案：企业微信 `WEBHOOK_SEND_FAILED`（`22023`）、钉钉 `DINGTALK_SEND_FAILED`（`22047`）、飞书 `FEISHU_SEND_FAILED`（`22048`）。看到哪条码就知道是哪个渠道发不出去。
+- 错误码按渠道区分，不再共用一条文案：企业微信 `WEBHOOK_SEND_FAILED`（`notify.22023`）、钉钉 `DINGTALK_SEND_FAILED`（`notify.22047`）、飞书 `FEISHU_SEND_FAILED`（`notify.22048`）。看到哪条码就知道是哪个渠道发不出去。
 - `fail_reason` 带平台诊断信息，形如 `DINGTALK_GROUP_WEBHOOK: http=200, errcode=310000, errmsg=sign not match`：`http` 是平台返回的 HTTP 状态，`errcode` / `errmsg` 是平台错误码与错误消息（飞书为 `code` / `msg`，统一映射到 `errcode` / `errmsg` 展示），平台消息超长会先脱敏再截断。
-- **`fail_reason` 与日志都不含 webhook 地址、`access_token`、`sign` 或密钥**：钉钉加签不通过要看 `errcode=310000` 而不是去翻地址；密钥配错时按渠道区分处理（配置无效 `22049`）。
+- **`fail_reason` 与日志都不含 webhook 地址、`access_token`、`sign` 或密钥**：钉钉加签不通过要看 `errcode=310000` 而不是去翻地址；密钥配错时按渠道区分处理（配置无效 `notify.22049`）。
 - 钉钉渠道配置了加签密钥时会自动附加 `timestamp` / `sign` 查询参数，未配置则按未加签发送——「配了密钥才验签」是钉钉侧安全设置的两种形态，不是代码开关。
 
 **接口**：`POST /api/notify/send`（`INotifyService.sendNotify`）
@@ -230,7 +230,7 @@ tags: [nebula, notify, usage]
 
 **权限码**：无（面向当前用户）
 
-**非法输入错误码**：未知类别 `22032`、不支持的渠道 `22033`、偏好项重复 `22034`。
+**非法输入错误码**：未知类别 `notify.22032`、不支持的渠道 `notify.22033`、偏好项重复 `notify.22034`。
 
 ---
 
@@ -246,7 +246,7 @@ tags: [nebula, notify, usage]
 
 - **归属只来自登录态**：注册/注销/心跳的请求体里没有 `userId` 字段，任何登录用户都无法触碰他人设备。
 - `device_id` 全局唯一：并发注册同一设备时后到方自动回退为覆盖更新（重归属），不会产生重复行。
-- 推送未启用时（`nebula.notify.push.enabled=false`）**注册被直接拒绝**（`PUSH_DISABLED`, 22024），不留无用 token。
+- 推送未启用时（`nebula.notify.push.enabled=false`）**注册被直接拒绝**（`PUSH_DISABLED`, `notify.22024`），不留无用 token。
 - 设备状态 `ACTIVE` / `INVALID` / `UNREGISTERED`，只有 `ACTIVE` 参与扇出；**心跳也只刷新 `ACTIVE` 行**——已注销/失效设备不会被迟到的心跳重新点亮（静默忽略，不报错）。
 - 用户在系统设置里关掉通知权限的设备只跳过推送（原因 `NOTIFICATION_DISABLED`），站内信照常。
 
@@ -260,7 +260,7 @@ tags: [nebula, notify, usage]
 
 **当前状态：iOS（APNs）已实现；Android / 鸿蒙无发送器。**
 
-- 模板需有合法的 PUSH 变体 JSON（`{title, body, deeplink, collapseKey, extra}`），否则 `PUSH_TEMPLATE_INVALID`（22038）。
+- 模板需有合法的 PUSH 变体 JSON（`{title, body, deeplink, collapseKey, extra}`），否则 `PUSH_TEMPLATE_INVALID`（`notify.22038`）。
 - 扇出取该用户活跃设备，超过 `nebula.notify.push.max-devices-per-user` 按最后活跃时间保留前 N 台。
 - 单台失败不中断其余设备；投递结果逐设备落在 `sys_notify_push_record_detail`。
 - 厂商明确反馈 token 无效（`BadDeviceToken` / `Unregistered`）时才回收设备为 `INVALID`；不把服务端配置事故（自身 JWT 过期、topic 配错）当作 token 失效。

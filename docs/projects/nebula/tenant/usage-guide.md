@@ -83,7 +83,7 @@ TenantContext.ignore(() -> outboxDao.listPending());
 
 - `runAs` 会保存并恢复旧值，可以嵌套；
 - `ignore` 使用深度计数，适合全局表扫描；
-- 无租户上下文访问租户表会抛 `01030001 TENANT_CONTEXT_MISSING`；
+- 无租户上下文访问租户表会抛 `tenant.01030001`（`TENANT_CONTEXT_MISSING`）；
 - 不要直接把客户端传入的租户 ID 写入 `TenantContext`。
 
 ### 2.4 异步、事件与调度
@@ -112,7 +112,7 @@ TenantContext.ignore(() -> outboxDao.listPending());
 4. 绑定关系为当前租户用户与平台账号的一条关系。同一平台账号可在其他租户重复完成绑定，但每个租户都单独检查关联状态、审批状态和用户状态。
 5. 绑定完成且为 `ACTIVE` 后，服务端才签发带当前 `tenantId` 的租户 access/refresh token。`PENDING` 只返回等待审批，不签发令牌。
 
-平台账号登录接口 `/api/auth/person-login` 也不是租户选择器：它只能在已经解析出的当前租户中查找 ACTIVE 关联，不触发绑定挑战。平台账号未加入当前租户时返回 `19023 PERSON_NOT_IN_TENANT`；平台账号或关联的租户用户被禁用时分别返回对应禁用错误。需要进入另一个企业时，应打开另一个企业子域或重新选择企业代码，而不是把当前租户 ID 放到请求头中覆盖令牌。
+平台账号登录接口 `/api/auth/person-login` 也不是租户选择器：它只能在已经解析出的当前租户中查找 ACTIVE 关联，不触发绑定挑战。平台账号未加入当前租户时返回 `auth.19023`（`PERSON_NOT_IN_TENANT`）；平台账号或关联的租户用户被禁用时分别返回对应禁用错误。需要进入另一个企业时，应打开另一个企业子域或重新选择企业代码，而不是把当前租户 ID 放到请求头中覆盖令牌。
 
 未选择企业时，可从 Web 的 `/login/unified` 使用全局用户名和密码，或使用已验证的全局邮箱/手机号验证码。只有一个可用企业时直接建立租户会话；有多个时先选择企业，再用 180 秒有效、一次性的选择票据换取会话。企业入口使用全局联系方式验证码登录时，只能进入当前企业。全局手机号按 E.164 存储；使用非中国大陆号码时请显式输入 `+` 和国际区号，未带区号的号码按 `+86` 处理。
 
@@ -182,7 +182,7 @@ window.location.assign(url);
 
 约定：
 
-- 后端明确 `tenantEnabled=false`（单租户）时登录页不显示企业代码输入框；多租户或配置未知（含 `init` 被 `19001` 拦截、`loginConfig` 缺失）时保留输入框，可由深链 / 二维码带入后留空；
+- 后端明确 `tenantEnabled=false`（单租户）时登录页不显示企业代码输入框；多租户或配置未知（含 `init` 被 `auth.19001` 拦截、`loginConfig` 缺失）时保留输入框，可由深链 / 二维码带入后留空；
 - 深链只接受显式 `?tenantCode=`，统一转小写；
 - 请求头发送 `X-Tenant-Code`；
 - 同一时刻只保留一个租户会话；
@@ -261,8 +261,8 @@ OAuth 配置只有 `POST`（upsert，唯一键 `tenant_id + provider_id + channe
 
 - Provider、渠道始终必填；启用时还要求 Client ID/AppID、Secret、Web 回调地址、微信 Web 的 Scope、小程序的三个端点齐全；
 - 禁用状态可以保存不完整草稿；
-- 端点必须是 `http/https` 完整地址；前端承接页只接受站内相对路径，绝对地址（含 `//host/xxx`、`javascript:`）保存时即被拒绝，返回 `19005`；
-- `github + mini` 等不支持的组合返回 `19005`，错误信息会列出可用渠道。
+- 端点必须是 `http/https` 完整地址；前端承接页只接受站内相对路径，绝对地址（含 `//host/xxx`、`javascript:`）保存时即被拒绝，返回 `auth.19005`；
+- `github + mini` 等不支持的组合返回 `auth.19005`，错误信息会列出可用渠道。
 
 生效范围：
 
@@ -290,28 +290,30 @@ GET    /api/auth/persons                           分页查询平台账号
 
 ## 6. 错误码
 
-| 码 | 常量 | 含义 |
+客户端按 `ApiResult.code` 的完整字符串分支，不使用数字段或已翻译的 `message`。
+
+| 完整错误码 | 常量 | 含义 |
 | --- | --- | --- |
-| 01030001 | `TENANT_CONTEXT_MISSING` | 租户上下文未设置 |
-| 19001 | `TENANT_REQUIRED` | 未指定租户 |
-| 19002 | `TENANT_NOT_FOUND` | 租户不存在 |
-| 19003 | `TENANT_DISABLED` | 租户已暂停或过期 |
-| 19004 | `TENANT_LOGIN_METHOD_DISABLED` | 当前租户未启用该登录方式 |
-| 19005 | `TENANT_OAUTH2_PROVIDER_NOT_CONFIGURED` | 当前租户未配置该 OAuth provider，或配置非法（不支持的 Provider/渠道、URL/前端承接页非站内相对路径、启用但必填缺失） |
-| 19006 | `TENANT_MISMATCH` | 令牌租户与请求租户不一致 |
-| 19007 | `PERSON_BINDING_REQUIRED` | 需要完成平台账号绑定 |
-| 19008 | `BINDING_TICKET_INVALID` | 绑定票据无效或已过期 |
-| 19009 | `PERSON_USERNAME_TAKEN` | 平台用户名已存在 |
-| 19010 | `PERSON_USERNAME_INVALID` | 平台用户名格式不合法 |
-| 19011 | `TENANT_USER_DISABLED` | 租户用户已禁用 |
-| 19012 | `PERSON_DISABLED` | 平台账号已禁用 |
-| 19013 | `TENANT_INVITATION_INVALID` | 邀请无效或已过期 |
-| 19014 | `PLATFORM_ADMIN_REQUIRED` | 仅平台管理员或租户管理员可操作 |
-| 19016 | `TENANT_SUBDOMAIN_RESERVED` | 租户子域名保留或不可用 |
-| 19018 | `PERSON_ALREADY_BOUND` | 该平台账号已关联本租户的其他用户 |
-| 19022 | `DEFAULT_TENANT_PROTECTED` | 默认租户不能暂停或删除 |
-| 19023 | `PERSON_NOT_IN_TENANT` | 平台账号未有效关联当前租户 |
-| 19026 | `TENANT_PROVISION_INCOMPLETE` | 租户开通未完成，不能登录 |
+| `tenant.01030001` | `TENANT_CONTEXT_MISSING` | 租户上下文未设置 |
+| `auth.19001` | `TENANT_REQUIRED` | 未指定租户 |
+| `auth.19002` | `TENANT_NOT_FOUND` | 租户不存在 |
+| `auth.19003` | `TENANT_DISABLED` | 租户已暂停或过期 |
+| `auth.19004` | `TENANT_LOGIN_METHOD_DISABLED` | 当前租户未启用该登录方式 |
+| `auth.19005` | `TENANT_OAUTH2_PROVIDER_NOT_CONFIGURED` | 当前租户未配置该 OAuth provider，或配置非法（不支持的 Provider/渠道、URL/前端承接页非站内相对路径、启用但必填缺失） |
+| `auth.19006` | `TENANT_MISMATCH` | 令牌租户与请求租户不一致 |
+| `auth.19007` | `PERSON_BINDING_REQUIRED` | 需要完成平台账号绑定 |
+| `auth.19008` | `BINDING_TICKET_INVALID` | 绑定票据无效或已过期 |
+| `auth.19009` | `PERSON_USERNAME_TAKEN` | 平台用户名已存在 |
+| `auth.19010` | `PERSON_USERNAME_INVALID` | 平台用户名格式不合法 |
+| `auth.19011` | `TENANT_USER_DISABLED` | 租户用户已禁用 |
+| `auth.19012` | `PERSON_DISABLED` | 平台账号已禁用 |
+| `auth.19013` | `TENANT_INVITATION_INVALID` | 邀请无效或已过期 |
+| `auth.19014` | `PLATFORM_ADMIN_REQUIRED` | 仅平台管理员或租户管理员可操作 |
+| `auth.19016` | `TENANT_SUBDOMAIN_RESERVED` | 租户子域名保留或不可用 |
+| `auth.19018` | `PERSON_ALREADY_BOUND` | 该平台账号已关联本租户的其他用户 |
+| `auth.19022` | `DEFAULT_TENANT_PROTECTED` | 默认租户不能暂停或删除 |
+| `auth.19023` | `PERSON_NOT_IN_TENANT` | 平台账号未有效关联当前租户 |
+| `auth.19026` | `TENANT_PROVISION_INCOMPLETE` | 租户开通未完成，不能登录 |
 
 ## 7. 上线检查清单
 

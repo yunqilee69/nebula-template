@@ -703,7 +703,8 @@ LEFT JOIN auth_permission p ON ...
 | `auth_menu.i18n_key` | `VARCHAR(150)` 可空 | 前端词条 key（如 `layout.menu.userManagement`）。有值时前端渲染 `t(i18nKey)`，为空时渲染 `name`；存量行保持 `NULL`，行为不变，无需数据回填 |
 | `auth_button.i18n_key` | `VARCHAR(150)` 可空 | 同上，作用于按钮文案 |
 | `sys_i18n_message.scope` | `VARCHAR(20)` | `FRONTEND` / `BACKEND`；两条通道互不加载对方资源，查询永远带 `scope` |
-| `sys_i18n_message.module_code` | `VARCHAR(50)` 可空 | `BACKEND` 为后端模块名（同错误码 `getModule()`），`FRONTEND` 为前端 namespace（如 `common`、`auth`） |
+| `sys_i18n_message.module_code` | `VARCHAR(50)` 可空 | `BACKEND` 为后端文案的模块前缀，`FRONTEND` 为前端 namespace（如 `common`、`auth`）；用于归类，不参与拼装错误码 |
+| `sys_i18n_message.message_key` | `VARCHAR(150)` | 通用词条 key；对 `BACKEND` 业务错误词条，直接存完整错误码（如 `auth.10004`），原有值和表结构不变 |
 | `sys_i18n_message.locale` | `VARCHAR(20)` | 语言标签（如 `zh-CN`），取值受参数 `frontend.locale-options` 约束 |
 
 - `i18n_key` 只存 key 字符串，**不做存在性校验**：key 指向前端词表（`web/src/i18n/locales/*`），后端没有该词表，仅做 `@Size(max=150)` 约束，存在性由前端编辑页的 key 选择器保证（候选集即本地基线）。

@@ -88,7 +88,7 @@ const bootstrap = await runBootstrap({
 </Access>
 ```
 
-无权限时**不渲染**（不是禁用）。服务端返回 `BUTTON_PERMISSION_DENIED`（`18002`）时提示「无权限」而不是「系统错误」。
+无权限时**不渲染**（不是禁用）。服务端返回 `BUTTON_PERMISSION_DENIED`（`auth.18002`）时提示「无权限」而不是「系统错误」。
 
 ### 4.4 导航
 

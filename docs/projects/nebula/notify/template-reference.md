@@ -17,7 +17,7 @@ tags: [nebula, notify, guide]
 | 纯文本 | `TemplateMode.TEXT` | 数据库字段 `subject_template` / `content_template` | SITE、群机器人、PUSH JSON、EMAIL 纯文本兜底 |
 | HTML | `TemplateMode.HTML` | 数据库字段 `html_content_template`，或事务邮件的 `.html` 文件 | EMAIL 富文本正文 |
 
-模板在**创建/更新时**校验语法，语法错误直接返回 `01040002`，不会把坏模板存进库；事务邮件的 resources 模板还会在应用启动时校验（`nebula.template.validate-on-startup=true`）。
+模板在**创建/更新时**校验语法，语法错误直接返回 `common.01040002`，不会把坏模板存进库；事务邮件的 resources 模板还会在应用启动时校验（`nebula.template.validate-on-startup=true`）。
 
 ## 2. 模板语法
 
@@ -49,7 +49,7 @@ HTML 模板使用标准 Thymeleaf 属性语法：
 
 - 变量默认自动 HTML 转义；**不要**用 `th:utext` 渲染用户输入，除非调用方已做可信过滤。
 - 发送时纯文本与 HTML 同时存在则以 `multipart/alternative` 发送，客户端不支持 HTML 时自动回退纯文本；只配纯文本时发普通文本邮件。
-- HTML 内容模板**只允许 EMAIL 渠道**。SITE / PUSH / 群机器人配置 HTML 会被拒绝（`22046`），避免留下永远不会被读取的死配置。
+- HTML 内容模板**只允许 EMAIL 渠道**。SITE / PUSH / 群机器人配置 HTML 会被拒绝（`notify.22046`），避免留下永远不会被读取的死配置。
 
 ### 2.3 PUSH JSON
 
@@ -65,7 +65,7 @@ HTML 模板使用标准 Thymeleaf 属性语法：
 }
 ```
 
-`body` 必填；渲染后不是合法 JSON 或缺 `body` 会失败并记 `PUSH_TEMPLATE_INVALID`（22038）。
+`body` 必填；渲染后不是合法 JSON 或缺 `body` 会失败并记 `PUSH_TEMPLATE_INVALID`（`notify.22038`）。
 
 ## 3. 内置变量
 
@@ -90,7 +90,7 @@ HTML 模板使用标准 Thymeleaf 属性语法：
 ## 4. 自定义字段
 
 - 字段在 `sys_notify_template_field` 声明，发送时通过 `templateParams` 传值，key 只写变量名本身，**不要带 `${}` 或 `[()]`**。
-- `fieldCode` 必须匹配 `^[A-Za-z_][A-Za-z0-9_]*$`，否则无法作为 Thymeleaf 顶层变量解析，创建/更新直接拒绝（`01040003`）。
+- `fieldCode` 必须匹配 `^[A-Za-z_][A-Za-z0-9_]*$`，否则无法作为 Thymeleaf 顶层变量解析，创建/更新直接拒绝（`common.01040003`）。
 - 保留变量 `notify` 不能作为字段编码（大小写均拒绝），它由内置变量容器占用。
 - 必填字段缺失时发送失败并记录原因；非必填字段未传时渲染为空字符串。
 

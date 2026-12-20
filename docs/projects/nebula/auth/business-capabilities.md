@@ -231,7 +231,7 @@ GET /api/auth/current-user
 - `uploadTaskIds` 的**唯一合法 key 是 `avatar`**，且其 value 必须**恰好 1 个** `taskId`（头像资源位是单值）。
 - 后端在保存流程内绑定（归属由服务端按登录态派生为当前用户），用正式文件的下载地址覆盖 `avatar` 字段；绑定与用户保存同一次事务，绑定失败整单回滚。
 - 不传 `uploadTaskIds` 时行为与改造前一致（`avatar` 字段按请求体原样保存）。
-- 多值、空值或未知 key 返回 `PROFILE_ASSET_TASK_INVALID`（`10033`，文案「该资源位只能上传一个文件」），`user.avatar` 与正式文件均不变更。
+- 多值、空值或未知 key 返回 `PROFILE_ASSET_TASK_INVALID`（`auth.10033`，文案「该资源位只能上传一个文件」），`user.avatar` 与正式文件均不变更。
 
 ### 8.2 企业资料图：`PUT /api/auth/tenant/profile`
 
@@ -248,7 +248,7 @@ GET /api/auth/current-user
 
 - 合法 key 恰为三个资源位：`logo`、`favicon`、`login-background`，**每个 key 必须恰好 1 个** `taskId`；三个 key 可只传其中一部分。
 - 绑定归属由服务端从租户上下文派生（不读请求体里的任何 `sourceId`），回填到 `tenant.logo` / `branding.favicon` / `branding.loginBackground`；登录页 Logo 直接复用 `tenant.logo`，不再有独立资源位。
-- 任一资源位传多个、传空或出现未知 key → `TENANT_PROFILE_INVALID`（`19024`），且**先整批校验再绑定**：任一资源位非法时不会产生任何正式文件。
+- 任一资源位传多个、传空或出现未知 key → `TENANT_PROFILE_INVALID`（`auth.19024`），且**先整批校验再绑定**：任一资源位非法时不会产生任何正式文件。
 - 需要 `TENANT_PROFILE_UPDATE` 权限码。
 
 ### 8.3 为什么由后端绑定

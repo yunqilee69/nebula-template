@@ -47,7 +47,7 @@ curl -X POST "http://{host}/api/frontend/app-release/check" \
 - `forceUpgrade = 当前 versionCode < minSupportedVersionCode`（**为 true 时客户端必须阻断进入业务界面**）。
 - **无发布记录不报错**，按「无更新」返回（`upgradeAvailable=false`、`forceUpgrade=false`），避免全新平台的客户端启动受阻。
 
-> 该接口**匿名可调**（登记在 `AuthProperties` 固定放行名单内）：升级提示（含强制升级的阻断）必须早于登录才能生效。平台不支持报 `41011`，版本号非法报 `41012`。
+> 该接口**匿名可调**（登记在 `AuthProperties` 固定放行名单内）：升级提示（含强制升级的阻断）必须早于登录才能生效。平台不支持报 `frontend.41011`，版本号非法报 `frontend.41012`。
 
 ### 2.2 通过 init 一次拿全（推荐冷启动）
 
@@ -80,10 +80,10 @@ curl "http://{host}/api/frontend/init?platform=ANDROID&channel=INTERNAL"
 
 管理端 CRUD 的共用校验：
 
-- `minSupportedVersionCode > versionCode` → `APP_RELEASE_MIN_GREATER_THAN_LATEST`（`41015`）。
-- `minSupportedVersionCode` 有值但 `downloadUrl` 为空 → `APP_RELEASE_DOWNLOAD_URL_REQUIRED`（`41014`）。
-- 同平台+渠道+versionCode 已存在 → `APP_RELEASE_VERSION_EXISTS`（`41013`）。
-- `releaseStatus` 不合法 → `APP_RELEASE_STATUS_INVALID`（`41016`）。
+- `minSupportedVersionCode > versionCode` → `APP_RELEASE_MIN_GREATER_THAN_LATEST`（`frontend.41015`）。
+- `minSupportedVersionCode` 有值但 `downloadUrl` 为空 → `APP_RELEASE_DOWNLOAD_URL_REQUIRED`（`frontend.41014`）。
+- 同平台+渠道+versionCode 已存在 → `APP_RELEASE_VERSION_EXISTS`（`frontend.41013`）。
+- `releaseStatus` 不合法 → `APP_RELEASE_STATUS_INVALID`（`frontend.41016`）。
 - 状态为 `PUBLISHED` 且 `publishedAt` 为空时取当前时间。
 
 **状态省略语义（create 与 update 相反，注意）**：
@@ -91,7 +91,7 @@ curl "http://{host}/api/frontend/init?platform=ANDROID&channel=INTERNAL"
 - **create** 不带 `releaseStatus` → 默认 `DRAFT`（新记录无「当前状态」可保持）。
 - **update** 不带 `releaseStatus` → **保持当前状态不变**，不会回落 `DRAFT`；`publishedAt` 同理——状态不变时原发布时间保留，只有「从非 PUBLISHED 显式改为 PUBLISHED」且未传 `publishedAt` 时才盖当前时间。这样「编辑已发布版本的备注」不会把版本打回草稿或重置发布时间。
 
-**版本参数由服务层校验**：`versionCode`（必填、>0）与 `minSupportedVersionCode`（有值时 >0）在服务层校验，非法报 `41012`。Bean Validation 注解刻意不标注这两个字段——避免「注解层与 41012 口径分叉」；接口参数校验本身仍生效（如 `platform` 空白会被 Bean Validation 拦下）。
+**版本参数由服务层校验**：`versionCode`（必填、>0）与 `minSupportedVersionCode`（有值时 >0）在服务层校验，非法报 `frontend.41012`。Bean Validation 注解刻意不标注这两个字段——避免「注解层与 frontend.41012 口径分叉」；接口参数校验本身仍生效（如 `platform` 空白会被 Bean Validation 拦下）。
 
 **撤回**：没有独立接口——通过 `PUT` 把 `releaseStatus` 置为 `WITHDRAWN` 完成，记录保留、不再参与最新版本计算。物理删除只用于误录入。
 
@@ -114,13 +114,13 @@ curl "http://{host}/api/frontend/init?platform=ANDROID&channel=INTERNAL"
 
 | 错误码 | 名称 | 说明 |
 | --- | --- | --- |
-| `41010` | `APP_RELEASE_NOT_FOUND` | 发布记录不存在 |
-| `41011` | `APP_RELEASE_PLATFORM_UNSUPPORTED` | 不支持的应用平台 |
-| `41012` | `APP_RELEASE_VERSION_INVALID` | 版本号不合法 |
-| `41013` | `APP_RELEASE_VERSION_EXISTS` | 同平台同渠道的该版本号已存在 |
-| `41014` | `APP_RELEASE_DOWNLOAD_URL_REQUIRED` | 强制升级必须提供下载地址 |
-| `41015` | `APP_RELEASE_MIN_GREATER_THAN_LATEST` | 最低支持版本不能高于最新版本 |
-| `41016` | `APP_RELEASE_STATUS_INVALID` | 发布状态不合法 |
+| `frontend.41010` | `APP_RELEASE_NOT_FOUND` | 发布记录不存在 |
+| `frontend.41011` | `APP_RELEASE_PLATFORM_UNSUPPORTED` | 不支持的应用平台 |
+| `frontend.41012` | `APP_RELEASE_VERSION_INVALID` | 版本号不合法 |
+| `frontend.41013` | `APP_RELEASE_VERSION_EXISTS` | 同平台同渠道的该版本号已存在 |
+| `frontend.41014` | `APP_RELEASE_DOWNLOAD_URL_REQUIRED` | 强制升级必须提供下载地址 |
+| `frontend.41015` | `APP_RELEASE_MIN_GREATER_THAN_LATEST` | 最低支持版本不能高于最新版本 |
+| `frontend.41016` | `APP_RELEASE_STATUS_INVALID` | 发布状态不合法 |
 
 ## 6. 数据表
 

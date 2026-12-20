@@ -51,7 +51,7 @@ curl -X POST "http://{host}/api/notify/templates" \
 }
 ```
 
-> `body` 必填。不是合法 JSON 或缺 `body` 时发送会失败并记 `PUSH_TEMPLATE_INVALID`（22038）。
+> `body` 必填。不是合法 JSON 或缺 `body` 时发送会失败并记 `PUSH_TEMPLATE_INVALID`（`notify.22038`）。
 
 SITE / EMAIL 变体的 `subjectTemplate` + `contentTemplate` 是纯文本模板（`TemplateMode.TEXT`）；HTML 写法、条件语句、内置变量与迁移方式见[模板语法与变量](./template-reference)。
 
@@ -71,7 +71,7 @@ EMAIL 变体可以额外配置 `htmlContentTemplate`，配置后同时发送纯�
 
 - 纯文本正文仍然必填，它是 HTML 的兜底；只配 HTML 不配纯文本会被拒绝。
 - HTML 变量默认自动转义，用户输入不要用 `th:utext`。
-- SITE / PUSH / 群机器人渠道提交 `htmlContentTemplate` 会报 `22046`。
+- SITE / PUSH / 群机器人渠道提交 `htmlContentTemplate` 会报 `notify.22046`。
 
 ### 1.4 设置 / 修改模板的通知类别
 
@@ -100,7 +100,7 @@ curl -X PUT "http://{host}/api/notify/templates/{id}" \
   }'
 ```
 
-- 类别取值须是**已启用**的类别 code，未知或已停用的值报 `CATEGORY_CODE_UNKNOWN`（22037）。
+- 类别取值须是**已启用**的类别 code，未知或已停用的值报 `CATEGORY_CODE_UNKNOWN`（`notify.22037`）。
 - **更新是全量覆盖**：`categoryCode` 不传 = 清空并归入 `DEFAULT`（不是「保持原值」）；`variants` 至少一条否则报 `TEMPLATE_VARIANT_REQUIRED`，`fields` 不传即清空。改类别前先 `GET /api/notify/templates/{id}` 取回再回填最稳。
 - 改类别**只影响之后的发送**，历史记录上的 `category_code` 保持当时的值，可用于回溯。
 - 某一次发送要临时按别的类别判定，**改模板是唯一途径**：`SendNotifyCommand.categoryCode` 已废弃并被忽略（见 §2.1）。
@@ -132,12 +132,12 @@ curl -X PUT "http://{host}/api/notify/categories/{id}" \
   -H "Authorization: Bearer {token}" -H "Content-Type: application/json" \
   -d '{ "name": "订单提醒（含支付）", "allowedChannels": ["SITE", "EMAIL", "PUSH"], "sort": 105, "enabled": true }'
 
-# 删除（内置类别 22042；被模板引用 22043）
+# 删除（内置类别 notify.22042；被模板引用 notify.22043）
 curl -X DELETE "http://{host}/api/notify/categories/{id}" -H "Authorization: Bearer {token}"
 ```
 
-- 编码规则：字母开头，只含字母/数字/下划线，最长 32，**创建后不可改**（模板、发送记录、用户偏好都以它为键）；重复报 `CATEGORY_CODE_EXISTS`（22041）。
-- `allowedChannels` 只能取 `SITE` / `EMAIL` / `PUSH`（用户维度渠道），为空或全非法报 `CATEGORY_CHANNEL_UNSUPPORTED`（22044）。
+- 编码规则：字母开头，只含字母/数字/下划线，最长 32，**创建后不可改**（模板、发送记录、用户偏好都以它为键）；重复报 `CATEGORY_CODE_EXISTS`（`notify.22041`）。
+- `allowedChannels` 只能取 `SITE` / `EMAIL` / `PUSH`（用户维度渠道），为空或全非法报 `CATEGORY_CHANNEL_UNSUPPORTED`（`notify.22044`）。
 - **被模板引用的类别删不掉**：先 `PUT /api/notify/templates/{id}` 把模板改到别的类别，或把该类别 `enabled=false` 退役。
 - 停用类别不会让存量模板被放行：这些模板仍按停用类别（及其 `allowedChannels`）判定；消息设置页与模板下拉都不再显示它。
 
@@ -159,7 +159,7 @@ curl -X POST "http://{host}/api/notify/send" \
   }'
 ```
 
-- `receiverUserIds` 对 `SITE` / `EMAIL` / `PUSH` 必填；EMAIl 要求接收用户有邮箱，否则 `USER_EMAIL_REQUIRED`（22022）。
+- `receiverUserIds` 对 `SITE` / `EMAIL` / `PUSH` 必填；EMAIl 要求接收用户有邮箱，否则 `USER_EMAIL_REQUIRED`（`notify.22022`）。
 - `templateParams` 的 key 只写变量名本身，**不要带 `${}` 或 `[()]`**；字段编码必须匹配 `^[A-Za-z_][A-Za-z0-9_]*$`，且不能使用保留变量 `notify`。
 - `categoryCode` **已废弃并被忽略**（传了只打 WARN）：生效类别只取模板上的 `category_code`，模板为空则按 `DEFAULT`。要改判定请改模板（见 §1.4）。
 
@@ -203,7 +203,7 @@ curl -X POST "http://{host}/api/notify/channel-targets" \
 
 - `signSecret` **只写**：提交后接口只回 `hasSignSecret: true`，任何响应都不会回显密钥明文或密文；发送时由后端解密并附加 `timestamp` / `sign`。
 - 安全设置只选关键词或 IP 的机器人**不要传 `signSecret`**（未配置密钥即按未加签发送，与改造前行为一致）。
-- 前置条件：保存密钥依赖 `nebula.crypto.keys`，未配置时返回 `CHANNEL_TARGET_SIGN_SECRET_INVALID`（`22049`）并提示检查加密配置——不会退化成存明文（见[配置说明](./configuration)）。
+- 前置条件：保存密钥依赖 `nebula.crypto.keys`，未配置时返回 `CHANNEL_TARGET_SIGN_SECRET_INVALID`（`notify.22049`）并提示检查加密配置——不会退化成存明文（见[配置说明](./configuration)）。
 
 **编辑时不改密钥**：留空即保留原值。
 
@@ -233,7 +233,7 @@ curl -X PUT "http://{host}/api/notify/channel-targets/{id}" \
   }'
 ```
 
-`signSecret` 有值同时又传 `clearSignSecret: true` 属参数冲突，返回 `22049` 且库中密钥不变；清除后 `hasSignSecret` 变为 `false`。
+`signSecret` 有值同时又传 `clearSignSecret: true` 属参数冲突，返回 `notify.22049` 且库中密钥不变；清除后 `hasSignSecret` 变为 `false`。
 
 发一条测试消息确认链路：
 
@@ -249,7 +249,7 @@ curl -X POST "http://{host}/api/notify/send" \
   }'
 ```
 
-失败时看发送记录的 `failReason`：钉钉渠道失败码是 `22047`，原因形如 `DINGTALK_GROUP_WEBHOOK: http=200, errcode=310000, errmsg=sign not match`——`errcode=310000` 通常意味着密钥与平台上那条机器人的密钥不匹配（重新保存密钥即可），`http=4xx` 看地址是否拼错。记录与日志里都不会出现完整地址和密钥。
+失败时看发送记录的 `failReason`：钉钉渠道失败码是 `notify.22047`，原因形如 `DINGTALK_GROUP_WEBHOOK: http=200, errcode=310000, errmsg=sign not match`——`errcode=310000` 通常意味着密钥与平台上那条机器人的密钥不匹配（重新保存密钥即可），`http=4xx` 看地址是否拼错。记录与日志里都不会出现完整地址和密钥。
 
 ### 2.4 Java 调用
 
@@ -358,7 +358,7 @@ curl -X PUT "http://{host}/api/notify/preferences/current" \
 
 - `items` 要么全部生效、要么全部不生效（单事务）。
 - 提交强制类别（`SECURITY`）或 `SITE` 渠道会被**静默忽略**，不报错。
-- 未知类别报 `22032`、不支持的渠道报 `22033`、同一（类别 × 渠道）重复报 `22034`。
+- 未知类别报 `notify.22032`、不支持的渠道报 `notify.22033`、同一（类别 × 渠道）重复报 `notify.22034`。
 
 ### 5.3 重置
 
@@ -390,7 +390,7 @@ curl -X POST "http://{host}/api/notify/push-devices" \
 
 - 请求体里**没有 userId**，归属由登录态决定。换人登录同一台设备会**重归属**而不是新增行。
 - 用户拒绝通知权限时**也要注册**并置 `notificationEnabled=false`（只跳过推送，站内信照常）。
-- 推送未启用时注册被拒绝（`PUSH_DISABLED`, 22024）。
+- 推送未启用时注册被拒绝（`PUSH_DISABLED`, `notify.22024`）。
 
 ### 6.2 心跳（刷新最后活跃时间）
 

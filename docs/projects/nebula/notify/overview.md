@@ -107,9 +107,9 @@ nebula-notify/
 
 **渲染上下文**自动注入一组内置变量（`notify.currentDateTime`、`notify.currentDate`、`notify.currentTime`、`notify.timestamp`、`notify.year/month/day/hour/minute/second`、`notify.dayOfWeek`、`notify.templateCode`、`notify.channelType`、`notify.receiverUserId`、`notify.receiverEmail`），业务自定义字段通过模板字段声明。字段编码必须匹配 `^[A-Za-z_][A-Za-z0-9_]*$`，且不能使用保留变量 `notify`。
 
-**EMAIL 变体可以选择配置 HTML 正文**（`html_content_template`）：配置后发送 `multipart/alternative`，同时携带纯文本与 HTML，纯文本作为不支持 HTML 客户端的兜底；只配纯文本则发普通文本邮件。其它渠道配置 HTML 会被拒绝（`22046`）。
+**EMAIL 变体可以选择配置 HTML 正文**（`html_content_template`）：配置后发送 `multipart/alternative`，同时携带纯文本与 HTML，纯文本作为不支持 HTML 客户端的兜底；只配纯文本则发普通文本邮件。其它渠道配置 HTML 会被拒绝（`notify.22046`）。
 
-**`PUSH` 变体的内容不是纯文本，而是推送 JSON**：`{title, body, deeplink, collapseKey, extra}`。发送时解析为推送消息；变体不是合法 JSON 或缺 `body` 会失败并记 `PUSH_TEMPLATE_INVALID`（22038），不会把整段 JSON 推给用户。发送记录里存的是渲染后的可读标题与正文，不是 JSON。
+**`PUSH` 变体的内容不是纯文本，而是推送 JSON**：`{title, body, deeplink, collapseKey, extra}`。发送时解析为推送消息；变体不是合法 JSON 或缺 `body` 会失败并记 `PUSH_TEMPLATE_INVALID`（`notify.22038`），不会把整段 JSON 推给用户。发送记录里存的是渲染后的可读标题与正文，不是 JSON。
 
 ---
 
@@ -125,7 +125,7 @@ nebula-notify/
 | `ANNOUNCEMENT` | 公告通知 | ❌ | ✅ | SITE |
 | `DEFAULT` | 其他通知 | ❌ | ✅ | SITE, EMAIL, PUSH |
 
-自定义类别可配置 `name` / `description` / `mandatory` / `defaultEnabled` / `sort` / `allowedChannels` / `enabled`（`code` 创建后不可改，`builtin` 恒为 `false`）。删除规则：**被模板引用则禁删**（`CATEGORY_IN_USE`，22043），只能先改模板或改为「停用」；停用后不出现在消息设置页、不能被新模板选中，但存量模板仍按原类别判定。
+自定义类别可配置 `name` / `description` / `mandatory` / `defaultEnabled` / `sort` / `allowedChannels` / `enabled`（`code` 创建后不可改，`builtin` 恒为 `false`）。删除规则：**被模板引用则禁删**（`CATEGORY_IN_USE`，`notify.22043`），只能先改模板或改为「停用」；停用后不出现在消息设置页、不能被新模板选中，但存量模板仍按原类别判定。
 
 - 模板与发送记录新增可空列 `category_code`；存量数据为空时一律归入 `DEFAULT`，行为与改造前一致。
 - 模板归属哪一类**在管理端可配置**：模板新增/编辑表单带「通知类别」下拉（数据源为 `GET /api/notify/categories/list`，只回启用中的类别），可随时改（如 `BUSINESS` → `SECURITY`），留空即归入「其他通知」。见[使用方式 · 设置模板类别](./usage-guide)。
@@ -181,7 +181,7 @@ nebula:
 - **没有 WebSocket / SSE**：站内信、公告只能**轮询**（`/site-messages/unread-count`、`/announcements/current/popup`）。
 - **推送只有 iOS（APNs）发送器**：Android / 鸿蒙目前没有可用发送器，`GET /api/frontend/init` 的 `push.vendors` 会如实反映（没有可用通道时为**空数组**，客户端据此不初始化任何推送 SDK）。
 - **自定义类别不新建操作系统通知渠道**：Android 8.0+ / HarmonyOS 的渠道 ID 与内置类别一一对应且不可改；服务端下发的自定义 code 推送时统一回退 `DEFAULT` 系统渠道。要为自定义类别开独立系统渠道需要客户端发版。
-- **`PUSH` 不能配置成渠道目标**：`sys_notify_channel_target` 不接受 `PUSH`，否则是一条永远不生效的死配置（`CHANNEL_TARGET_CHANNEL_UNSUPPORTED`，22039）。
+- **`PUSH` 不能配置成渠道目标**：`sys_notify_channel_target` 不接受 `PUSH`，否则是一条永远不生效的死配置（`CHANNEL_TARGET_CHANNEL_UNSUPPORTED`，`notify.22039`）。
 
 ---
 

@@ -31,7 +31,7 @@ tags: [nebula, storage, configuration]
 - `StorageContentProvider` 声明三件事：`type()`、`create(settings)`、`requiredSettingFields()`。
   必填项校验由配置保存逻辑按声明执行，core 里没有按类型名写的 if 分支。
 - 只有**被选中的后端**才会校验配置并建立连接；未使用的 provider 段留空不影响启动。
-- 配置不完整时报 `STORAGE_PROVIDER_CONFIG_INCOMPLETE`（`24020`）。
+- 配置不完整时报 `STORAGE_PROVIDER_CONFIG_INCOMPLETE`（`storage.24020`）。
 - `create-bucket-if-missing=true` 且 AK 无建桶权限时，会在第一次写入时报错；
   多数云厂商的 AK 没有建桶权限，生产建议预建桶并保持 `false`。
 
@@ -50,7 +50,7 @@ tags: [nebula, storage, configuration]
 `StorageMigrationService.migrate(source, target)` 在 `StorageBinaryStore` 之间做一次性迁移：
 
 - 遍历全部正式文件，逐条迁移。
-- **逐项 MD5 校验**：源内容 MD5 与 `fileHash` 不一致 → `MIGRATION_CHECKSUM_MISMATCH`（`24025`）；写入目标后复核一次。
+- **逐项 MD5 校验**：源内容 MD5 与 `fileHash` 不一致 → `MIGRATION_CHECKSUM_MISMATCH`（`storage.24025`）；写入目标后复核一次。
 - **可重入跳过**：目标已存在且哈希匹配的文件直接跳过。
 - **不删除源内容**：调用方在「双写 + 校验完成」后自行切换读取配置，最后清理旧内容。
 - 返回 `MigrationReport(total, migrated, skipped)`。
@@ -62,7 +62,7 @@ tags: [nebula, storage, configuration]
 ### 3.2 迁移期间拒写
 
 `StorageMigrationGuard` 在迁移进行中拒绝**正式写入**（`applyFileChanges` 开头 `requireWritable()`，
-释放和删除正式文件同样拒绝，命中抛 `MIGRATION_IN_PROGRESS`，`24024`）。上传到临时区（简单上传 / 分片 / complete）不经过该闸门。
+释放和删除正式文件同样拒绝，命中抛 `MIGRATION_IN_PROGRESS`，错误码为 `storage.24024`）。上传到临时区（简单上传 / 分片 / complete）不经过该闸门。
 守卫是**进程内状态**（`AtomicBoolean`），不跨实例共享——迁移的前提是迁移期间单实例运行。
 
 ### 3.3 分阶段步骤
@@ -165,14 +165,12 @@ nebula:
 
 | 错误码 | 名称 | 说明 |
 | --- | --- | --- |
-| `24020` | `STORAGE_PROVIDER_CONFIG_INCOMPLETE` | 对象存储后端配置不完整 |
-| `24021` | `IMAGE_DIMENSION_EXCEEDED` | 图片尺寸超过上限 |
-| `24022` | `IMAGE_PROCESS_FAILED` | 图片处理失败 |
-| `24021` / `24022` / `24023` | `IMAGE_*` / `VARIANT_NOT_FOUND` | 保留码：图片派生（缩略图）能力已下线，编号不回收 |
-| `24024` | `MIGRATION_IN_PROGRESS` | 存储后端迁移进行中，暂不接受写入 |
-| `24025` | `MIGRATION_CHECKSUM_MISMATCH` | 迁移校验失败，内容哈希不一致 |
-| `24026` | `STORAGE_BACKEND_MISMATCH` | 文件不属于当前存储后端，拒绝删除 |
-| `24031` | `STORAGE_SETTINGS_INVALID` | 存储配置不合法（类型未安装、必填项缺失、上传策略越界等） |
+| `storage.24020` | `STORAGE_PROVIDER_CONFIG_INCOMPLETE` | 对象存储后端配置不完整 |
+| `storage.24021` / `storage.24022` / `storage.24023` | `IMAGE_DIMENSION_EXCEEDED` / `IMAGE_PROCESS_FAILED` / `VARIANT_NOT_FOUND` | 保留码：图片派生（缩略图）能力已下线，编号不回收 |
+| `storage.24024` | `MIGRATION_IN_PROGRESS` | 存储后端迁移进行中，暂不接受写入 |
+| `storage.24025` | `MIGRATION_CHECKSUM_MISMATCH` | 迁移校验失败，内容哈希不一致 |
+| `storage.24026` | `STORAGE_BACKEND_MISMATCH` | 文件不属于当前存储后端，拒绝删除 |
+| `storage.24031` | `STORAGE_SETTINGS_INVALID` | 存储配置不合法（类型未安装、必填项缺失、上传策略越界等） |
 
 ## 7. 数据表
 

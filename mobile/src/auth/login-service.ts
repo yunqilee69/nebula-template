@@ -206,7 +206,7 @@ export function isUsernameRegisterAllowed(config: FrontendLoginConfigResp | null
  *
  * <p>只有后端<b>明确</b>下发 `tenantEnabled === false` 才隐藏。`true` / `undefined` /
  * `null` / `loginConfig` 整个缺失时一律显示：多租户首启未带企业代码时
- * `init` 会被 19001 拦截，配置必然缺失，此时隐藏输入框会让用户无路可走。</p>
+ * `init` 会被 `auth.19001` 拦截，配置必然缺失，此时隐藏输入框会让用户无路可走。</p>
  *
  * <p>禁止用 `init.tenant === null` 判断：单租户、平台入口、init 失败都会导致
  * tenant 节点缺失，与是否多租户无关。</p>

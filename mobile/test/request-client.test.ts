@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequestClient } from '../src/request/client.ts';
-import { createHttpError } from '../src/request/errors.ts';
+import { createHttpError, isBusinessError } from '../src/request/errors.ts';
 import type { HttpTransport, HttpResponse, TransportRequest } from '../src/request/types.ts';
 
 function envelope<T>(data: T) {
@@ -114,21 +114,21 @@ test('RequestClientTest.testRefreshNotRecursive', async () => {
   assert.equal(refreshCount, 0, '刷新请求自身 401 不得再触发刷新');
 });
 
-test('RequestClientTest.testBusinessErrorPropagatesMessage', async () => {
-  const messages: string[] = [];
+test('RequestClientTest.testBusinessErrorPropagatesCodeAndMessage', async () => {
+  const errors: { code: string; message: string }[] = [];
   const transport: HttpTransport = {
     async request(): Promise<HttpResponse> {
-      return { status: 200, data: { code: '18001', message: '无权限', data: null }, headers: {} };
+      return { status: 200, data: { code: 'auth.18002', message: '无权限', data: null }, headers: {} };
     },
   };
   const client = createRequestClient({
     transport,
-    onBusinessError: (message) => messages.push(message),
+    onBusinessError: (message, code) => errors.push({ code, message }),
   });
 
   await assert.rejects(
     () => client.request({ method: 'GET', url: '/api/a' }),
-    (error: unknown) => (error as Error).message === '无权限',
+    (error: unknown) => isBusinessError(error) && error.code === 'auth.18002' && error.message === '无权限',
   );
-  assert.deepEqual(messages, ['无权限']);
+  assert.deepEqual(errors, [{ code: 'auth.18002', message: '无权限' }]);
 });

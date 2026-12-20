@@ -415,15 +415,16 @@ describe('createRequestClient', () => {
     const client = createRequestClient({ onBusinessError });
 
     client.defaults.adapter = mockAdapter((config) => makeResponse(config, 200, {
-      code: 'AUTH_001',
+      code: 'auth.10018',
       message: '验证码错误',
       data: null,
     }));
 
-    await expect(client.post('/api/auth/phone-login', { phone: '13800000000', code: '0000' })).rejects.toThrow('验证码错误');
+    await expect(client.post('/api/auth/phone-login', { phone: '13800000000', code: '0000' }))
+      .rejects.toMatchObject({ code: 'auth.10018', message: '验证码错误' });
 
     expect(consoleError).toHaveBeenCalledWith('Nebula request business error', {
-      code: 'AUTH_001',
+      code: 'auth.10018',
       message: '验证码错误',
       url: '/api/auth/phone-login',
     });
@@ -436,7 +437,7 @@ describe('createRequestClient', () => {
     const client = createRequestClient({ onBusinessError });
 
     client.defaults.adapter = mockAdapter((config) => makeResponse(config, 200, {
-      code: 'SYS_500',
+      code: '1',
       message: '',
     }));
 
@@ -452,7 +453,7 @@ describe('createRequestClient', () => {
     const client = createRequestClient({ onBusinessError, onUnauthorized });
 
     client.defaults.adapter = mockAdapter((config) => makeResponse(config, 200, {
-      code: 'AUTH_EXPIRED',
+      code: 'auth.10006',
       message: '未登录或登录已过期',
       data: null,
     }));
@@ -469,7 +470,7 @@ describe('createRequestClient', () => {
     const client = createRequestClient({});
 
     client.defaults.adapter = mockAdapter((config) => makeResponse(config, 200, {
-      code: 'SYS_500',
+      code: '1',
       message: '请求失败',
     }));
 

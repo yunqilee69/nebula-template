@@ -196,8 +196,7 @@ private void validateUsernameLoginLockState(String username) {
         return; // 未配置锁定策略，跳过
     }
     if (loginAttemptCacheService.isLocked(username)) {
-        throw new BusinessException(AuthErrorInfo.ACCOUNT_LOCKED.getCode(), 
-            buildLockedMessage(username));
+        throw new BusinessException(AuthErrorInfo.ACCOUNT_LOCKED);
     }
 }
 
@@ -228,7 +227,7 @@ loginAttemptCacheService.clearFailureState(username);  // 缺少这行
 
 #### 1.3.2 密码校验错误统一
 
-无论用户是否存在，密码错误都返回统一错误信息，避免账号枚举攻击：
+无论用户是否存在，密码错误都返回同一个业务错误码 `auth.10004` 和对应的本地化文案，避免账号枚举：
 
 ```java
 // ✅ 正确 - 统一返回"用户名或密码错误"
@@ -249,10 +248,10 @@ if (!passwordEncoder.matches(password, user.getPassword())) {
 ```
 // ❌ 错误 - 区分"用户不存在"和"密码错误"
 if (user == null) {
-    throw new BusinessException("用户不存在");  // 暴露账号信息
+    throw new BusinessException(AuthErrorInfo.USER_NOT_FOUND);  // 暴露账号信息
 }
 if (!passwordEncoder.matches(password, user.getPassword())) {
-    throw new BusinessException("密码错误");  // 暴露账号存在
+    throw new BusinessException(AuthErrorInfo.INVALID_CREDENTIALS);  // 可与上一分支区分
 }
 ```
 
@@ -345,8 +344,7 @@ String authorizeUrl = UriComponentsBuilder.fromHttpUrl(provider.getAuthorizeUrl(
 // ✅ 正确 - 回调时校验 state
 var stateValue = oauth2LoginStateCacheService.getByState(state);
 if (stateValue == null) {
-    throw new BusinessException(AuthErrorInfo.INVALID_CREDENTIALS.getCode(), 
-        "OAuth2登录状态已失效或无效");
+    throw new BusinessException(AuthErrorInfo.INVALID_CREDENTIALS);
 }
 oauth2LoginStateCacheService.delete(state);
 ```
@@ -564,7 +562,7 @@ if (permissions.contains("MENU:user-management:Allow")) {
 客户端作用域补的是另一层：**这一整类客户端能到哪**，粗粒度、默认拒绝、不依赖逐接口维护。
 
 判定入口是 `ClientScopeInterceptor`（`/api/**`），顺序固定为：作用域 → 按钮权限。顺序不可调换——
-作用域更粗且默认拒绝，先判才能让被拦的请求报出正确的原因（`18003` 而不是 `18002`）。
+作用域更粗且默认拒绝，先判才能让被拦的请求报出正确的原因（`auth.18003` 而不是 `auth.18002`）。
 
 **三条独立要求，新增接口时都要满足，缺一条接口就不可达、挡不住或授不出去**：
 
@@ -573,7 +571,7 @@ if (permissions.contains("MENU:user-management:Allow")) {
    `*ButtonCodes`，行登记在 `auth_button`）；**不需要**、只做服务端准入用 `@NebulaApiPermission`
    （常量放该模块的 `*ApiCodes`，行登记在 `auth_api`）。全项目禁止新增 `AuditButtonCodes` 这类
    "名字叫 Button 其实是接口"的常量。
-2. 新增**面向受限客户端**的接口必须同步该作用域的 `allow` 白名单，否则默认不可达（表现为 `18003`）。
+2. 新增**面向受限客户端**的接口必须同步该作用域的 `allow` 白名单，否则默认不可达（表现为 `auth.18003`）。
    白名单是配置、不是注解——不登记就等于不开放，这是有意的。
 3. 新增的权限码必须在 `auth_button` / `auth_api` 里有登记行（初始化 SQL 或管理端「按钮管理」
    「接口管理」页）。**注解与登记行是两份数据，不会自动同步**：只有注解没有行时，管理端看不到、
@@ -589,7 +587,7 @@ if (permissions.contains("MENU:user-management:Allow")) {
 只报两个能给出精确结论的问题——**未登记**（代码声明了码、登记表里没有行）与**未使用**
 （`auth_api` 里有行、代码里没有引用）。它**只读、不写库**：补行是人的动作。
 `nebula.auth.permission.strict-registry=true` 时，启动期发现"未登记"直接失败
-（错误码 `18006`），建议只在预发与 CI 打开；默认只打 WARN。
+（错误码 `auth.18006`），建议只在预发与 CI 打开；默认只打 WARN。
 remote 模式下该服务只能看到本服务的 controller，对账不完整，这是已知范围限制。
 
 **失败取态（两种情形相反，禁止互相套用）**：
@@ -602,7 +600,7 @@ remote 模式下该服务只能看到本服务的 controller，对账不完整�
 **默认不改变现有行为**：`default-scope` 默认 `INTERNAL`（不限制），框架默认
 `DefaultClientScopeResolver` 恒返回它。只有业务侧显式提供 `IClientScopeResolver` 把某类账号判为
 受限作用域之后才开始拦截。业务实现**必须**显式声明 `@Order` 且小于 `Ordered.LOWEST_PRECEDENCE`，
-否则与默认实现同级、判定顺序不确定，启动期直接失败（`18004`）。
+否则与默认实现同级、判定顺序不确定，启动期直接失败（`auth.18004`）。
 
 **灰度**：`nebula.auth.client-scope.dry-run=true` 时命中拒绝规则只记 WARN 日志、仍放行。
 生产建议先 dry-run 观察，确认无误拦再切拒绝。
@@ -816,8 +814,8 @@ public String maskEmail(String email) {
 
 **启动期行为**：
 
-- 密钥配置非法（标识为空/重复、secret 长度不符、`active-key-id` 指向不存在的密钥）→ **启动失败**（`01030006`），避免"以为加密了其实没有"。
-- `keys` 为空 → **允许启动**（打 WARN）：升级窗口内不能因为密钥未下发就让应用起不来；但此时写非空的加密值必定失败（`01030001`），**绝不静默落明文**。
+- 密钥配置非法（标识为空/重复、secret 长度不符、`active-key-id` 指向不存在的密钥）→ **启动失败**（`crypto.01030006`），避免"以为加密了其实没有"。
+- `keys` 为空 → **允许启动**（打 WARN）：升级窗口内不能因为密钥未下发就让应用起不来；但此时写非空的加密值必定失败（`crypto.01030001`），**绝不静默落明文**。
 
 ---
 
@@ -1039,7 +1037,7 @@ log.info("OAuth2 身份解析成功: openid={}", body.get("openid"));
 - ❌ 超级管理员判断未使用 `FULL_PERMISSION_CODE`
 - ❌ 数据平面接口接受 `tenantId` 参数，或在租户会话里写 `tenant_id='0'` 的平台行；平台行只能由控制平面经 `PlatformConfigStore` 写入
 - ❌ 新增写/管理接口不加权限码注解（受限客户端与低权限内部用户都挡不住）
-- ❌ 新增面向受限客户端的接口未同步该作用域的 `allow` 白名单（接口默认不可达，表现为 `18003`）
+- ❌ 新增面向受限客户端的接口未同步该作用域的 `allow` 白名单（接口默认不可达，表现为 `auth.18003`）
 - ❌ 新增权限码只在代码里加注解、不在 `auth_button` / `auth_api` 登记（管理端授不出去，非超管角色被静默拒绝）
 - ❌ 把接口权限码写成 `*ButtonCodes` 常量（会诱导后来者去 `auth_button` 里登记、并误用于前端控件显隐；应放 `*ApiCodes`）
 - ❌ 在 `ApiRegistryReconciliationService` 里自动补写登记行（登记属于授权数据，写入必须是人的动作）
@@ -1075,7 +1073,7 @@ log.info("OAuth2 身份解析成功: openid={}", body.get("openid"));
 - ❌ 加密列（`is_encrypted=1` 的行）参与 `WHERE` / `ORDER BY` / `GROUP BY` / 唯一索引（见 §3.4）
 - ❌ 在 Service 之上给参数值再加一层缓存（会把解密后的明文写进 Redis）
 - ❌ 加密密钥写入数据库、日志、审计快照，或提交进随仓库分发的默认配置（部署侧配置文件直接写值不禁止，但不推荐）
-- ❌ 写路径缺密钥时静默落明文（必须报 `01030001`）
+- ❌ 写路径缺密钥时静默落明文（必须报 `crypto.01030001`）
 - ❌ 管理端接口回传机密参数的密文或明文（只回"是否已配置"）
 - ❌ 对象存储 AK/SK 以明文落 `sys_param`，或通过参数管理接口回显（只回"是否已配置"）
 - ❌ 用 `TypeHandler` / MyBatis 拦截器做整列透明加解密
@@ -1113,7 +1111,7 @@ log.info("OAuth2 身份解析成功: openid={}", body.get("openid"));
 | `@NebulaPermission(ButtonCodes.X)` | `@NebulaPermission(NotifyButtonCodes.NOTIFY_SEND)` | 需要界面控件的写/管理接口（前端按钮显隐 + 服务端准入） |
 | `@NebulaApiPermission(ApiCodes.X)` | `@NebulaApiPermission(StorageApiCodes.STORAGE_FILE_QUERY)` | 无界面控件、只做服务端准入的接口（登记在 `auth_api`） |
 | 客户端作用域 | `nebula.auth.client-scope.scopes.<SCOPE>.allow` | 受限客户端的粗粒度接口面（默认拒绝，§2.3.3） |
-| 登记严格校验 | `nebula.auth.permission.strict-registry` | `true` 时启动期发现未登记权限码即失败（`18006`），建议只在预发/CI 开 |
+| 登记严格校验 | `nebula.auth.permission.strict-registry` | `true` 时启动期发现未登记权限码即失败（`auth.18006`），建议只在预发/CI 开 |
 
 ### 7.4 登录安全配置速查
 

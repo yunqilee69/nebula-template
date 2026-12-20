@@ -54,9 +54,9 @@ export function isUnauthorizedError(error: unknown): boolean {
 }
 
 /** 权限不足（服务端既有错误码 `AuthErrorInfo.BUTTON_PERMISSION_DENIED`，基座不新增）。 */
-export const BUTTON_PERMISSION_DENIED = '18002';
+export const BUTTON_PERMISSION_DENIED = 'auth.18002';
 /** 受限客户端作用域拒绝。 */
-export const CLIENT_SCOPE_DENIED = '18003';
+export const CLIENT_SCOPE_DENIED = 'auth.18003';
 
 export function isPermissionDeniedError(error: unknown): boolean {
   return isBusinessError(error) && error.code === BUTTON_PERMISSION_DENIED;

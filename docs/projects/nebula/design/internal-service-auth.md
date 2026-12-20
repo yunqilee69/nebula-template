@@ -94,7 +94,7 @@ nebula:
 ### 3.2 内部端点不使用用户权限码
 
 - 内部端点**不挂** `@NebulaApiPermission` / `@NebulaPermission`：调用方是服务而不是终端用户，鉴权靠签名。给 storage 内部绑定端点校验 `STORAGE_UPLOAD` 会让普通用户无法保存头像。
-- 文件变更命令不含 `operatorUserId`。归属由调用的业务服务传入 `sourceEntity/sourceId`，租户边界由签名请求还原出的租户上下文处理；签名不通过返回 `INTERNAL_SIGNATURE_INVALID`（`24028`）。
+- 文件变更命令不含 `operatorUserId`。归属由调用的业务服务传入 `sourceEntity/sourceId`，租户边界由签名请求还原出的租户上下文处理；签名不通过返回 `INTERNAL_SIGNATURE_INVALID`（`storage.24028`）。
 - 内部端点照常记审计（`@NebulaAudit`），但审计不应记录响应快照中可能含凭据的地址。
 
 ### 3.3 网关：拦截 + 剥离
@@ -125,7 +125,7 @@ default-filters:
 
 失败响应口径刻意区分（便于定位，但都不泄漏细节）：
 
-- storage 侧：HTTP 200 + `ApiResult.code = 24028`（与平台业务异常口径一致，避免调用方按 HTTP 状态猜语义）；
+- storage 侧：HTTP 200 + `ApiResult.code = "storage.24028"`（与平台业务异常口径一致，避免调用方按 HTTP 状态猜语义）；
 - auth 侧：HTTP **401** + 固定文案「内部调用认证失败」（不区分缺头/过期/不匹配）。
 
 两者的日志都只记录「签名不通过 + 方法 + 路径 + 调用方 IP」，**不记录密钥、签名值或期望值**。

@@ -78,7 +78,7 @@ tags: [nebula, notify, configuration]
 
 - `sign_secret_cipher` 为钉钉群机器人加签密钥的**密文**列（`enc:` 前缀，由 `nebula-base-crypto` 以「表 + 列 + 行 id + 租户」为作用域加密），升级脚本见 `docs/sql/unreleased/{mysql,postgresql}/05-notify-channel-target-sign-secret.sql`。
 - 密钥的读写契约：写接口只收 `signSecret`（明文，`null`/空白表示保留原值）与 `clearSignSecret`（`true` 表示清除）；读接口只有 `hasSignSecret` 布尔位，**任何响应都不返回明文或密文**。未配置密钥的机器人按未加签发送（保持原有行为）。
-- 只有钉钉群机器人接受密钥：其它渠道传非空 `signSecret` 会被拒绝（`22049`）。
+- 只有钉钉群机器人接受密钥：其它渠道传非空 `signSecret` 会被拒绝（`notify.22049`）。
 
 索引：`idx_notify_channel_target_channel`(`channel_type`)。**`PUSH` 不允许建渠道目标。**
 

@@ -361,7 +361,7 @@ init 响应中的实际形状：
 | `nebula-storage/nebula-storage-core/pom.xml` | **新增** `nebula-param-api` 依赖（对齐 `auth-core` / `notify-core` 先例，无循环依赖：param-api 只依赖 base-common + event-api） |
 | `nebula-storage-api/.../model/dto/StorageUploadPolicy.java` | **新建**，不可变契约 POJO（`maxFileSize` / `chunkThreshold` / `chunkSize` / `allowedExtensions` / `tempRetentionDays`，数值单位 MB）。放 api 是因为 `nebula-frontend-core` 要消费它 |
 | `nebula-storage-api/.../service/IStorageService.java` | 新增 `StorageUploadPolicy getUploadPolicy()` |
-| `nebula-storage-api/.../constant/StorageErrorInfo.java` | 新增 `FILE_TOO_LARGE`(24018) 与 `EXTENSION_NOT_ALLOWED`(24019)，复用死码 `INVALID_UPLOAD_MODE`(24009) |
+| `nebula-storage-api/.../constant/StorageErrorInfo.java` | 新增 `FILE_TOO_LARGE`（`storage.24018`）与 `EXTENSION_NOT_ALLOWED`（`storage.24019`），复用原先未使用的 `INVALID_UPLOAD_MODE`（`storage.24009`） |
 | `nebula-storage-core/.../config/StorageUploadParamKeys.java` | **新建**，仿 `AuthLoginParamKeys` 收敛 param_key 常量 |
 | `nebula-storage-core/.../support/StorageUploadPolicyResolver.java` | **新建**，经 `ISystemParamService` 读取 + 默认值兜底 + 不变式校验（`getUploadPolicy()` 的实现体） |
 | `nebula-storage-core/.../config/NebulaStorageProperties.java` | 若需静态兜底默认值，加 `public static class Upload`；javadoc 按 `10-config.md` §7.1 写清单位与默认值 |
@@ -386,15 +386,15 @@ init 响应中的实际形状：
 
 ## 8. 错误码与 i18n
 
-`StorageErrorInfo` 当前 24009 `INVALID_UPLOAD_MODE` **已定义但从未抛出**（死代码），本次正好复用。
+`StorageErrorInfo` 复用原先未使用的 `INVALID_UPLOAD_MODE`（`storage.24009`）。
 
-| 码 | 枚举 | zh_CN | en_US |
+| 完整错误码 | 枚举 | zh_CN | en_US |
 |---|---|---|---|
-| 24009 | `INVALID_UPLOAD_MODE`（复用） | 上传模式不合法 | Invalid upload mode |
-| 24018 | `FILE_TOO_LARGE`（新增） | 文件大小超出上限 | File size exceeds the limit |
-| 24019 | `EXTENSION_NOT_ALLOWED`（新增） | 该文件类型不允许上传 | File type is not allowed |
+| `storage.24009` | `INVALID_UPLOAD_MODE`（复用） | 上传模式不合法 | Invalid upload mode |
+| `storage.24018` | `FILE_TOO_LARGE`（新增） | 文件大小超出上限 | File size exceeds the limit |
+| `storage.24019` | `EXTENSION_NOT_ALLOWED`（新增） | 该文件类型不允许上传 | File type is not allowed |
 
-需同步 `nebula-storage-api/src/main/resources/i18n/storage/messages_zh_CN.properties` 与 `messages_en_US.properties`（key 格式 `storage.{code}`）。
+`nebula-storage-api/src/main/resources/i18n/storage/messages_zh_CN.properties` 与 `messages_en_US.properties` 直接以完整错误码为 key。
 
 ---
 

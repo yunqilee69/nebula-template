@@ -208,7 +208,7 @@ public interface KeyProvider {
 }
 ```
 
-- `CryptoAlgorithms.select(installed, configuredName)`：配置名不在已装配集合中 → **启动失败并列出已装配算法名**（`01030004`），而不是静默回退。
+- `CryptoAlgorithms.select(installed, configuredName)`：配置名不在已装配集合中 → **启动失败并列出已装配算法名**（`crypto.01030004`），而不是静默回退。
 - `EnvKeyProvider` 从 `NebulaCryptoProperties` 读取；将来的 `KmsKeyProvider` / 每租户派生实现直接替换，**密文格式不变**。
 
 ### 3.6 配置
@@ -240,15 +240,15 @@ openssl rand -base64 32
 
 ### 3.7 错误码
 
-`docs/spec/07-exception.md:100-110` 的基础族：`010100xx` json、`010200xx` mybatis → **crypto 取 `010300xx`**。
+`docs/spec/07-exception.md` §2.1 的基础族：`common.010100xx` json、`mybatis.010200xx` mybatis → **crypto 取 `crypto.010300xx`**。
 
 | 错误码 | 名称 | 触发场景 |
 |---|---|---|
-| `01030001` | 加密密钥未配置 | 写路径需要加密但无可用密钥 |
-| `01030002` | 密文信封格式非法 | 前缀符合但结构/字符集/base64 解码失败 |
-| `01030003` | 密文完整性校验失败 | GCM 标签校验失败（篡改、AAD 不匹配、错密钥） |
-| `01030004` | 加密算法未装配 | 配置或密文中的算法名不在已装配集合 |
-| `01030005` | 指定密钥不可用 | 密文中的 `keyId` 在 `keys[]` 中不存在 |
+| `crypto.01030001` | 加密密钥未配置 | 写路径需要加密但无可用密钥 |
+| `crypto.01030002` | 密文信封格式非法 | 前缀符合但结构/字符集/base64 解码失败 |
+| `crypto.01030003` | 密文完整性校验失败 | GCM 标签校验失败（篡改、AAD 不匹配、错密钥） |
+| `crypto.01030004` | 加密算法未装配 | 配置或密文中的算法名不在已装配集合 |
+| `crypto.01030005` | 指定密钥不可用 | 密文中的 `keyId` 在 `keys[]` 中不存在 |
 
 ### 3.8 失败矩阵（fail-loud）
 
@@ -256,10 +256,10 @@ openssl rand -base64 32
 |---|---|---|
 | `null` / 空串 | 直通返回 | — |
 | 无 `enc:` 前缀（历史明文） | 直通返回 | 生产环境 WARN（提示迁移未完成） |
-| 有前缀但 keyId 无对应密钥 | **抛 `01030005`** | ERROR |
-| 有前缀但标签校验失败 | **抛 `01030003`** | ERROR |
-| 有前缀但信封格式非法 | **抛 `01030002`** | ERROR |
-| 写路径无可用密钥 | **抛 `01030001`** | ERROR |
+| 有前缀但 keyId 无对应密钥 | **抛 `crypto.01030005`** | ERROR |
+| 有前缀但标签校验失败 | **抛 `crypto.01030003`** | ERROR |
+| 有前缀但信封格式非法 | **抛 `crypto.01030002`** | ERROR |
+| 写路径无可用密钥 | **抛 `crypto.01030001`** | ERROR |
 | `is_encrypted=1` 但值无 `enc:` 前缀（未迁移） | 读出明文 + ERROR 日志（自愈下次写） | ERROR |
 
 **核心不变量：任何情况下都不能把密文当明文返回给调用方。**
@@ -378,7 +378,7 @@ nebula-base/nebula-base-crypto/
     │   └── key/EnvKeyProvider.java
     └── resources/
         ├── META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports
-        └── i18n/crypto/messages_{zh_CN,en_US}.properties   # 01030001–01030007
+        └── i18n/crypto/messages_{zh_CN,en_US}.properties   # crypto.01030001–crypto.01030007
 ```
 
 范式要求（`nebula-base/AGENTS.md:28-56`）：仅 `@RequiredArgsConstructor` 构造注入；每个模块必须有 `Nebula{Module}AutoConfiguration` + `Nebula{Module}Properties` + `AutoConfiguration.imports` 注册。
@@ -557,7 +557,7 @@ P1：实现（或从规范中删除）`docs/spec/08-logging.md:573-614` 要求�
 | `docs/spec/09-security.md` | 新增章节：保护边界（磁盘/备份/日志泄露，**不含**主机被攻陷）、加密列禁止进入 `WHERE`/`ORDER BY`/`GROUP BY`/唯一索引、密钥不得出现在配置/DB/日志/审计、缺密钥即启动失败、`is_encrypted` ↔ `enc:` 一致性规则 |
 | `docs/spec/09-security.md:1095,1027,1013-1014` | 与凭据来源条款对齐 |
 | `docs/spec/04-database.md:203` | 该处用 `sys_param.is_sensitive` 作为命名示例 → 与生产 DDL 漂移，改为 `is_encrypted` 或修正示例 |
-| `docs/spec/07-exception.md:100-110` | 登记 `010300xx` 错误码 |
+| `docs/spec/07-exception.md` §2.1 | 登记 `crypto.010300xx` 错误码 |
 | `docs/spec/08-logging.md:573-614` | `LogMaskUtils` 实现或删除该要求 |
 | `nebula-base/README.md`、`nebula-base/AGENTS.md` | 新模块说明 + 配置章节（`10-config.md:572-586` 要求模块 README 含配置章节） |
 | `docs/projects/nebula/release/changelog.md` `[Unreleased]` | 必填（`scripts/set-version.sh` 依赖） |
@@ -568,9 +568,9 @@ P1：实现（或从规范中删除）`docs/spec/08-logging.md:573-614` 要求�
 
 | 层 | 用例 |
 |---|---|
-| `nebula-base-crypto` 单测 | 往返；随机 IV（同明文两次密文不同）；空值直通；明文直通；篡改密文失败；篡改 keyId/算法名失败；换列/换自然键失败；错密钥失败；非法 `keyId` 拒绝；未知算法 → 启动失败；密钥长度不符 → 启动失败；`keys` 为空时启动成功但加密报 `01030001` |
+| `nebula-base-crypto` 单测 | 往返；随机 IV（同明文两次密文不同）；空值直通；明文直通；篡改密文失败；篡改 keyId/算法名失败；换列/换自然键失败；错密钥失败；非法 `keyId` 拒绝；未知算法 → 启动失败；密钥长度不符 → 启动失败；`keys` 为空时启动成功但加密报 `crypto.01030001` |
 | 参数服务测试 | `is_encrypted=1` 的读取得明文；写入落库为 `enc:`；提交值==现值不二次加密；`encrypted` 与 `data_type` 校验 |
-| 启动期校验 | 校验密钥标识/格式/重复与 `active-key-id` 命中（`01030006`）；**密钥来源不校验**——推荐环境变量注入，直接写值同样可用，不设字面量黑名单 |
+| 启动期校验 | 校验密钥标识/格式/重复与 `active-key-id` 命中（`crypto.01030006`）；**密钥来源不校验**——推荐环境变量注入，直接写值同样可用，不设字面量黑名单 |
 | 上下文装配 | 沿用既有 `ApplicationContextRunner` 范式；如需 PG/Redis 集成用 `{Module}PostgresRedisIT` + `@ActiveProfiles("postgres-it")`（`*IT` 默认被 `mvn test` 排除） |
 | 前端 | 组件四态渲染；`onChange` 三态语义；`param-value-reveal` 对加密行不渲染查看按钮；`param-page-helpers` 残留清理 |
 
@@ -658,4 +658,3 @@ P1：实现（或从规范中删除）`docs/spec/08-logging.md:573-614` 要求�
 | X25519 / X448 密钥协商 | ✅ | 若将来做端到端通道 |
 
 > **如确有验签需求**（支付回调验签、许可文件、数据来源证明），建议作为独立 SPI `SignatureAlgorithm` 在同一模块内提供，**与加密共用 `KeyProvider` 但独立配置与错误码**（签名密钥 ≠ 加密密钥，密钥分离原则）。
-

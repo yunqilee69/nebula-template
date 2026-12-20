@@ -20,12 +20,12 @@ export const NEBULA_GENERIC_ERROR_KEY = 'common.error.generic';
 const GENERIC_ERROR_FALLBACK = '系统繁忙，请稍后重试';
 
 /**
- * 裸 key 形态：`module.12345`（后端错误码 `module + code` 解析失败时返回的就是它）。
+ * 后端未找到译文时，`message` 会原样返回错误码（如 `auth.10004`）。
  *
  * <p>只识别「模块名 + 5 位以上纯数字」，前端界面 key（如 `auth.roleManagement.title`）
  * 与管理页 key 不会命中，避免把正常漏配提示误判成后端错误。</p>
  */
-export const BARE_I18N_KEY_PATTERN = /^[a-z][a-z0-9]*\.[0-9]{5,}$/;
+export const BARE_I18N_KEY_PATTERN = /^[a-z][a-z0-9-]*\.[0-9]{5,}$/;
 
 export type BareI18nKeyReporter = (key: string) => void;
 

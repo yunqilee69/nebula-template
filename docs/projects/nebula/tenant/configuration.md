@@ -100,7 +100,7 @@ nebula:
 - 多租户模式下用于启动期、平台级操作和显式 `TenantContext.runAs(defaultTenantId)`，普通请求仍以会话/域名租户为准；
 - 新建租户的模板来自代码内置模板与 `auth_tenant_template`；平台默认配置在 `tenant_id='0'`；
 - 控制平面会话不绑定租户，`PlatformAdminGuard` 不比较默认租户 ID；
-- 默认租户不能暂停、不能删除（`19022`）。
+- 默认租户不能暂停、不能删除（`auth.19022`）。
 
 ### 2.5 平台层 `'0'`
 

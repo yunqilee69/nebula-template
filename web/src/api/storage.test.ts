@@ -18,7 +18,7 @@ function createChunkCase() {
 
 describe('createStorageService', () => {
   it('falls back to the server proxy upload when the backend does not support direct upload', async () => {
-    const unsupported = Object.assign(new Error('不支持直传'), { code: '24041' });
+    const unsupported = Object.assign(new Error('不支持直传'), { code: 'storage.24041' });
     const request = vi
       .fn()
       .mockRejectedValueOnce(unsupported)
@@ -75,13 +75,13 @@ describe('createStorageService', () => {
     expect(onUploadProgress).toHaveBeenCalledWith({ loaded: file.size, total: file.size });
   });
 
-  it('rethrows quota errors instead of silently retrying through the proxy', async () => {
-    const quotaExceeded = Object.assign(new Error('存储配额已超限'), { code: '24040' });
-    const request = vi.fn().mockRejectedValueOnce(quotaExceeded);
+  it.each(['storage.24040', 'other.24041'])('rethrows %s instead of silently retrying through the proxy', async (code) => {
+    const failure = Object.assign(new Error('上传失败'), { code });
+    const request = vi.fn().mockRejectedValueOnce(failure);
     const service = createStorageService(request);
     const file = new File(['hello'], 'a.txt', { type: 'text/plain' });
 
-    await expect(service.uploadSimpleFile(file)).rejects.toBe(quotaExceeded);
+    await expect(service.uploadSimpleFile(file)).rejects.toBe(failure);
     expect(request).toHaveBeenCalledTimes(1);
   });
 

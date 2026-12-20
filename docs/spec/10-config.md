@@ -577,7 +577,7 @@ nebula:
 
 - ❌ 不要把新增 bundle 登记到这里——把文件放进模块的 `src/main/resources/i18n/{module}/` 即可，改配置等于把「加一个模块要改框架代码」的旧耦合又装回去；
 - ❌ 不要写死 `classpath:i18n/{module}/messages` 清单去「补全」，扫描结果已经覆盖所有模块；硬编码清单会让漏注册（如历史上的 crypto bundle）无法被发现，`scripts/i18n-check.sh` 的 G4 会直接判失败；
-- 扫描不到任何 bundle 时启动会打 WARN：此时所有错误消息都返回裸 key（`auth.10004`），属部署故障，不是正常状态。
+- 扫描不到任何 bundle 时启动会打 WARN：没有覆写命中时将返回裸 key；普通业务异常的裸 key 即完整错误码（如 `auth.10004`）。这属于部署故障。
 
 > 覆写内容本身（`sys_i18n_message`）不是配置项，是租户数据，走参数中心之外的管理页维护；
 > 租户语言集合由参数 `frontend.default-locale` / `frontend.locale-options` 控制（见

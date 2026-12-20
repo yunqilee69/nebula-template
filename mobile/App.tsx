@@ -387,7 +387,7 @@ export default function App() {
             onSendEmailCode={handleSendEmailCode}
             tenantCode={tenantCode}
             // 单租户部署（后端明确 tenantEnabled=false）不传 callback，登录页不渲染企业代码输入框。
-            // fail-open：配置未知（init 失败 / 被 19001 拦截 / loginConfig 缺失）时照常传入，
+            // fail-open：配置未知（init 失败 / 被 auth.19001 拦截 / loginConfig 缺失）时照常传入，
             // 否则多租户首启既拿不到配置又没有手工输入入口，用户无路可走。
             onTenantCodeChange={
               shouldShowTenantCodeInput(state.loginConfig) ? updateTenantCode : undefined

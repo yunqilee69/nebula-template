@@ -1,7 +1,7 @@
 # 国际化运行时改造设计（i18n-runtime）— 设计稿
 
-> 状态：**设计稿，待实施**（2026-12-09）。本文只定义目标形态、契约与分阶段路径，不含实现代码。
-> 实施版：执行清单、模块归属与波次依赖见 [`./i18n-runtime-plan.md`](./i18n-runtime-plan.md)；两者冲突时以实施计划为准。
+> 状态：**历史设计稿**（2026-12-09），保留当时的目标形态与设计取舍。当前业务错误码契约以仓库 `docs/spec/07-exception.md` 为准：完整错误码（如 `auth.10004`）同时用于 API、日志和 i18n 查找，不再拆分 `code` 与 `messageKey`。
+> 历史实施版：执行清单、模块归属与波次依赖见 [`./i18n-runtime-plan.md`](./i18n-runtime-plan.md)。
 > 关联：`docs/spec/07-exception.md`（错误码与 `IErrorInfo` 契约）、`docs/spec/12-multitenancy.md`（租户级配置与「高级配置」入口）、`docs/spec/04-database.md`（表命名与字段约定）、`docs/projects/nebula/frontend/configuration.md`（前端平台参数）。
 > 现状证据：本文所有「现状」结论均由代码核查得出，核查点与行号随文标注，可按 §11 的验证命令复现。
 

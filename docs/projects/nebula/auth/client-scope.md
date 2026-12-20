@@ -29,10 +29,10 @@ client scope 补的是另一层边界——按**请求来源**判定「这一类
 
 1. 调用 `IClientScopeResolver` 责任链（按 `@Order` 升序），**首个返回非 null 的结果生效**；链上无人命中 → 取 `default-scope`（不再硬编码 `INTERNAL`，由 `AuthProperties` 配置决定）。「这个账号算不算客户」是业务知识，框架不猜，留给业务侧实现。
 2. 拿作用域名去 `nebula.auth.client-scope.scopes` 查它的 `allow` 路径白名单。**作用域名大小写不敏感**（配置 `customer` 与 `CUSTOMER` 等价，统一大写比较）。
-3. 路径命中白名单 → 放行；否则 → 拒绝（`CLIENT_SCOPE_DENIED`，`18003`）。
-4. `INTERNAL`（不限制）直接放行。注意：若 `default-scope` 解析出的作用域**未在 `scopes` 中声明**，直接**拒绝**（18003）而不是放行——缺配置按 fail-closed 处理。
+3. 路径命中白名单 → 放行；否则 → 拒绝（`CLIENT_SCOPE_DENIED`，`auth.18003`）。
+4. `INTERNAL`（不限制）直接放行。注意：若 `default-scope` 解析出的作用域**未在 `scopes` 中声明**，直接**拒绝**（auth.18003）而不是放行——缺配置按 fail-closed 处理。
 
-判定顺序由 `InterceptorOrders` 固定：**作用域 0 → 按钮权限 100**。顺序不可调换——作用域更粗且默认拒绝，先判才能让被拦的请求报出正确的原因（`18003` 而不是 `18002`）。
+判定顺序由 `InterceptorOrders` 固定：**作用域 0 → 按钮权限 100**。顺序不可调换——作用域更粗且默认拒绝，先判才能让被拦的请求报出正确的原因（`auth.18003` 而不是 `auth.18002`）。
 
 ## 3. 配置
 
@@ -66,7 +66,7 @@ nebula:
 | --- | --- | --- |
 | `enabled` | `true` | 是否启用准入判定 |
 | `dry-run` | `false` | 命中拒绝规则只记 WARN 仍放行（灰度） |
-| `default-scope` | `INTERNAL` | Resolver 链无人命中时的兜底作用域；若其值未在 `scopes` 中声明则直接拒绝（18003） |
+| `default-scope` | `INTERNAL` | Resolver 链无人命中时的兜底作用域；若其值未在 `scopes` 中声明则直接拒绝（auth.18003） |
 | `scopes.<SCOPE>.allow` | 空列表 | 路径白名单，**空列表表示该作用域不开放任何接口** |
 
 **路径匹配规则与 MVC 一致**（复用 `PathPatternParser`）：无通配符为精确匹配；`/**` 递归（`/api/client/**` 也命中 `/api/client`）；`/*` 只匹配一层；未命中即拒绝。不自己实现匹配算法，是为了不出现「MVC 认为请求打到 A 接口、白名单以为打到 B 接口」的绕过。
@@ -100,20 +100,20 @@ public class CustomerScopeResolver implements IClientScopeResolver {
 
 调用发生在鉴权之后，实现内可读 `CurrentUserContext`（当前用户，含 `clientType`）与 `RequestContext`（请求头、User-Agent）。
 
-> 除框架默认实现外，业务 Resolver **必须显式声明 `< Ordered.LOWEST_PRECEDENCE` 的 `@Order`**，否则与默认实现同级、判定顺序不确定，可能把受限账号静默放行——该情形在**启动期直接失败**（`CLIENT_SCOPE_CONFIG_INVALID`，`18004`）。
+> 除框架默认实现外，业务 Resolver **必须显式声明 `< Ordered.LOWEST_PRECEDENCE` 的 `@Order`**，否则与默认实现同级、判定顺序不确定，可能把受限账号静默放行——该情形在**启动期直接失败**（`CLIENT_SCOPE_CONFIG_INVALID`，`auth.18004`）。
 
 ## 5. 失败取态（两种情形相反，禁止互相套用）
 
 | 情形 | 取态 | 理由 |
 | --- | --- | --- |
 | Resolver 抛异常 / 拦截器内部异常 | **拒绝**（fail-closed） | 安全边界出问题时宁可挡住 |
-| Resolver 返回（或 default-scope 兜底出）的作用域未在配置中声明 | **拒绝**（18003）并记 WARN | 未声明的作用域没有白名单可查，无法判定可到哪——放行等于整类接口裸奔 |
+| Resolver 返回（或 default-scope 兜底出）的作用域未在配置中声明 | **拒绝**（auth.18003）并记 WARN | 未声明的作用域没有白名单可查，无法判定可到哪——放行等于整类接口裸奔 |
 
 > 注意：**通知订阅偏好的失败取态与此相反**（fail-open）。两者理由不同、方向相反，不要当成同一套规则。见 [Notify · 设计与实现](../notify/design-and-implementation)。
 
 ## 6. 启动期校验
 
-`ClientScopeWebConfig` 在 `@PostConstruct` 校验整份配置，非法即**启动失败**（`18004`），而不是等某个请求被莫名放行或拒绝：
+`ClientScopeWebConfig` 在 `@PostConstruct` 校验整份配置，非法即**启动失败**（`auth.18004`），而不是等某个请求被莫名放行或拒绝：
 
 - `default-scope` 为空，或指向未声明的作用域；
 - 作用域名称为空；
@@ -132,13 +132,13 @@ public class CustomerScopeResolver implements IClientScopeResolver {
 
 | 错误码 | 名称 | 说明 |
 | --- | --- | --- |
-| `18002` | `BUTTON_PERMISSION_DENIED` | 缺少按钮操作权限 |
-| `18003` | `CLIENT_SCOPE_DENIED` | 当前客户端作用域不允许访问该接口 |
-| `18004` | `CLIENT_SCOPE_CONFIG_INVALID` | 客户端作用域配置非法 |
+| `auth.18002` | `BUTTON_PERMISSION_DENIED` | 缺少按钮操作权限 |
+| `auth.18003` | `CLIENT_SCOPE_DENIED` | 当前客户端作用域不允许访问该接口 |
+| `auth.18004` | `CLIENT_SCOPE_CONFIG_INVALID` | 客户端作用域配置非法 |
 
 ## 9. 接入检查清单
 
 - [ ] 新增**写/管理**接口必须带 `@NebulaPermission`（用该模块的 `*ButtonCodes` 常量），否则任何已登录账号都能调。
-- [ ] 新增**面向受限客户端**的接口必须同步该作用域的 `allow` 白名单，否则默认不可达（表现为 `18003`）。
+- [ ] 新增**面向受限客户端**的接口必须同步该作用域的 `allow` 白名单，否则默认不可达（表现为 `auth.18003`）。
 - [ ] **面向当前用户**的接口不加权限码：`/announcements/current/**`、`/site-messages/**`、`/profile*`、`/frontend/preferences/**` 等靠登录态与 `userId` 过滤，加了反而让普通用户看不到自己的消息。
 - [ ] 不调整作用域与按钮权限的判定顺序。

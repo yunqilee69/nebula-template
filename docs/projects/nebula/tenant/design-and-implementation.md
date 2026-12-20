@@ -37,7 +37,7 @@ flowchart TD
     C --> G[校验 ACTIVE 且不是平台层]
     F --> G
     G -- 成功 --> H[TenantContext.set]
-    G -- 失败 --> I[返回 19001/19002/19003]
+    G -- 失败 --> I[返回 auth.19001/auth.19002/auth.19003]
 ```
 
 解析规则：
@@ -46,7 +46,7 @@ flowchart TD
 - 只接受 `nebula.tenant.base-domains` 下的**一层**子域名；
 - 保留子域名（`auth`、`api`、`www`、`admin`、`login` 等）不会被当作租户；
 - 平台层 `'0'` 不是 `auth_tenant` 行，不能作为登录租户，解析时按租户不存在处理；
-- `SUSPENDED` / `EXPIRED` / `DELETED` 返回 `19003 TENANT_DISABLED`。
+- `SUSPENDED` / `EXPIRED` / `DELETED` 返回 `auth.19003`（`TENANT_DISABLED`）。
 
 > 匿名场景下 `X-Tenant-Code` 优先于 Host，用于登录页手动输入企业代码；Web 端也可能从当前
 > 子域自动提取企业码并发送该头。已认证请求只信令牌所属租户，不用请求头覆盖它。
@@ -108,7 +108,7 @@ sequenceDiagram
 | `PENDING` | 任意 | `bindingReason=LINK_PENDING`、`pendingApproval=true`，不签发票据 |
 | `REVOKED` | 任意 | `bindingReason=LINK_REVOKED`，签发绑定票据，完成后更新原记录 |
 | `ACTIVE` | `ACTIVE` | 绑定有效，签发租户会话 |
-| `ACTIVE` | `DISABLED`/`LOCKED` | `19012 PERSON_DISABLED`，不签发令牌，也不能通过重新绑定绕过 |
+| `ACTIVE` | `DISABLED`/`LOCKED` | `auth.19012`（`PERSON_DISABLED`），不签发令牌，也不能通过重新绑定绕过 |
 
 ## 4. 绑定票据与绑定动作
 
@@ -122,7 +122,7 @@ sequenceDiagram
 
 | 动作 | 行为 |
 | --- | --- |
-| `CREATE_NEW`（默认） | 以租户用户名为建议值创建平台账号；用户名全局冲突返回 `19009` |
+| `CREATE_NEW`（默认） | 以租户用户名为建议值创建平台账号；用户名全局冲突返回 `auth.19009` |
 | `BIND_EXISTING` | 服务端独立校验已有平台账号的用户名和密码后建立关联 |
 
 `CREATE_NEW` 的约束：
@@ -130,13 +130,13 @@ sequenceDiagram
 - 用户名重新格式化与校验：小写、3–32 位、字母开头、只允许 ASCII 字母/数字/`.`/`_`/`-`；
 - 必须设置平台密码，长度按 `nebula.person` 密码配置校验；
 - 平台账号已存在但无本租户关联时，仍然返回 `NO_LINK`，不自动关联；
-- 同一平台账号已关联本租户其他用户时返回 `19018`。
+- 同一平台账号已关联本租户其他用户时返回 `auth.19018`。
 
 `BIND_EXISTING` 的约束：
 
 - 租户密码、租户验证码、租户 OAuth 结果不能作为平台账号凭据；
 - 已有平台账号的邮箱/手机号不会被租户预填值合并；
-- 平台账号被禁用返回 `19012`。
+- 平台账号被禁用返回 `auth.19012`。
 
 ## 5. 会话内容与切换
 
@@ -244,13 +244,13 @@ Web 端每个子域独立使用 `localStorage` 存令牌；Mobile 同一时刻�
 | 平台层 `'0'` | 只存平台默认配置，不是 `auth_tenant` 行，不能登录 |
 | 固定 ID / `default` | 第一个真实租户；用于单租户业务读写及指定的启动期操作 |
 
-默认租户受保护：不能暂停、不能删除（`19022 DEFAULT_TENANT_PROTECTED`）。
+默认租户受保护：不能暂停、不能删除（`auth.19022`（`DEFAULT_TENANT_PROTECTED`））。
 
 ## 10. 平台管理员边界
 
 控制平面 `control/` 通过 `POST /api/auth/platform-login` 认证 ACTIVE 平台管理员，签发不绑定 `tenantId` 或租户用户的 `PLATFORM` 会话。`PlatformAdminGuard` 同时校验会话类型与 `platformAdmin=true`；默认租户的 `TENANT` 令牌不能替代平台令牌。
 
-数据平面的 `POST /api/auth/person-login` 是另一条路径：先检查该平台账号在当前租户的 ACTIVE 关联，再校验平台密码及租户用户状态，成功签发 `TENANT` 会话；没有有效关联返回 `19023`，不会进入绑定挑战。平台账号自助仍使用数据平面的租户会话。不提供跨租户代登录或跨租户换令牌。
+数据平面的 `POST /api/auth/person-login` 是另一条路径：先检查该平台账号在当前租户的 ACTIVE 关联，再校验平台密码及租户用户状态，成功签发 `TENANT` 会话；没有有效关联返回 `auth.19023`，不会进入绑定挑战。平台账号自助仍使用数据平面的租户会话。不提供跨租户代登录或跨租户换令牌。
 
 租户管理员只能操作当前租户；`TenantSettingsController` 允许平台管理员或当前租户 `ADMIN` 角色读写设置。租户 OAuth 配置中，平台管理员可通过查询参数显式指定目标租户，租户管理员只能操作当前租户。
 

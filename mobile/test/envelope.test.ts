@@ -11,10 +11,10 @@ test('EnvelopeTest.testUnwrapSuccess', () => {
 
 test('EnvelopeTest.testBusinessErrorRejects', () => {
   assert.throws(
-    () => unwrapEnvelope({ code: '18001', message: '无权限', data: null }),
+    () => unwrapEnvelope({ code: 'auth.18002', message: '无权限', data: null }),
     (error: unknown) => {
       assert.equal(isBusinessError(error), true);
-      assert.equal((error as { code: string }).code, '18001');
+      assert.equal((error as { code: string }).code, 'auth.18002');
       assert.equal((error as Error).message, '无权限');
       return true;
     },
@@ -26,7 +26,7 @@ test('EnvelopeTest.testBusinessErrorWithoutMessageFallsBack', () => {
   const fallback = getBaselineMessage('common.error.generic', 'zh-CN');
   assert.equal(typeof fallback, 'string');
   assert.throws(
-    () => unwrapEnvelope({ code: '99999', message: '', data: null }),
+    () => unwrapEnvelope({ code: '1', message: '', data: null }),
     (error: unknown) => (error as Error).message === fallback,
   );
 });

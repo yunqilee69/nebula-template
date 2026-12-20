@@ -34,14 +34,14 @@ describe('createRequestClient blob downloads', () => {
     const onBusinessError = vi.fn();
     const client = createRequestClient({ getToken: () => 'token', onBusinessError });
     const errorEnvelope = new Blob(
-      [JSON.stringify({ code: '24008', message: '当前用户无权下载该文件' })],
+      [JSON.stringify({ code: 'storage.24008', message: '当前用户无权下载该文件' })],
       { type: 'application/json' },
     );
     client.defaults.adapter = mockAdapter((config) => makeResponse(config, errorEnvelope));
 
     // 下载失败时服务端返回 HTTP 200 + ApiResult；responseType=blob 不能把这份 JSON 当成文件交出去
     await expect(client.get('/api/storage/download', { responseType: 'blob' }))
-      .rejects.toMatchObject({ name: 'NebulaBusinessError', code: '24008' });
+      .rejects.toMatchObject({ name: 'NebulaBusinessError', code: 'storage.24008' });
     expect(onBusinessError).toHaveBeenCalledWith('当前用户无权下载该文件');
   });
 

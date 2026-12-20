@@ -134,7 +134,7 @@ nebulaEventPublisher.publish(new OrderPaidEvent(orderId, traceId, new OrderPaidE
 
 ## 4. 实现 Hook
 
-继承 `Noop*` 基类并声明为 Spring Bean，只覆写关心的方法。`before*` 抛出 `BusinessException` 会中止本次写操作并回滚。
+继承 `Noop*` 基类并声明为 Spring Bean，只覆写关心的方法。`before*` 抛出 `BusinessException` 会中止本次写操作并回滚。示例使用业务模块自定义的 `MemberErrorInfo` 枚举，为该错误声明完整错误码，并在中英文 bundle 注册同名 key。
 
 ```java
 @Component
@@ -144,7 +144,7 @@ public class MemberLevelParamHook extends NoopSystemParamOperationHook {
     public void beforeUpdateSystemParam(UpdateSystemParamCommand command, SystemParamDetailDto existing) {
         if ("member.level.max".equals(existing.getParamKey())
                 && Integer.parseInt(command.getParamValue()) < currentUsedMaxLevel()) {
-            throw new BusinessException("会员等级上限不能低于当前已使用的最高等级");
+            throw new BusinessException(MemberErrorInfo.LEVEL_LIMIT_BELOW_CURRENT_USAGE);
         }
     }
 }

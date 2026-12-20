@@ -429,28 +429,40 @@ public ApiResult<UserDetailResp> createUser(@Valid @RequestBody CreateUserReq re
 
 ```java
 // 成功响应（无数据）
-@ApiResult.success()
+ApiResult.success();
 
 // 成功响应（有数据）
-@ApiResult.success(data)
+ApiResult.success(data);
 
-// 失败响应（错误码 + 消息）
-@ApiResult.fail(code, message)
+// 业务失败（完整错误码 + 已解析文案）
+ApiResult.fail(errorInfo, message);
 
-// 失败响应（BusinessException）
-@ApiResult.fail(exception)
+// 通用失败（code 为 "1"）
+ApiResult.failMsg(message);
 ```
+
+本地业务错误也可直接抛出 `BusinessException`，由全局处理器解析文案并生成 `ApiResult.fail(code, message)`。API `code` 是 `IErrorInfo#getCode()` / `BusinessException#getErrorCode()` 的完整字符串（如 `auth.10004`），与日志中的 `code` 和业务文案查找键相同；不兼容旧数字形式。客户端应精确比较 `code`，不拆前缀，不按 `message` 判断业务分支。普通业务异常缺翻译时 `message` 与 `code` 相同；透传的已翻译文案不重新翻译。成功 `"0"` 和通用失败 `"1"` 不变，框架文案 key（如 `common.system.error`）不作为 API `code`。详见[异常处理规范](./07-exception.md)。
 
 **响应结构**：
 
 ```json
 {
-    "code": "00000",
+    "code": "0",
     "message": "success",
     "data": {
         "id": 1,
         "username": "admin"
     }
+}
+```
+
+业务失败示例：
+
+```json
+{
+    "code": "auth.10004",
+    "message": "用户名或密码错误",
+    "data": null
 }
 ```
 
@@ -475,7 +487,7 @@ public ApiResult<PageResp<UserResp>> pageUsers(@Valid @RequestBody UserPageReq r
 
 ```json
 {
-    "code": "00000",
+    "code": "0",
     "message": "success",
     "data": {
         "total": 100,

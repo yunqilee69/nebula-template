@@ -29,7 +29,7 @@ sys_notify_template (1)
 
 模板与事务邮件共用 `TextTemplateRenderer` / `ThymeleafTextTemplateRenderer`（`nebula-base-common`），只依赖 Thymeleaf core：
 
-1. **写入时校验**：创建/更新模板逐条调用 `validateInline`，纯文本按 `TemplateMode.TEXT`、HTML 按 `TemplateMode.HTML` 解析语法，坏模板不入库（`01040002`）。
+1. **写入时校验**：创建/更新模板逐条调用 `validateInline`，纯文本按 `TemplateMode.TEXT`、HTML 按 `TemplateMode.HTML` 解析语法，坏模板不入库（`common.01040002`）。
 2. **发送时渲染**：按渠道取变体 → 组装上下文（`templateParams` + 自动注入的 `notify.*`）→ 渲染 `subjectTemplate` / `contentTemplate`；EMAIL 且配置了 `html_content_template` 时再渲染 HTML。
 3. **投递**：`NotifyEmailSender` 在纯文本 + HTML 同时存在时组装 `multipart/alternative`，否则按纯文本或 HTML 单发；SITE / PUSH / 群机器人只使用渲染后的纯文本（PUSH 还需通过 JSON 解析）。
 
@@ -95,10 +95,10 @@ sys_notify_template (1)
 
 - **内置类别**（`is_builtin=true`）不可删除、`code` 不可修改，其余属性（名称、说明、`mandatory`、`defaultEnabled`、`allowedChannels`、排序、启用状态）都可改。
 - **自定义类别**由管理端新增，`code` 创建后不可改（模板、发送记录、用户偏好都以它为键），`builtin` 恒为 `false`。
-- 删除规则：**被 `sys_notify_template` 引用则禁删**（`CATEGORY_IN_USE`，22043）——删掉会让存量模板的类别失联，只能先改模板或改为「停用」。`is_enabled=false` 的类别不出现在消息设置页、不能被新模板选中，但存量模板仍按它判定。
+- 删除规则：**被 `sys_notify_template` 引用则禁删**（`CATEGORY_IN_USE`，`notify.22043`）——删掉会让存量模板的类别失联，只能先改模板或改为「停用」。`is_enabled=false` 的类别不出现在消息设置页、不能被新模板选中，但存量模板仍按它判定。
 - 客户端**不为自定义类别新建操作系统通知渠道**：Android 8.0+ / HarmonyOS 的渠道 ID 必须稳定且与内置类别一一对应，自定义 code 推送时统一回退 `DEFAULT` 系统渠道（`channelIdForCategory` 的未知值回退分支）。
 - 写入偏好时**强制类别项被静默忽略**；`SITE` 与强制类别渠道在 DTO 中 `editable=false`、`enabled=true`。
-- 管理端模板 `category_code` 校验**从严**（未知 → `CATEGORY_CODE_UNKNOWN`，22037）；发送路径**宽进**（未知 → 归一 `DEFAULT` + WARN，不阻塞发送）。
+- 管理端模板 `category_code` 校验**从严**（未知 → `CATEGORY_CODE_UNKNOWN`，`notify.22037`）；发送路径**宽进**（未知 → 归一 `DEFAULT` + WARN，不阻塞发送）。
 
 ### 5.1 模板与类别的关系
 

@@ -235,7 +235,7 @@ log.warn("配置缺失");
 
 | 场景 | 说明 | 示例 |
 |---|---|---|
-| 业务异常抛出 | BusinessException 需传播 | `log.error("业务异常: code={}, message={}", code, msg, e)` |
+| 业务异常抛出 | BusinessException 需传播 | `log.error("BusinessException: code={}", e.getErrorCode(), e)`；译文规则见 [§2.5](#25-异常日志格式规范) |
 | 技术异常 | SQLException、IOException 等需转换 | `log.error("数据库异常: {}", e.getMessage(), e)` |
 | 外部服务不可用 | 关键依赖不可达 | `log.error("支付服务调用失败: orderId={}", orderId, e)` |
 | 数据不一致 | 关键数据校验失败 | `log.error("订单状态不一致: orderId={}, expected={}, actual={}", ...)` |
@@ -243,17 +243,8 @@ log.warn("配置缺失");
 | 全局异常捕获 | 未预期异常兜底 | `log.error("系统异常: {}", e.getMessage(), e)` |
 
 ```java
-// ✅ 正确 - ERROR 级别示例（BusinessException）
-@Slf4j
-@RestControllerAdvice
-public class ExceptionHandlerAdvice {
-
-    @ExceptionHandler(BusinessException.class)
-    public ApiResult<?> handleBusinessException(BusinessException e) {
-        log.error("BusinessException: {}", e.getMessage(), e);
-        return ApiResult.fail(e.getErrorCode(), errorMessageResolver.resolve(e));
-    }
-}
+// ✅ 正确 - ERROR 级别示例（已解析到翻译的 BusinessException）
+log.error("BusinessException: code={}, message={}", e.getErrorCode(), message, e);
 
 // ✅ 正确 - ERROR 级别示例（技术异常转换）
 @Slf4j
@@ -362,7 +353,7 @@ System.out.println("用户登录成功");  // 无法控制级别、无格式、�
 log.info("用户登录请求: username={}", username);
 log.info("用户创建成功: userId={}, username={}", userId, username);
 log.info("分页查询用户: pageNum={}, pageSize={}", pageNum, pageSize);
-log.error("业务异常: code={}, message={}", code, message, e);
+log.error("BusinessException: code={}, message={}", e.getErrorCode(), message, e);
 
 // ✅ 正确 - 多参数格式（参数间逗号+空格）
 log.info("刷新令牌 - 缓存用户信息: userId={}, oldAccessToken={}, newAccessToken={}",
@@ -470,16 +461,17 @@ public class OrderServiceImpl {
 
 ### 2.5 异常日志格式规范
 
-**异常日志必须包含堆栈**：
+**异常日志必须包含堆栈**。业务异常日志正文统一记 `code`，其值为 `getErrorCode()` 的完整错误码（如 `auth.10004`），与 API 响应和业务词条查找用的是同一字符串，不另外记录 `key`。
+普通业务异常只在翻译成功时补充文案；缺翻译时不把裸错误码再打印到 `message`。`isRawMessage()` 为 `true` 时，原始文案只随堆栈出现，不在日志正文另印 `e.getMessage()`。
 
 ```java
-// ✅ 正确 - 异常作为最后一个参数
-log.error("业务异常: code={}, message={}", e.getErrorCode(), e.getMessage(), e);
-log.error("数据库异常: {}", e.getMessage(), e);
-log.error("系统异常: {}", e.getMessage(), e);
-
-// ✅ 正确 - BusinessException 日志格式
-log.error("BusinessException: code={}, message={}", e.getErrorCode(), e.getMessage(), e);
+// ✅ 正确 - 只在有本地翻译时补充文案，异常作为最后一个参数
+String code = e.getErrorCode();
+if (e.isRawMessage() || code.equals(message)) {
+    log.error("BusinessException: code={}", code, e);
+} else {
+    log.error("BusinessException: code={}, message={}", code, message, e);
+}
 
 // ✅ 正确 - 技术异常日志格式
 log.error("SQLException: {}", e.getMessage(), e);
@@ -1224,7 +1216,7 @@ log.info("创建用户: username={}", username);
 | 幂等处理 | `WARN` | `log.warn("记录已存在，幂等返回: eventId={}", eventId)` |
 | 兜底处理 | `WARN` | `log.warn("配置解析失败，使用默认值: 原因={}", reason)` |
 | 缓存未命中 | `WARN` | `log.warn("缓存未命中: key={}", key)` |
-| BusinessException | `ERROR` | `log.error("业务异常: code={}, message={}", code, msg, e)` |
+| BusinessException | `ERROR` | `code`、已解析的本地翻译（如有）、堆栈 |
 | 技术异常 | `ERROR` | `log.error("数据库异常: {}", e.getMessage(), e)` |
 | 外部服务失败 | `ERROR` | `log.error("调用支付服务失败: orderId={}", orderId, e)` |
 | 全局异常兜底 | `ERROR` | `log.error("系统异常: {}", e.getMessage(), e)` |
@@ -1260,7 +1252,7 @@ log.info("创建用户: username={}", username);
 
 | 异常类型 | 级别 | 格式 |
 |---|---|---|
-| BusinessException（需传播） | `ERROR` | `log.error("业务异常: code={}, message={}", code, msg, e)` |
+| BusinessException（需传播） | `ERROR` | `log.error("BusinessException: code={}", e.getErrorCode(), e)`；译文规则见 [§2.5](#25-异常日志格式规范) |
 | 技术异常（需转换） | `ERROR` | `log.error("技术异常: {}", e.getMessage(), e)` |
 | 幂等处理（DuplicateKeyException） | `WARN` | `log.warn("幂等返回: key={}", key)` |
 | 兜底处理（尝试性失败） | `WARN` | `log.warn("操作失败，使用默认值: 原因={}", reason)` |

@@ -564,7 +564,7 @@ describe('LoginPage', () => {
   it('asks for a tenant code on a bare host and retries after it is entered', async () => {
     const user = userEvent.setup();
     const getAuthConfig = vi.fn()
-      .mockRejectedValueOnce(new NebulaBusinessError('19001', '未指定租户'))
+      .mockRejectedValueOnce(new NebulaBusinessError('auth.19001', '未指定租户'))
       .mockResolvedValueOnce(passwordOnlyConfig);
     const authService = createMockAuthService({ getAuthConfig });
 

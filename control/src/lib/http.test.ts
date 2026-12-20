@@ -26,13 +26,13 @@ describe('control http client', () => {
     expect(headers.get('Authorization')).toBeNull();
   });
 
-  it('throws a typed error for non-zero business codes', async () => {
+  it('throws a typed error with the qualified business code and translated message', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
-      jsonResponse({ code: '19014', message: '仅平台管理员可操作', data: null }),
+      jsonResponse({ code: 'auth.19014', message: '仅平台管理员可操作', data: null }),
     ));
 
     await expect(request('/api/auth/tenants')).rejects.toMatchObject<Partial<ControlApiError>>({
-      code: '19014',
+      code: 'auth.19014',
       message: '仅平台管理员可操作',
     });
   });
