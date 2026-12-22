@@ -173,18 +173,18 @@ export const I18nMessageTable = forwardRef<I18nMessageTableHandle, I18nMessageTa
         render: (_, record) => [
           <Access key="edit" permission={I18N_MESSAGE_EDIT_PERMISSION} fallback={null}>
             <Button type="link" icon={<EditOutlined />} onClick={() => onEdit(record)}>
-              {t('system.config.i18n.actions.edit')}
+              {t('common.actions.edit')}
             </Button>
           </Access>,
           <Access key="delete" permission={I18N_MESSAGE_EDIT_PERMISSION} fallback={null}>
             <Popconfirm
               title={t('system.config.i18n.confirm.deleteTitle')}
-              okText={t('system.config.i18n.actions.delete')}
-              cancelText={t('system.config.i18n.actions.cancel')}
+              okText={t('common.actions.delete')}
+              cancelText={t('common.actions.cancel')}
               onConfirm={() => void removeMessage(record)}
             >
               <Button type="link" danger icon={<DeleteOutlined />}>
-                {t('system.config.i18n.actions.delete')}
+                {t('common.actions.delete')}
               </Button>
             </Popconfirm>
           </Access>,

@@ -8,6 +8,7 @@
 
 /** 登录响应。 */
 export interface LoginResp {
+  flowStatus?: UnifiedLoginResult['flowStatus'];
   accessToken?: string;
   refreshToken?: string;
   /** 访问令牌过期时间戳（<b>绝对毫秒</b>，不是剩余秒数）。 */
@@ -19,9 +20,72 @@ export interface LoginResp {
   linkStatus?: 'NONE' | 'PENDING' | 'REVOKED';
   pendingApproval?: boolean;
   bindingTicket?: string;
+  tenantId?: string;
   tenantCode?: string;
   proposedUsername?: string;
   proposedDisplayName?: string;
+  /** 企业选择票据，仅 flowStatus=TENANT_SELECTION 时返回。 */
+  selectionTicket?: string;
+  /** 选择票据剩余有效秒数。 */
+  expiresIn?: number;
+  /** 可选目标企业，仅 flowStatus=TENANT_SELECTION 时返回。 */
+  tenants?: UnifiedLoginTenant[];
+}
+
+export interface UnifiedLoginTenant {
+  tenantId: string;
+  code: string;
+  name: string;
+  primaryDomain?: string;
+}
+
+export interface TenantLoginEntryResp {
+  tenantCode: string;
+  tenantName?: string;
+  loginUrl: string;
+}
+
+interface LoginTokenPair {
+  accessToken: string;
+  refreshToken: string;
+  accessTokenExpiresIn?: number;
+  refreshTokenExpiresIn?: number;
+}
+
+export type UnifiedLoginResult =
+  | (LoginTokenPair & { flowStatus: 'SESSION'; tenantId?: string; tenantCode?: string; tenantName?: string })
+  | (LoginTokenPair & { flowStatus: 'ACCOUNT_ONLY' })
+  | { flowStatus: 'TENANT_SELECTION'; selectionTicket: string; expiresIn: number; tenants: UnifiedLoginTenant[] }
+  | { flowStatus: 'LOGIN_CLIENT_UPGRADE_REQUIRED' };
+
+/** 使用全局用户名登录；企业代码只指定本次登录目标。 */
+export interface UnifiedLoginReq {
+  identifier: string;
+  password: string;
+  tenantCode?: string;
+}
+
+export interface ContinueTenantSelectionReq {
+  selectionTicket: string;
+  tenantId: string;
+}
+
+/** Accept a tenant invitation with an ACCOUNT_ONLY global-person credential. */
+export interface AcceptPersonInvitationReq {
+  token: string;
+}
+
+/** Tenant invitation result. The raw token is returned only by invitation creation. */
+export interface TenantInvitationResp {
+  id: string;
+  tenantId: string;
+  email?: string;
+  phone?: string;
+  roleId?: string;
+  orgId?: string;
+  status: string;
+  expiresAt?: string;
+  acceptedAt?: string;
 }
 
 /** 登录后需要完成的平台账号绑定挑战。 */
@@ -87,18 +151,25 @@ export interface TenantSummary {
   createTime?: string;
 }
 
-/** 密码登录请求（用户名或手机号）。 */
+/** 全局用户名密码登录；企业代码只用于本次显式目标。 */
 export interface LoginReq {
   username: string;
   password: string;
+  tenantCode?: string;
   captcha?: string;
   captchaKey?: string;
 }
 
-/** 用户名密码注册请求。 */
+/** 全局个人账号注册请求；旧企业 username/password 字段仅保留兼容类型。 */
 export interface RegisterReq {
-  username: string;
-  password: string;
+  platformUsername: string;
+  platformDisplayName: string;
+  platformPassword: string;
+  tenantCode?: string;
+  /** @deprecated 接口兼容字段，不用于新客户端注册。 */
+  username?: string;
+  /** @deprecated 接口兼容字段，不用于新客户端注册。 */
+  password?: string;
   nickname?: string;
   phone?: string;
   email?: string;
@@ -109,26 +180,34 @@ export interface RefreshTokenReq {
   refreshToken: string;
 }
 
-/** 手机验证码登录请求。 */
+/** 个人手机验证码登录请求。 */
 export interface PhoneLoginReq {
   phone: string;
   code: string;
+  tenantCode?: string;
 }
 
-/** 邮箱验证码登录请求。 */
+/** 个人邮箱验证码登录请求。 */
 export interface EmailLoginReq {
   email: string;
   code: string;
+  tenantCode?: string;
 }
 
-/** 发送手机验证码请求。 */
+export type PersonCodePurpose = 'PERSON_LOGIN' | 'REGISTER_CONTACT';
+
+/** 发送个人手机验证码请求。 */
 export interface SendPhoneCodeReq {
   phone: string;
+  purpose: PersonCodePurpose;
+  tenantCode?: string;
 }
 
-/** 发送邮箱验证码请求。 */
+/** 发送个人邮箱验证码请求。 */
 export interface SendEmailCodeReq {
   email: string;
+  purpose: PersonCodePurpose;
+  tenantCode?: string;
 }
 
 /** 菜单类型。 */

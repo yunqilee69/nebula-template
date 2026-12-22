@@ -13,6 +13,10 @@ import {
 test('EndpointsTest.pathsMatchServerContracts', () => {
   assert.equal(AUTH_ENDPOINTS.currentUser, '/api/auth/current-user');
   assert.equal(AUTH_ENDPOINTS.refresh, '/api/auth/refresh');
+  assert.equal(AUTH_ENDPOINTS.sendPhoneCode, '/api/auth/person/send-phone-code');
+  assert.equal(AUTH_ENDPOINTS.phoneLogin, '/api/auth/person/phone-login');
+  assert.equal(AUTH_ENDPOINTS.sendEmailCode, '/api/auth/person/send-email-code');
+  assert.equal(AUTH_ENDPOINTS.emailLogin, '/api/auth/person/email-login');
   assert.equal(FRONTEND_ENDPOINTS.init, '/api/frontend/init');
   assert.equal(FRONTEND_ENDPOINTS.appReleaseCheck, '/api/frontend/app-release/check');
   assert.equal(STORAGE_ENDPOINTS.upload, '/api/storage/upload');
@@ -24,6 +28,18 @@ test('EndpointsTest.pathsMatchServerContracts', () => {
   assert.equal(NOTIFY_ENDPOINTS.siteMessagesCategories, '/api/notify/site-messages/categories');
   assert.equal(NOTIFY_ENDPOINTS.siteMessagesReadAll, '/api/notify/site-messages/read-all');
   assert.equal(NOTIFY_ENDPOINTS.pushDevices, '/api/notify/push-devices');
+});
+
+test('CLIENT-03: SDK exposes unified password login and tenant continuation as anonymous endpoints', () => {
+  assert.equal(AUTH_ENDPOINTS.unifiedLogin, '/api/auth/unified-login');
+  assert.equal(AUTH_ENDPOINTS.continueTenantSelection, '/api/auth/tenant-selection/continue');
+  assert.equal(isAnonymousEndpoint(AUTH_ENDPOINTS.unifiedLogin), true);
+  assert.equal(isAnonymousEndpoint(AUTH_ENDPOINTS.continueTenantSelection), true);
+});
+
+test('SDK exposes the tenant login entry resolver as an anonymous endpoint', () => {
+  assert.equal(AUTH_ENDPOINTS.resolveTenantLoginEntry, '/api/auth/tenant-login-entry');
+  assert.equal(isAnonymousEndpoint(AUTH_ENDPOINTS.resolveTenantLoginEntry), true);
 });
 
 test('EndpointsTest.pathParamsAreEncoded', () => {
@@ -39,6 +55,10 @@ test('EndpointsTest.anonymousWhitelist', () => {
   assert.equal(isAnonymousEndpoint('/api/frontend/init'), true);
   assert.equal(isAnonymousEndpoint('/api/frontend/init?platform=ANDROID'), true);
   assert.equal(isAnonymousEndpoint('/api/auth/login'), true);
+  assert.equal(isAnonymousEndpoint('/api/auth/person/send-phone-code'), true);
+  assert.equal(isAnonymousEndpoint('/api/auth/person/phone-login'), true);
+  assert.equal(isAnonymousEndpoint('/api/auth/person/send-email-code'), true);
+  assert.equal(isAnonymousEndpoint('/api/auth/person/email-login'), true);
   assert.equal(isAnonymousEndpoint('/api/auth/current-user'), false);
   assert.equal(isAnonymousEndpoint('/api/auth/logout'), false);
   assert.equal(isAnonymousEndpoint('/api/auth/account/person'), false);

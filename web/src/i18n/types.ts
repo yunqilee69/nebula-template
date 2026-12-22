@@ -657,6 +657,68 @@ export interface NebulaProfileInfoMessages {
   hints: {
     avatarUpload: string;
   };
+  platformPassword: {
+    title: string;
+    set: string;
+    hint: string;
+  };
+  platformUsername: {
+    title: string;
+    action: string;
+    hint: string;
+    placeholder: string;
+    renamed: string;
+  };
+  platformContacts: {
+    title: string;
+    hint: string;
+    email: string;
+    phone: string;
+    emailCode: string;
+    phoneCode: string;
+    emailPlaceholder: string;
+    phonePlaceholder: string;
+    codePlaceholder: string;
+    emailVerified: string;
+    phoneVerified: string;
+    notVerified: string;
+    sendEmailCode: string;
+    sendPhoneCode: string;
+    updateEmail: string;
+    updatePhone: string;
+    codeSent: string;
+    codeRequiredForEmail: string;
+    codeRequiredForPhone: string;
+    updated: string;
+    removeEmail: string;
+    removePhone: string;
+    removeTitle: string;
+    removeContent: string;
+    confirmRemoval: string;
+    removed: string;
+  };
+  association: {
+    title: string;
+    hint: string;
+    username: string;
+    password: string;
+    usernamePlaceholder: string;
+    passwordPlaceholder: string;
+    verify: string;
+    confirmTitle: string;
+    confirmContent: string;
+    preserveContent: string;
+    reloginContent: string;
+    confirm: string;
+    cancel: string;
+    feedback: {
+      ticketFailed: string;
+      completeFailed: string;
+      conflict: string;
+      success: string;
+      sessionChanged: string;
+    };
+  };
   confirm: {
     unbindTitle: string;
     takeoverTitle: string;
@@ -1186,12 +1248,6 @@ export interface NebulaI18nManagementMessages {
     remark: string;
     updateTime: string;
     actions: string;
-  };
-  actions: {
-    edit: string;
-    delete: string;
-    save: string;
-    cancel: string;
   };
   modal: {
     editTitle: string;

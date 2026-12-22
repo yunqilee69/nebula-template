@@ -101,6 +101,8 @@ CREATE TABLE IF NOT EXISTS auth_person (
     email_verified_at TIMESTAMP,
     phone_verified_at TIMESTAMP,
     password_hash VARCHAR(100),
+    credentials_activated BOOLEAN NOT NULL DEFAULT FALSE,
+    credentials_version BIGINT NOT NULL DEFAULT 0,
     status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
     platform_admin BOOLEAN NOT NULL DEFAULT FALSE,
     last_login_time TIMESTAMP,
@@ -121,6 +123,8 @@ COMMENT ON COLUMN auth_person.phone_normalized IS '全局手机号规范化值�
 COMMENT ON COLUMN auth_person.email_verified_at IS '邮箱验证时间';
 COMMENT ON COLUMN auth_person.phone_verified_at IS '手机号验证时间';
 COMMENT ON COLUMN auth_person.password_hash IS '密码哈希';
+COMMENT ON COLUMN auth_person.credentials_activated IS '全局凭证是否已激活，独立于账号状态';
+COMMENT ON COLUMN auth_person.credentials_version IS '全局凭证版本，用于判定会话是否仍有效';
 COMMENT ON COLUMN auth_person.status IS '状态：ACTIVE/DISABLED/LOCKED';
 COMMENT ON COLUMN auth_person.platform_admin IS '是否平台管理员';
 COMMENT ON COLUMN auth_person.last_login_time IS '最后登录时间';
@@ -150,7 +154,7 @@ COMMENT ON COLUMN auth_person_user.person_id IS '平台账号ID';
 COMMENT ON COLUMN auth_person_user.tenant_id IS '租户ID';
 COMMENT ON COLUMN auth_person_user.user_id IS '租户用户ID';
 COMMENT ON COLUMN auth_person_user.link_status IS '关联状态：PENDING/ACTIVE/REVOKED';
-COMMENT ON COLUMN auth_person_user.link_source IS '关联来源：INVITE/FIRST_LOGIN/BIND_EXISTING/ADMIN';
+COMMENT ON COLUMN auth_person_user.link_source IS '关联来源：INVITE/FIRST_LOGIN/BIND_EXISTING/ADMIN/OAUTH2/CLAIM/TENANT_BOOTSTRAP';
 COMMENT ON COLUMN auth_person_user.verified_at IS '确认时间';
 COMMENT ON COLUMN auth_person_user.revoked_at IS '撤销时间';
 COMMENT ON COLUMN auth_person_user.create_time IS '创建时间';
@@ -189,6 +193,7 @@ CREATE TABLE IF NOT EXISTS auth_tenant_oauth2_provider (
     provider_id CHAR(32) NOT NULL,
     channel VARCHAR(20) NOT NULL,
     enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    self_registration_allowed BOOLEAN NOT NULL DEFAULT FALSE,
     client_id VARCHAR(200),
     client_secret_cipher TEXT,
     redirect_uri VARCHAR(500),
@@ -212,6 +217,7 @@ COMMENT ON COLUMN auth_tenant_oauth2_provider.tenant_id IS '租户ID';
 COMMENT ON COLUMN auth_tenant_oauth2_provider.provider_id IS '提供商ID';
 COMMENT ON COLUMN auth_tenant_oauth2_provider.channel IS '渠道：WEB/MINI/APP';
 COMMENT ON COLUMN auth_tenant_oauth2_provider.enabled IS '是否启用';
+COMMENT ON COLUMN auth_tenant_oauth2_provider.self_registration_allowed IS '是否允许企业 OAuth2 自助注册';
 COMMENT ON COLUMN auth_tenant_oauth2_provider.client_id IS 'Client ID';
 COMMENT ON COLUMN auth_tenant_oauth2_provider.client_secret_cipher IS 'Client Secret 密文（只写不读）';
 COMMENT ON COLUMN auth_tenant_oauth2_provider.redirect_uri IS '回调地址';
@@ -264,8 +270,6 @@ CREATE TABLE IF NOT EXISTS auth_user (
     id CHAR(32) PRIMARY KEY,
     tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
     employee_no VARCHAR(50),
-    username VARCHAR(50) NOT NULL,
-    password VARCHAR(100) NOT NULL,
     nickname VARCHAR(50),
     avatar VARCHAR(500),
     email VARCHAR(50),
@@ -276,7 +280,6 @@ CREATE TABLE IF NOT EXISTS auth_user (
     update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS uk_user_username ON auth_user (tenant_id, username);
 CREATE UNIQUE INDEX IF NOT EXISTS uk_user_phone ON auth_user (tenant_id, phone);
 CREATE UNIQUE INDEX IF NOT EXISTS uk_user_email ON auth_user (tenant_id, email);
 CREATE UNIQUE INDEX IF NOT EXISTS uk_user_employee_no ON auth_user (tenant_id, employee_no);
@@ -285,8 +288,6 @@ CREATE INDEX IF NOT EXISTS idx_user_status ON auth_user (tenant_id, status);
 COMMENT ON TABLE auth_user IS '用户表';
 COMMENT ON COLUMN auth_user.id IS '主键，UUID v7';
 COMMENT ON COLUMN auth_user.employee_no IS '工号，租户内唯一';
-COMMENT ON COLUMN auth_user.username IS '用户名，唯一';
-COMMENT ON COLUMN auth_user.password IS '密码';
 COMMENT ON COLUMN auth_user.nickname IS '昵称';
 COMMENT ON COLUMN auth_user.avatar IS '头像URL';
 COMMENT ON COLUMN auth_user.email IS '邮箱';
@@ -597,31 +598,36 @@ COMMENT ON COLUMN auth_data_scope.tenant_id IS '租户ID';
 CREATE TABLE IF NOT EXISTS auth_oauth2_account (
     id CHAR(32) PRIMARY KEY,
     tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
-    provider_config_id CHAR(32),
-    namespace_type VARCHAR(32),
-    namespace_id VARCHAR(255),
-    external_subject VARCHAR(255),
+    provider_config_id CHAR(32) NOT NULL CHECK (provider_config_id <> ''),
+    namespace_type VARCHAR(32) COLLATE "C" NOT NULL CHECK (namespace_type <> ''),
+    namespace_id VARCHAR(255) COLLATE "C" NOT NULL CHECK (namespace_id <> ''),
+    external_subject VARCHAR(255) COLLATE "C" NOT NULL CHECK (external_subject <> ''),
     user_id CHAR(32) NOT NULL,
     provider_id VARCHAR(50) NOT NULL,
-    provider_user_id VARCHAR(100) NOT NULL,
+    provider_user_id VARCHAR(100),
     provider_attributes TEXT,
     linked_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    revoked_at TIMESTAMP,
     create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS uk_provider_user ON auth_oauth2_account (tenant_id, provider_id, provider_user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_oauth2_external ON auth_oauth2_account (tenant_id, provider_config_id, namespace_type, namespace_id, external_subject);
 CREATE INDEX IF NOT EXISTS idx_oauth2_account_user_id ON auth_oauth2_account (tenant_id, user_id);
 CREATE INDEX IF NOT EXISTS idx_oauth2_account_provider_config ON auth_oauth2_account (provider_config_id);
 
 COMMENT ON TABLE auth_oauth2_account IS 'OAuth2账户表';
 COMMENT ON COLUMN auth_oauth2_account.provider_config_id IS '租户 OAuth2 配置 ID';
+COMMENT ON COLUMN auth_oauth2_account.namespace_type IS '外部身份命名空间类型';
+COMMENT ON COLUMN auth_oauth2_account.namespace_id IS 'appId/issuer/可信来源';
+COMMENT ON COLUMN auth_oauth2_account.external_subject IS 'openid/sub/GitHub user id，按原值精确比较';
 COMMENT ON COLUMN auth_oauth2_account.id IS '主键，UUID v7';
 COMMENT ON COLUMN auth_oauth2_account.user_id IS '用户ID';
 COMMENT ON COLUMN auth_oauth2_account.provider_id IS '提供商ID';
-COMMENT ON COLUMN auth_oauth2_account.provider_user_id IS '提供商用户ID';
+COMMENT ON COLUMN auth_oauth2_account.provider_user_id IS '旧版提供商用户ID，新绑定仅写 external_subject';
 COMMENT ON COLUMN auth_oauth2_account.provider_attributes IS '提供商返回的用户属性(JSON)';
 COMMENT ON COLUMN auth_oauth2_account.linked_at IS '绑定时间';
+COMMENT ON COLUMN auth_oauth2_account.revoked_at IS '撤销时间；撤销时保留身份键和关联用户';
 COMMENT ON COLUMN auth_oauth2_account.create_time IS '创建时间';
 COMMENT ON COLUMN auth_oauth2_account.update_time IS '更新时间';
 
@@ -1797,10 +1803,13 @@ CREATE INDEX IF NOT EXISTS idx_template_apply_tenant ON auth_tenant_template_app
 
 CREATE TABLE IF NOT EXISTS auth_external_identity (
     id CHAR(32) PRIMARY KEY,
-    namespace_type VARCHAR(32) NOT NULL,
-    namespace_id VARCHAR(255) NOT NULL,
-    external_subject VARCHAR(255) NOT NULL,
-    person_id CHAR(32),
+    namespace_type VARCHAR(32) COLLATE "C" NOT NULL CHECK (namespace_type <> ''),
+    namespace_id VARCHAR(255) COLLATE "C" NOT NULL CHECK (namespace_id <> ''),
+    external_subject VARCHAR(255) COLLATE "C" NOT NULL CHECK (external_subject <> ''),
+    person_id CHAR(32) NOT NULL,
+    revoked_at TIMESTAMP,
     create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uk_external_identity UNIQUE (namespace_type, namespace_id, external_subject)
 );
+
+COMMENT ON COLUMN auth_external_identity.revoked_at IS '撤销时间；撤销时保留身份键和关联账号';

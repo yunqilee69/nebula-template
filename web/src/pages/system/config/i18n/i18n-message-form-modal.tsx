@@ -58,8 +58,8 @@ export function I18nMessageFormModal({
       title={t('system.config.i18n.modal.editTitle')}
       open={open}
       width={720}
-      okText={t('system.config.i18n.actions.save')}
-      cancelText={t('system.config.i18n.actions.cancel')}
+      okText={t('common.actions.save')}
+      cancelText={t('common.actions.cancel')}
       confirmLoading={submitting}
       onOk={() => void handleOk()}
       onCancel={onCancel}

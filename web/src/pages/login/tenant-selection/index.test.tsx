@@ -1,10 +1,11 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, type To } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuthService } from '@/api/auth';
 import { NebulaProvider } from '@/providers/nebula-provider';
 import { saveAuthTokens } from '@/utils/auth/token-session';
+import { beginTenantSelection } from '@/utils/auth/tenant-selection';
 import { TenantSelectionPage } from './index';
 
 vi.mock('@/utils/auth/token-session', () => ({
@@ -14,19 +15,24 @@ vi.mock('@/utils/auth/token-session', () => ({
   clearAuthTokens: vi.fn(),
 }));
 
-function renderTenantSelection(authService: Partial<AuthService>, initialEntry = '/login/tenant-selection') {
-  return render(
+function renderTenantSelection(authService: Partial<AuthService>, initialEntry: To | { pathname: string; state: unknown } = '/login/tenant-selection') {
+  const page = (nextAuthService: Partial<AuthService>) => (
     <MemoryRouter initialEntries={[initialEntry]}>
-      <NebulaProvider loginBadge={{ authService: authService as AuthService }}>
+      <NebulaProvider loginBadge={{ authService: nextAuthService as AuthService }}>
         <Routes>
           <Route path="/login/tenant-selection" element={<TenantSelectionPage />} />
-          <Route path="/login/unified" element={<div>Unified login</div>} />
+          <Route path="/login" element={<div>Login page</div>} />
           <Route path="/reports" element={<div>Reports destination</div>} />
           <Route path="/" element={<div>Home destination</div>} />
         </Routes>
       </NebulaProvider>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+  const view = render(page(authService));
+  return {
+    ...view,
+    replaceAuthService: (nextAuthService: Partial<AuthService>) => view.rerender(page(nextAuthService)),
+  };
 }
 
 afterEach(() => {
@@ -35,38 +41,78 @@ afterEach(() => {
 });
 
 describe('TenantSelectionPage', () => {
-  it('rejects a handoff fragment returnPath that is not a local path', async () => {
+  it('does not exchange a ticket received in a legacy URL fragment', async () => {
     window.history.replaceState(window.history.state, '', '/login/tenant-selection#selectionTicket=ticket&tenantId=tenant-1&returnPath=https%3A%2F%2Fevil.example');
-    const user = userEvent.setup();
-    const continueTenantSelection = vi.fn().mockResolvedValue({ flowStatus: 'SESSION', accessToken: 'tenant-access' });
-    const getCurrentUser = vi.fn().mockResolvedValue({ id: 'person-1', nickname: 'Alice', roleCodeList: [], permissionCodeList: [] });
+    const continueTenantSelection = vi.fn();
 
-    renderTenantSelection({ continueTenantSelection, getCurrentUser });
+    renderTenantSelection({ continueTenantSelection });
 
-    expect(screen.getByRole('button', { name: '确认并进入企业' })).toBeInTheDocument();
-    expect(continueTenantSelection).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: '确认并进入企业' }));
-    await waitFor(() => expect(continueTenantSelection).toHaveBeenCalledWith({ selectionTicket: 'ticket', tenantId: 'tenant-1' }));
-    expect(await screen.findByText('Home destination')).toBeInTheDocument();
-  });
-
-  it('clears the handoff fragment before exchange and returns to the local destination', async () => {
-    window.history.replaceState(null, '', '/login/tenant-selection#selectionTicket=ticket&tenantId=tenant-1&returnPath=%2Freports');
-    const user = userEvent.setup();
-    const continueTenantSelection = vi.fn(async () => {
-      expect(window.location.hash).toBe('');
-      return { flowStatus: 'SESSION' as const, accessToken: 'tenant-access' };
-    });
-    const getCurrentUser = vi.fn().mockResolvedValue({ id: 'person-1', nickname: 'Alice', roleCodeList: [], permissionCodeList: [] });
-
-    renderTenantSelection({ continueTenantSelection, getCurrentUser });
-
+    expect(screen.getByRole('alert')).toHaveTextContent('企业选择已失效');
     expect(window.location.hash).toBe('');
     expect(continueTenantSelection).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent('可能替换当前登录状态');
-    await user.click(screen.getByRole('button', { name: '确认并进入企业' }));
+  });
+
+  it('exchanges the in-memory ticket on this host even if a primary domain is supplied', async () => {
+    const user = userEvent.setup();
+    const session = { flowStatus: 'SESSION' as const, accessToken: 'tenant-access', refreshToken: 'tenant-refresh', tenantCode: 'acme' };
+    const continueTenantSelection = vi.fn().mockResolvedValue(session);
+    const getCurrentUser = vi.fn().mockResolvedValue({ id: 'person-1', nickname: 'Alice', roleCodeList: [], permissionCodeList: [] });
+    const key = beginTenantSelection({ flowStatus: 'TENANT_SELECTION', selectionTicket: 'ticket', expiresIn: 30,
+      tenants: [{ tenantId: 'tenant-1', code: 'acme', name: 'Acme', primaryDomain: 'acme.example.com' }],
+    }, '/reports', false);
+
+    renderTenantSelection({ continueTenantSelection, getCurrentUser }, { pathname: '/login/tenant-selection', state: { key } });
+
+    expect(continueTenantSelection).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: /Acme/ }));
+    await waitFor(() => expect(continueTenantSelection).toHaveBeenCalledWith({ selectionTicket: 'ticket', tenantId: 'tenant-1' }));
     expect(await screen.findByText('Reports destination')).toBeInTheDocument();
-    expect(continueTenantSelection).toHaveBeenCalledOnce();
+    expect(saveAuthTokens).toHaveBeenCalledWith(session, { persist: false });
+  });
+
+  it('ignores a late exchange result after the auth service is replaced', async () => {
+    const user = userEvent.setup();
+    let resolveExchange: ((value: { flowStatus: 'SESSION'; accessToken: string; refreshToken: string; tenantCode: string }) => void) | undefined;
+    const continueTenantSelection = vi.fn(() => new Promise<{ flowStatus: 'SESSION'; accessToken: string; refreshToken: string; tenantCode: string }>((resolve) => {
+      resolveExchange = resolve;
+    }));
+    const key = beginTenantSelection({ flowStatus: 'TENANT_SELECTION', selectionTicket: 'ticket', expiresIn: 30,
+      tenants: [{ tenantId: 'tenant-1', code: 'acme', name: 'Acme' }],
+    }, '/reports', true);
+    const view = renderTenantSelection({ continueTenantSelection }, { pathname: '/login/tenant-selection', state: { key } });
+
+    await user.click(screen.getByRole('button', { name: /Acme/ }));
+    view.replaceAuthService({ continueTenantSelection: vi.fn() });
+    resolveExchange?.({ flowStatus: 'SESSION', accessToken: 'stale-access', refreshToken: 'stale-refresh', tenantCode: 'acme' });
+
+    await waitFor(() => expect(continueTenantSelection).toHaveBeenCalledOnce());
+    expect(saveAuthTokens).not.toHaveBeenCalled();
+    expect(screen.queryByText('Reports destination')).not.toBeInTheDocument();
+  });
+
+  it('does not let an old exchange overwrite a newer exchange for the same tenant', async () => {
+    const user = userEvent.setup();
+    let resolveOldExchange: ((value: { flowStatus: 'SESSION'; accessToken: string; refreshToken: string; tenantCode: string }) => void) | undefined;
+    const oldContinueTenantSelection = vi.fn(() => new Promise<{ flowStatus: 'SESSION'; accessToken: string; refreshToken: string; tenantCode: string }>((resolve) => {
+      resolveOldExchange = resolve;
+    }));
+    const newSession = { flowStatus: 'SESSION' as const, accessToken: 'new-access', refreshToken: 'new-refresh', tenantCode: 'acme' };
+    const newContinueTenantSelection = vi.fn().mockResolvedValue(newSession);
+    const getCurrentUser = vi.fn().mockResolvedValue({ id: 'person-1', nickname: 'Alice', roleCodeList: [], permissionCodeList: [] });
+    const key = beginTenantSelection({ flowStatus: 'TENANT_SELECTION', selectionTicket: 'ticket', expiresIn: 30,
+      tenants: [{ tenantId: 'tenant-1', code: 'acme', name: 'Acme' }],
+    }, '/reports', true);
+    const view = renderTenantSelection({ continueTenantSelection: oldContinueTenantSelection, getCurrentUser }, { pathname: '/login/tenant-selection', state: { key } });
+
+    await user.click(screen.getByRole('button', { name: /Acme/ }));
+    view.replaceAuthService({ continueTenantSelection: newContinueTenantSelection, getCurrentUser });
+    await user.click(screen.getByRole('button', { name: /Acme/ }));
+    await waitFor(() => expect(newContinueTenantSelection).toHaveBeenCalledOnce());
+    resolveOldExchange?.({ flowStatus: 'SESSION', accessToken: 'old-access', refreshToken: 'old-refresh', tenantCode: 'acme' });
+
+    await waitFor(() => expect(screen.getByText('Reports destination')).toBeInTheDocument());
+    expect(saveAuthTokens).toHaveBeenCalledOnce();
+    expect(saveAuthTokens).toHaveBeenCalledWith(newSession, { persist: true });
   });
 
   it('shows an expired-selection message when navigation state is absent', () => {

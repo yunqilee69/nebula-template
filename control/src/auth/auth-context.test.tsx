@@ -1,12 +1,43 @@
-import { describe, expect, it } from 'vitest';
-import { isSuperAdmin } from './auth-context';
+import { render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AuthProvider, isSuperAdmin, useAuth } from './auth-context';
+import { saveTokens } from '@/lib/token';
+
+function SessionStatus() {
+  const { status } = useAuth();
+  return <span>{status}</span>;
+}
 
 describe('super admin check', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => vi.unstubAllGlobals());
+
   it('only accepts platform sessions with the platform admin flag', () => {
     expect(isSuperAdmin(null)).toBe(false);
     expect(isSuperAdmin({ id: 'p1', platformAdmin: false })).toBe(false);
     expect(isSuperAdmin({ id: 'p1', platformAdmin: true })).toBe(false);
     expect(isSuperAdmin({ personId: 'p1', sessionType: 'TENANT', platformAdmin: true })).toBe(false);
     expect(isSuperAdmin({ personId: 'p1', sessionType: 'PLATFORM', platformAdmin: true })).toBe(true);
+  });
+
+  it.each(['TENANT', 'ACCOUNT_ONLY'])('rejects a stored %s session during Control bootstrap', async (sessionType) => {
+    saveTokens({ accessToken: 'business-access', refreshToken: 'business-refresh' });
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({
+        code: '0',
+        data: { personId: 'person-1', sessionType, platformAdmin: true },
+      }))
+      .mockResolvedValueOnce(Response.json({ code: '0', data: null }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<AuthProvider><SessionStatus /></AuthProvider>);
+
+    expect(await screen.findByText('anonymous')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      '/api/auth/current-user',
+      '/api/auth/logout',
+    ]);
+    expect(localStorage.getItem('nebula-control.access-token')).toBeNull();
+    expect(localStorage.getItem('nebula-control.refresh-token')).toBeNull();
   });
 });

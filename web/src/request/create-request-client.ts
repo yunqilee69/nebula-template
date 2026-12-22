@@ -11,6 +11,7 @@ interface RetriableRequestConfig extends InternalAxiosRequestConfig {
   _nebulaSilent?: boolean;
   _nebulaAnonymous?: boolean;
   _nebulaKeepTenantCode?: boolean;
+  _nebulaIsCurrentSession?: () => boolean;
 }
 
 interface ApiResultPayload {
@@ -199,6 +200,10 @@ export function createRequestClient(options: RequestClientOptions = {}) {
 
       const originalConfig: RetriableRequestConfig | undefined = error.config;
       const silent = Boolean(originalConfig?._nebulaSilent);
+
+      if (originalConfig?._nebulaIsCurrentSession && !originalConfig._nebulaIsCurrentSession()) {
+        return Promise.reject(error);
+      }
 
       if (error.response?.status !== 401) {
         if (!silent) {

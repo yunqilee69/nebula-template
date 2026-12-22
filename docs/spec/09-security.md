@@ -4,7 +4,7 @@
 
 ### 1.1 密码存储
 
-Nebula 采用 **BCrypt 加密算法**存储密码，不支持明文存储或其他弱加密方式。
+全局账号密码只存于 `auth_person.password_hash`，使用 **BCrypt 单向哈希**；禁止明文或弱哈希。`auth_user` 不再拥有可登录密码。刷新、注册及登录示例须以 `auth_person` 为主体，不得照搬租户用户字段。
 
 **配置项**：
 | 配置项 | 默认值 | 说明 | 约束 |
@@ -22,11 +22,11 @@ public BCryptPasswordEncoder passwordEncoder() {
     return new BCryptPasswordEncoder(strength);
 }
 
-// 用户注册时加密密码
-user.setPassword(passwordEncoder.encode(command.getPassword()));
+// 全局凭证设置时加密密码
+person.setPasswordHash(passwordEncoder.encode(command.getPassword()));
 
-// 用户登录时校验密码
-if (!passwordEncoder.matches(password, user.getPassword())) {
+// 全局登录时校验密码
+if (!passwordEncoder.matches(password, person.getPasswordHash())) {
     throw new BusinessException(AuthErrorInfo.INVALID_CREDENTIALS);
 }
 ```
@@ -48,19 +48,10 @@ user.setPassword("fixed_salt_" + command.getPassword());
 
 | 配置项 | 说明 | 示例 |
 |---|---|---|
-| `usernamePasswordMinLength` | 最小长度 | 6 |
-| `usernamePasswordMaxLength` | 最大长度 | 20 |
+| 全局 person 密码策略 | 全局账号密码强度（不由租户参数控制） | 依部署的 person policy |
 
 ```java
-// ✅ 正确 - 注册时校验密码长度
-private void validateUsernamePasswordLength(String password) {
-    int minLength = authLoginConfigSupport.getUsernamePasswordMinLength();
-    int maxLength = authLoginConfigSupport.getUsernamePasswordMaxLength();
-    int actualLength = password != null ? password.length() : 0;
-    if (actualLength < minLength || actualLength > maxLength) {
-        throw new BusinessException(AuthErrorInfo.PASSWORD_LENGTH_INVALID);
-    }
-}
+// 全局 person policy 校验设密/改密；企业登录策略不决定 person 密码
 ```
 
 ---
@@ -123,18 +114,15 @@ public LoginResultDto refreshToken(String refreshToken) {
         throw new BusinessException(AuthErrorInfo.UNAUTHORIZED);
     }
     
-    // 2. 校验用户状态（是否被禁用）
-    UserEntity user = userDAO.getById(existingSession.getId());
-    if (user == null || user.getStatus() == 0) {
-        throw new BusinessException(AuthErrorInfo.ACCOUNT_DISABLED);
-    }
+// 2. 按原 session scope 复核状态和关联；绝不把范围改成 tenant/platform
+validateOriginalSessionScope(existingSession);
     
     // 3. 生成新令牌对
     String newAccessToken = AccessTokenGenerator.generateAccessToken();
     String newRefreshToken = AccessTokenGenerator.generateRefreshToken();
     
     // 4. 缓存新令牌，删除旧令牌
-    UserContextDto userContext = buildUserContext(user);
+UserContextDto userContext = buildContextPreservingScope(existingSession);
     userCacheService.set(newAccessToken, userContext);
     userCacheService.set(newRefreshToken, userContext);
     userCacheService.delete(refreshToken);
@@ -215,10 +203,9 @@ loginAttemptCacheService.clearFailureState(username);
 ```
 
 ```
-// ❌ 错误 - 登录失败后未记录
+// ❌ 错误 - 从 auth_user 读取本地密码，且可能遗漏失败计数
 if (!passwordEncoder.matches(password, user.getPassword())) {
     throw new BusinessException(AuthErrorInfo.INVALID_CREDENTIALS);
-    // 缺少 recordLoginFailure(username) 调用
 }
 
 // ❌ 错误 - 登录成功后未清除失败记录
@@ -227,32 +214,19 @@ loginAttemptCacheService.clearFailureState(username);  // 缺少这行
 
 #### 1.3.2 密码校验错误统一
 
-无论用户是否存在，密码错误都返回同一个业务错误码 `auth.10004` 和对应的本地化文案，避免账号枚举：
+全局 person 是否存在、是否设密或联系方式是否已验证均不得被区别枚举；认证失败使用通用凭据错误（如 `auth.10004`）。按 person/联系方式与登录范围实施限流、渐进延迟和审计，不能永久锁定全局身份造成跨租户 DoS：
 
 ```java
 // ✅ 正确 - 统一返回"用户名或密码错误"
-UserEntity user = userDAO.getOneByUsername(username);
-if (user == null) {
-    log.warn("用户不存在: username={}", username);
-    recordLoginFailure(username);
-    throw new BusinessException(AuthErrorInfo.INVALID_CREDENTIALS);
-}
-
-if (!passwordEncoder.matches(password, user.getPassword())) {
-    log.warn("密码错误: username={}", username);
-    recordLoginFailure(username);
+AuthPerson person = personDAO.getByUsername(normalize(username));
+if (person == null || !hasValidPassword(person, password)) {
+    recordScopedLoginFailure(person, username);
     throw new BusinessException(AuthErrorInfo.INVALID_CREDENTIALS);
 }
 ```
 
 ```
-// ❌ 错误 - 区分"用户不存在"和"密码错误"
-if (user == null) {
-    throw new BusinessException(AuthErrorInfo.USER_NOT_FOUND);  // 暴露账号信息
-}
-if (!passwordEncoder.matches(password, user.getPassword())) {
-    throw new BusinessException(AuthErrorInfo.INVALID_CREDENTIALS);  // 可与上一分支区分
-}
+// ❌ 错误 - 区分账号不存在、未设密、联系方式未验证或密码错误
 ```
 
 ---
@@ -291,20 +265,20 @@ client.setClientSecret(passwordEncoder.encode(command.getClientSecret()));
 
 Nebula 支持多种 OAuth2 提供商，配置要求：
 
-**配置项结构**：
+**已废弃的部署级 provider 默认配置示例**：以下 YAML 仅为历史参考，不能作为认证配置或默认凭据来源。配置按精确 scope/owner、provider、channel 及 config ID 解析；企业缺配、停用或不匹配时不得回退平台/YAML/其它租户。目标契约见[全局账号规范](./12-global-identity.md)。
 
 ```yaml
 nebula:
   auth:
     oauth2:
       enabled: true                      # OAuth2 总开关
-      register-allowed: true             # 允许 OAuth2 注册
+      # selfRegistrationAllowed 仅存在于精确企业 OAuth 配置，默认 false
       # 新用户默认角色 / 组织走参数中心系统参数（login.oauth2.default-role-id /
       # login.oauth2.default-org-id），不是静态配置项；留空即不绑定。
       github:
         enabled: true
         client-id: github-client-id
-        client-secret: xxx               # 加密存储或环境变量
+        client-secret: xxx               # 历史示例；不得作为可继承的部署默认值
         redirect-uri: https://example.com/api/auth/github/callback
       providers:
         wechat:
@@ -321,10 +295,11 @@ nebula:
 **微信登录的安全约束**：
 
 - `session_key` 是加密密钥，**禁止落库、禁止进日志**；provider 只把它用于可能的解密，不写入 `provider_attributes`
-- `code`、`openid`、`unionid` 在日志中一律脱敏（前 4 位 + `****` + 后 4 位）
+- `code`、`openid`、`unionid`、OIDC subject/issuer 及原始 provider subject 不写日志；如运维确需关联，仅记录最少稳定内部 ID，不可用可逆截断值
 - 小程序直连式登录没有 `state` 回跳，CSRF 防护由「code 一次性 + 5 分钟有效」与微信侧校验承担；不要为其复用绑定流程的 state 机制
 - 网站应用（扫码）渠道与 GitHub 走同一套 `state` 机制，回调 state 一次性领取，避免重放
-- 微信验证过的手机号可用于合并到既有账号（控制微信者即控制该手机号），属业界通行做法，但需产品侧知情
+- 第三方返回的已验证手机号、邮箱或 `unionid` 均不得用于自动合并/接管账号，或证明 Nebula 个人联系方式已验证
+- OIDC 需验证 issuer、签名、audience、时效和 nonce；按精确 issuer + subject 查找绑定，不按联系人匹配
 
 **State 参数防 CSRF**：
 
@@ -951,9 +926,9 @@ OAuth2 Provider 插件实现需遵守以下安全规则：
 |---|---|---|
 | 敏感字段禁止明文存储 | `access_token`、`refresh_token`、`session_key` 不得写入数据库字段或普通日志 | 泄露用户凭证 |
 | 外部 API 异必转换 | 调用外部 API 必须捕获网络异常，转换为业务异常 | 暴露内部错误信息 |
-| 标识脱敏 | 授权码、openid、unionid 等标识写日志时必须脱敏 | 泄露用户身份 |
+| 认证日志最小化 | 日志仅使用必要的内部账号、绑定或配置 ID；不记录授权码或第三方原始标识 | 泄露用户身份或凭证 |
 | 响应字段校验 | Provider 必须校验外部响应必要字段，例如 `openid` | 处理无效数据 |
-| 绑定表唯一约束 | OAuth2 登录绑定表必须依赖 `(provider_id, provider_user_id)` 唯一约束防止重复绑定 | 数据一致性异常 |
+| 外部身份唯一约束 | 绑定表使用 namespace/owner scope 的完整复合唯一键：平台 `(namespace_type, namespace_id, external_subject)`；企业另含 `(tenant_id, provider_config_id)` | 跨企业/配置串号与身份接管 |
 
 **实现示例**：
 
@@ -961,8 +936,7 @@ OAuth2 Provider 插件实现需遵守以下安全规则：
 // ✅ 正确 - 敏感字段不写入 attributes
 private String buildAttributes(Map<String, Object> source) {
     Map<String, Object> attributes = new LinkedHashMap<>();
-    attributes.put("openId", source.get("openid"));
-    attributes.put("unionId", source.get("unionid"));
+    // 仅保存经审查的非秘密必要属性；稳定 subject 单独存入 scoped identity key
     attributes.put("scope", source.get("scope"));
     // 不包含 access_token、refresh_token、session_key
     return objectMapper.writeValueAsString(attributes);
@@ -973,18 +947,12 @@ try {
     ResponseEntity<Map> response = restTemplate.getForEntity(url, Map.class);
     // ...
 } catch (RestClientException e) {
-    log.error("OAuth2 API 网络异常: {}", e.getMessage());
+    log.error("OAuth2 Provider 请求失败: providerConfigId={}, reason={}", providerConfigId, safeReason(e));
     throw new OAuth2ProviderException(NETWORK_ERROR, "外部API调用失败", e);
 }
 
-// ✅ 正确 - openid 脱敏
-private String mask(String value) {
-    if (value == null || value.length() < 8) {
-        return "***";
-    }
-    return value.substring(0, 4) + "****" + value.substring(value.length() - 4);
-}
-log.info("OAuth2 身份解析成功: openid={}", mask(identity.getProviderUserId()));
+// ✅ 正确 - 仅记录内部 ID，不记录第三方主体或授权码
+log.info("OAuth2 身份解析成功: providerConfigId={}, personId={}", providerConfigId, personId);
 
 // ✅ 正确 - 响应字段校验
 if (!hasText(body.get("openid"))) {
@@ -1113,32 +1081,24 @@ log.info("OAuth2 身份解析成功: openid={}", body.get("openid"));
 | 客户端作用域 | `nebula.auth.client-scope.scopes.<SCOPE>.allow` | 受限客户端的粗粒度接口面（默认拒绝，§2.3.3） |
 | 登记严格校验 | `nebula.auth.permission.strict-registry` | `true` 时启动期发现未登记权限码即失败（`auth.18006`），建议只在预发/CI 开 |
 
-### 7.4 登录安全配置速查
+### 7.4 登录安全配置速查（历史 tenant-local 配置不控制 person）
 
 | 配置项 | 说明 | 示例值 |
 |---|---|---|
 | `usernameLoginFailMaxCount` | 最大失败次数 | `5` |
 | `usernameLockTimeHours` | 锁定时长（小时） | `1` |
-| `usernamePasswordMinLength` | 密码最小长度 | `6` |
-| `usernamePasswordMaxLength` | 密码最大长度 | `20` |
+| `nebula.person.password-min-length`、`nebula.person.password-max-length` | 全局 person 密码长度策略，不由租户参数覆盖 | `8`、`20` |
+| `auth_user` 密码规则 | 不适用；租户成员不拥有本地密码凭证 | — |
 
 ### 7.5 OAuth2 配置速查
 
 | 配置项 | 说明 | 必填 |
 |---|---|---|
 | `nebula.auth.oauth2.enabled` | OAuth2 总开关 | 是 |
-| `nebula.auth.oauth2.register-allowed` | 允许 OAuth2 注册 | 否 |
-| `nebula.auth.oauth2.github.enabled` | GitHub 开关 | 是 |
-| `nebula.auth.oauth2.github.client-id` | GitHub Client ID | 是 |
-| `nebula.auth.oauth2.github.client-secret` | GitHub Client Secret | 是 |
-| `nebula.auth.oauth2.providers.wechat.enabled` | 微信登录开关（网站应用扫码 + 小程序两渠道共用） | 否 |
-| `nebula.auth.oauth2.providers.wechat.mini.app-id` | 小程序 AppID | 启用小程序渠道时必填 |
-| `nebula.auth.oauth2.providers.wechat.mini.app-secret` | 小程序 AppSecret | 启用小程序渠道时必填 |
-| `nebula.auth.oauth2.providers.wechat.web.app-id` | 网站应用（扫码）AppID | 启用网站应用渠道时必填 |
-| `nebula.auth.oauth2.providers.wechat.web.app-secret` | 网站应用（扫码）AppSecret | 启用网站应用渠道时必填 |
-| `nebula.auth.oauth2.providers.wechat.web.redirect-uri` | 扫码回调地址 | 启用网站应用渠道时必填 |
+| persisted OAuth config owner/scope + `providerId` + `channel` | 企业只读取当前 owner 的精确配置；平台登录显式指定 `TenantScopes.PLATFORM` (`0`) | 必须唯一且匹配 |
+| `selfRegistrationAllowed` | 仅控制该租户 OAuth 首次自助入驻；默认 false，省略更新字段则保留原值 | 否 |
 
-微信 `app-secret` 必须通过环境变量注入（`NEBULA_AUTH_WECHAT_MINI_APP_SECRET` / `NEBULA_AUTH_WECHAT_WEB_APP_SECRET`），禁止提交到仓库。
+Provider secret 不回显、不进日志；secret 存储按对应 OAuth 配置的安全实现处理。SMTP/邮件等 outgoing provider 凭据是另一套配置所有权，按 `nebula-base-crypto` 加密落库语义处理，不得混为 OAuth client secret。
 
 ### 7.6 白名单接口速查
 

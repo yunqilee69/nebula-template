@@ -12,7 +12,7 @@
  * <p>存储实现（iOS Keychain / Android Keystore / localStorage / wx.setStorageSync）由各端各自提供，
  * 本文件只提供序列化与过期判定规则。</p>
  */
-import type { LoginResp } from './types/auth.ts';
+import type { LoginResp, UnifiedLoginResult } from './types/auth.ts';
 
 /** 一份完整会话。两个过期字段都是绝对毫秒时间戳。 */
 export interface AuthTokenSession {
@@ -40,14 +40,19 @@ function toFiniteNumber(value: unknown): number {
   return 0;
 }
 
+/** 旧的无标签响应仍兼容；带标签的响应必须明确为业务会话。 */
+export function isTenantSessionResult(flowStatus: unknown): boolean {
+  return flowStatus === undefined || flowStatus === 'SESSION';
+}
+
 /**
  * 归一化服务端登录响应为会话。
  *
  * <p>过期字段<b>原样当作绝对毫秒时间戳</b>使用，绝不按秒数换算。
  * token 缺失时返回 null（调用方据此判定登录失败）。</p>
  */
-export function toAuthTokenSession(resp: Partial<LoginResp> | null | undefined): AuthTokenSession | null {
-  if (!resp) return null;
+export function toAuthTokenSession(resp: Partial<LoginResp> | UnifiedLoginResult | null | undefined): AuthTokenSession | null {
+  if (!resp || !isTenantSessionResult(resp.flowStatus) || !('accessToken' in resp) || !('refreshToken' in resp)) return null;
   const accessToken = typeof resp.accessToken === 'string' ? resp.accessToken : '';
   const refreshToken = typeof resp.refreshToken === 'string' ? resp.refreshToken : '';
   if (!accessToken || !refreshToken) return null;
@@ -56,7 +61,8 @@ export function toAuthTokenSession(resp: Partial<LoginResp> | null | undefined):
     refreshToken,
     accessTokenExpiresIn: toFiniteNumber(resp.accessTokenExpiresIn),
     refreshTokenExpiresIn: toFiniteNumber(resp.refreshTokenExpiresIn),
-    ...(resp.tenantCode ? { tenantCode: resp.tenantCode } : {}),
+    ...('tenantId' in resp && resp.tenantId ? { tenantId: resp.tenantId } : {}),
+    ...('tenantCode' in resp && resp.tenantCode ? { tenantCode: resp.tenantCode } : {}),
   };
 }
 
@@ -133,6 +139,7 @@ export function parseAuthTokenSession(raw: string | null | undefined): AuthToken
   }
   if (typeof parsed !== 'object' || parsed === null) return null;
   const record = parsed as Record<string, unknown>;
+  if (!isTenantSessionResult(record.flowStatus)) return null;
   const accessToken = typeof record.accessToken === 'string' ? record.accessToken : '';
   const refreshToken = typeof record.refreshToken === 'string' ? record.refreshToken : '';
   if (!accessToken || !refreshToken) return null;

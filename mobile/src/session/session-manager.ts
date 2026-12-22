@@ -19,8 +19,12 @@ export interface SessionManager {
   getRefreshToken(): string | null;
   /** 登录/刷新成功：归一化并落安全存储。token 缺失返回 null 且不落盘。 */
   save(response: Partial<LoginResp>): Promise<AuthTokenSession | null>;
+  /** 仅当令牌仍与发起操作时一致时写入刷新响应。 */
+  saveIfRefreshToken(response: Partial<LoginResp>, expectedRefreshToken: string): Promise<AuthTokenSession | null>;
   /** 清理：原子清空内存与存储，不留半份 token。 */
   clear(): Promise<void>;
+  /** 仅清除仍属于指定访问令牌的会话。 */
+  clearIfAccessToken(expectedAccessToken: string): Promise<boolean>;
   isUsable(now?: number): boolean;
   canRefresh(now?: number): boolean;
   shouldRefresh(now?: number): boolean;
@@ -28,12 +32,20 @@ export interface SessionManager {
 
 export function createSessionManager(storage: SecureTokenStorage): SessionManager {
   let session: AuthTokenSession | null = null;
+  let operationQueue: Promise<void> = Promise.resolve();
+  function enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    const result = operationQueue.then(operation);
+    operationQueue = result.then(() => undefined, () => undefined);
+    return result;
+  }
 
   return {
-    async restore() {
-      const raw = await storage.getItem(TOKEN_SESSION_STORAGE_KEY);
-      session = parseAuthTokenSession(raw);
-      return session;
+    restore() {
+      return enqueue(async () => {
+        const raw = await storage.getItem(TOKEN_SESSION_STORAGE_KEY);
+        session = parseAuthTokenSession(raw);
+        return session;
+      });
     },
     get() {
       return session;
@@ -44,16 +56,38 @@ export function createSessionManager(storage: SecureTokenStorage): SessionManage
     getRefreshToken() {
       return session?.refreshToken ?? null;
     },
-    async save(response) {
-      const next = toAuthTokenSession(response);
-      if (!next) return null;
-      session = next;
-      await storage.setItem(TOKEN_SESSION_STORAGE_KEY, serializeAuthTokenSession(next));
-      return next;
+    save(response) {
+      return enqueue(async () => {
+        const next = toAuthTokenSession(response);
+        if (!next) return null;
+        session = next;
+        await storage.setItem(TOKEN_SESSION_STORAGE_KEY, serializeAuthTokenSession(next));
+        return next;
+      });
     },
-    async clear() {
-      session = null;
-      await storage.removeItem(TOKEN_SESSION_STORAGE_KEY);
+    saveIfRefreshToken(response, expectedRefreshToken) {
+      return enqueue(async () => {
+        if (!expectedRefreshToken || session?.refreshToken !== expectedRefreshToken) return null;
+        const next = toAuthTokenSession(response);
+        if (!next) return null;
+        session = next;
+        await storage.setItem(TOKEN_SESSION_STORAGE_KEY, serializeAuthTokenSession(next));
+        return next;
+      });
+    },
+    clear() {
+      return enqueue(async () => {
+        session = null;
+        await storage.removeItem(TOKEN_SESSION_STORAGE_KEY);
+      });
+    },
+    clearIfAccessToken(expectedAccessToken) {
+      return enqueue(async () => {
+        if (!expectedAccessToken || session?.accessToken !== expectedAccessToken) return false;
+        session = null;
+        await storage.removeItem(TOKEN_SESSION_STORAGE_KEY);
+        return true;
+      });
     },
     isUsable(now) {
       return isSessionUsable(session, now);

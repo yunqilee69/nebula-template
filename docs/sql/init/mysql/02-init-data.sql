@@ -4,7 +4,7 @@
 -- Purpose: Initialize all module seed data (MySQL)
 -- Usage: mysql -u root -p nebula < 02-init-data.sql
 -- Notes:
---   1. Target database: MySQL 8.0+.
+--   1. Target database: MySQL 8.0.19+.
 --   2. Execute this script after 01-init-structure.sql.
 --   3. SQL sections are grouped by module for easier future maintenance.
 -- ============================================================================
@@ -20,6 +20,8 @@ SET NAMES utf8mb4;
 -- auth-core / built-in seed constants
 -- ----------------------------------------------------------------------------
 -- admin user id      : 0194f3c8b6b77c0d91a7d9af9c7d0001
+-- admin person id    : 0194f3c8b6b77c0d91a7d9af9c7d0102
+-- admin person-user  : 0194f3c8b6b77c0d91a7d9af9c7d0103
 -- admin role id      : 0194f3c8b6b77c0d91a7d9af9c7d0002
 -- root org id        : 0194f3c8b6b77c0d91a7d9af9c7d0003
 -- user-role relation : 0194f3c8b6b77c0d91a7d9af9c7d0004
@@ -35,6 +37,7 @@ SET NAMES utf8mb4;
 -- platform scope id : 0（平台行，不是租户）
 -- superadmin id     : 0194f3c8b6b77c0d91a7d9af9c7d0101
 -- 控制平面平台管理员：只存在于 auth_person，不绑定默认租户 auth_user，也不持有租户角色。
+-- 两个首管账号无初始密码，须通过部署侧安全初始化分别激活；重复执行不覆盖凭证。
 -- ----------------------------------------------------------------------------
 INSERT INTO auth_tenant (
     id, code, name, status, logo, contact_email, settings_json, create_time, update_time
@@ -49,24 +52,12 @@ AS new_values ON DUPLICATE KEY UPDATE
 SET @default_tenant_id = (SELECT id FROM auth_tenant WHERE code = 'default' LIMIT 1);
 
 INSERT INTO auth_person (
-    id, username, display_name, password_hash, status, platform_admin,
-    last_login_time, create_time, update_time
-) VALUES (
-    '0194f3c8b6b77c0d91a7d9af9c7d0101',
-    'superadmin',
-    'Super Administrator',
-    '$2a$10$uHC/qtYABWJ2QGDv3F0btOOtUXJeFMyw6S.Zs/QqfcRxmHmfLiIaS',
-    'ACTIVE',
-    1,
-    NULL,
-    NOW(),
-    NOW()
-) AS new_values ON DUPLICATE KEY UPDATE
-    display_name = new_values.display_name,
-    password_hash = new_values.password_hash,
-    status = new_values.status,
-    platform_admin = new_values.platform_admin,
-    update_time = new_values.update_time;
+    id, username, display_name, password_hash, credentials_activated, status, platform_admin,
+    create_time, update_time
+) VALUES
+    ('0194f3c8b6b77c0d91a7d9af9c7d0101', 'superadmin', 'Super Administrator', NULL, 0, 'ACTIVE', 1, NOW(), NOW()),
+    ('0194f3c8b6b77c0d91a7d9af9c7d0102', 'admin', 'Administrator', NULL, 0, 'ACTIVE', 0, NOW(), NOW())
+ON DUPLICATE KEY UPDATE id = auth_person.id;
 
 
 -- ----------------------------------------------------------------------------
@@ -113,19 +104,12 @@ INSERT INTO auth_org (
     update_time = new_values.update_time;
 
 -- ----------------------------------------------------------------------------
--- auth-core / user seed data
--- Default admin seed
--- | Field | Value | Note |
--- | username | admin | default admin account |
--- | password | 123456 (BCrypt hashed) | 部署后请及时修改密码 |
--- | status | enabled (1) | |
+-- auth-core / default tenant administrator membership
 -- ----------------------------------------------------------------------------
 INSERT INTO auth_user (
-    id, tenant_id, username, password, nickname, avatar, email, phone, status, create_time, update_time
+    id, tenant_id, nickname, avatar, email, phone, status, create_time, update_time
 ) VALUES (
     '0194f3c8b6b77c0d91a7d9af9c7d0001', @default_tenant_id,
-    'admin',
-    '$2a$10$uHC/qtYABWJ2QGDv3F0btOOtUXJeFMyw6S.Zs/QqfcRxmHmfLiIaS',
     'Administrator',
     NULL,
     'admin@nebula.local',
@@ -133,12 +117,16 @@ INSERT INTO auth_user (
     1,
     NOW(),
     NOW()
-) AS new_values ON DUPLICATE KEY UPDATE
-    password = new_values.password,
-    nickname = new_values.nickname,
-    email = new_values.email,
-    status = new_values.status,
-    update_time = new_values.update_time;
+) ON DUPLICATE KEY UPDATE id = auth_user.id;
+
+INSERT INTO auth_person_user (
+    id, person_id, tenant_id, user_id, link_status, link_source, create_time, update_time
+) VALUES (
+    '0194f3c8b6b77c0d91a7d9af9c7d0103',
+    '0194f3c8b6b77c0d91a7d9af9c7d0102', @default_tenant_id,
+    '0194f3c8b6b77c0d91a7d9af9c7d0001',
+    'PENDING', 'ADMIN', NOW(), NOW()
+) ON DUPLICATE KEY UPDATE id = auth_person_user.id;
 
 -- ----------------------------------------------------------------------------
 -- auth-core / relation seed data
@@ -1274,6 +1262,7 @@ INSERT INTO sys_param (
     ('01959f0aa4d37c0d91a7d9af9c7d1039', @default_tenant_id, 'login.oauth2.default-org-id', '自助注册默认组织ID', '自助注册自动建号绑定的默认组织ID（标记为主组织），留空则不绑定；填写的组织必须存在，否则建号失败', NULL, 'STRING', NULL, 'auth', 1, NOW(), NOW()),
     ('01959f0aa4d37c0d91a7d9af9c7d1020', @default_tenant_id, 'login.oauth2.provider.github.enabled', 'GitHub登录开关', 'GitHub登录提供商开关', 'false', 'BOOLEAN', NULL, 'auth', 1, NOW(), NOW()),
     ('01959f0aa4d37c0d91a7d9af9c7d1025', @default_tenant_id, 'login.oauth2.provider.wechat.enabled', '微信登录开关', '微信登录提供商开关，覆盖网站应用（扫码）与小程序两个渠道', 'false', 'BOOLEAN', NULL, 'auth', 1, NOW(), NOW()),
+    ('01959f0aa4d37c0d91a7d9af9c7d1042', @default_tenant_id, 'login.oauth2.provider.oidc.enabled', 'OIDC登录开关', '企业 OIDC 登录提供商开关，凭据与准入策略由企业配置', 'false', 'BOOLEAN', NULL, 'auth', 1, NOW(), NOW()),
     ('01959f0aa4d37c0d91a7d9af9c7d1021', @default_tenant_id, 'audit.request.max.length', '审计请求参数最大长度', '审计请求参数JSON最大字符数', '4000', 'INT', NULL, 'audit', 1, NOW(), NOW()),
     ('01959f0aa4d37c0d91a7d9af9c7d1022', @default_tenant_id, 'audit.response.max.length', '审计响应数据最大长度', '审计响应数据JSON最大字符数', '4000', 'INT', NULL, 'audit', 1, NOW(), NOW()),
     ('01959f0aa4d37c0d91a7d9af9c7d1023', @default_tenant_id, 'audit.retention.days', '审计记录保留天数', '审计记录定时清理保留天数', '180', 'INT', NULL, 'audit', 1, NOW(), NOW()),
@@ -1579,4 +1568,3 @@ DELETE FROM sys_notify_template_field WHERE tenant_id = @default_tenant_id;
 DELETE FROM sys_notify_template WHERE tenant_id = @default_tenant_id;
 DELETE FROM sys_notify_category WHERE tenant_id = @default_tenant_id;
 DELETE FROM sys_param WHERE tenant_id = @default_tenant_id;
-

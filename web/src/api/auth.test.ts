@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/request/request', () => ({
   request: vi.fn(),
@@ -40,6 +40,67 @@ beforeEach(() => {
 });
 
 describe('authService', () => {
+  describe('acceptInvitationForPerson', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+      localStorage.removeItem('nebula-web.access-token');
+      localStorage.removeItem('nebula-web.refresh-token');
+      localStorage.removeItem('nebula-web.tenant-code');
+    });
+
+    it.each(['0', 0])('POSTs only the invitation token with the supplied bearer even with a stored tenant session (code %j)', async (code) => {
+      localStorage.setItem('nebula-web.access-token', 'stale-business-access');
+      localStorage.setItem('nebula-web.refresh-token', 'stale-business-refresh');
+      localStorage.setItem('nebula-web.tenant-code', 'stale-tenant');
+      const invitation = { id: 'invitation-1', tenantId: 'tenant-1', status: 'ACCEPTED' };
+      const fetchMock = vi.fn().mockResolvedValue(Response.json({ code, message: 'success', data: invitation }));
+      vi.stubGlobal('fetch', fetchMock);
+
+      expect(authService.acceptInvitationForPerson).toBeTypeOf('function');
+      await expect(authService.acceptInvitationForPerson!('restricted-access', 'manual-token')).resolves.toEqual(invitation);
+      expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`${window.location.origin}/api/auth/invitations/accept-for-person`, expect.objectContaining({
+        method: 'POST',
+        headers: { Authorization: 'Bearer restricted-access', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: 'manual-token' }),
+        credentials: 'omit',
+        redirect: 'error',
+        mode: 'same-origin',
+        signal: expect.any(AbortSignal),
+      }));
+      expect(mockedRequest).not.toHaveBeenCalled();
+    });
+
+    it.each([['array with numeric zero', [0]], ['array with string zero', ['0']]])(
+      'rejects a malformed coercible API result code: %s', async (_label, code) => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+          code,
+          message: 'success',
+          data: { id: 'invitation-1', tenantId: 'tenant-1', status: 'ACCEPTED' },
+        })));
+
+        await expect(authService.acceptInvitationForPerson!('restricted-access', 'manual-token'))
+          .rejects.toThrow('接受企业邀请失败');
+      },
+    );
+
+    it.each([
+      ['HTTP 401', 401, 'auth.10001', null],
+      ['business rejection', 200, 'auth.10001', null],
+      ['missing confirmation', 200, '0', null],
+    ])('fails safely on %s without refresh or logging the response', async (_label, status, code, data) => {
+      const fetchMock = vi.fn().mockResolvedValue(Response.json({ code, message: 'echo: manual-token', data }, { status }));
+      vi.stubGlobal('fetch', fetchMock);
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      await expect(authService.acceptInvitationForPerson!('restricted-access', 'manual-token'))
+        .rejects.toThrow('接受企业邀请失败');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(mockedRequest).not.toHaveBeenCalled();
+      expect(log).not.toHaveBeenCalled();
+    });
+  });
+
   it('unifiedLogin calls POST /api/auth/unified-login with platform identifier and password', async () => {
     const data = { identifier: 'yunqi', password: 'secret' };
     const mockResp = { flowStatus: 'TENANT_SELECTION', selectionTicket: 'ticket-1', expiresIn: 300, tenants: [] };
@@ -75,20 +136,19 @@ describe('authService', () => {
   });
 
   it('uses global person phone OTP endpoints and PERSON_LOGIN purpose', async () => {
-    const loginData = { phone: '13800000000', code: '123456' };
-    const codeData = { phone: '13800000000', purpose: 'PERSON_LOGIN' as const };
+    const loginData = { phone: '13800000000', code: '123456', tenantCode: 'acme' };
+    const codeData = { phone: '13800000000', purpose: 'PERSON_LOGIN' as const, tenantCode: 'acme' };
     mockedRequest.mockResolvedValueOnce({ accessToken: 'person-phone-token' });
     mockedRequest.mockResolvedValueOnce(undefined);
 
     await authService.personPhoneLogin!(loginData);
-    await authService.sendPersonPhoneCode!({ phone: codeData.phone, purpose: codeData.purpose });
+    await authService.sendPersonPhoneCode!(codeData);
 
     expect(mockedRequest).toHaveBeenNthCalledWith(1, {
       method: 'POST',
       url: '/api/auth/person/phone-login',
       data: loginData,
       _nebulaAnonymous: true,
-      _nebulaKeepTenantCode: true,
       _nebulaSkipAuthRefresh: true,
     });
     expect(mockedRequest).toHaveBeenNthCalledWith(2, {
@@ -96,26 +156,24 @@ describe('authService', () => {
       url: '/api/auth/person/send-phone-code',
       data: codeData,
       _nebulaAnonymous: true,
-      _nebulaKeepTenantCode: true,
       _nebulaSkipAuthRefresh: true,
     });
   });
 
   it('uses global person email OTP endpoints and PERSON_LOGIN purpose', async () => {
-    const loginData = { email: 'alice@example.com', code: '123456' };
-    const codeData = { email: 'alice@example.com', purpose: 'PERSON_LOGIN' as const };
+    const loginData = { email: 'alice@example.com', code: '123456', tenantCode: 'acme' };
+    const codeData = { email: 'alice@example.com', purpose: 'PERSON_LOGIN' as const, tenantCode: 'acme' };
     mockedRequest.mockResolvedValueOnce({ accessToken: 'person-email-token' });
     mockedRequest.mockResolvedValueOnce(undefined);
 
     await authService.personEmailLogin!(loginData);
-    await authService.sendPersonEmailCode!({ email: codeData.email, purpose: codeData.purpose });
+    await authService.sendPersonEmailCode!(codeData);
 
     expect(mockedRequest).toHaveBeenNthCalledWith(1, {
       method: 'POST',
       url: '/api/auth/person/email-login',
       data: loginData,
       _nebulaAnonymous: true,
-      _nebulaKeepTenantCode: true,
       _nebulaSkipAuthRefresh: true,
     });
     expect(mockedRequest).toHaveBeenNthCalledWith(2, {
@@ -123,29 +181,47 @@ describe('authService', () => {
       url: '/api/auth/person/send-email-code',
       data: codeData,
       _nebulaAnonymous: true,
-      _nebulaKeepTenantCode: true,
       _nebulaSkipAuthRefresh: true,
     });
   });
 
-  it('getAuthConfig calls GET /api/frontend/init and returns loginConfig', async () => {
+  it('requests login configuration anonymously for an explicit optional target', async () => {
     const loginConfig: AuthInitResp = {
       usernameEnabled: true,
       phoneEnabled: false,
       emailEnabled: true,
       githubEnabled: false,
     };
-    const mockResp: FrontendInitResp = {
-      loginConfig,
-    };
-    mockedRequest.mockResolvedValueOnce(mockResp);
+    mockedRequest.mockResolvedValueOnce(loginConfig);
 
-    const result = await authService.getAuthConfig();
+    const result = await authService.getAuthConfig('acme');
 
     expect(result).toBe(loginConfig);
     expect(mockedRequest).toHaveBeenCalledWith({
       method: 'GET',
-      url: '/api/frontend/init',
+      url: '/api/auth/get-auth-config',
+      params: { tenantCode: 'acme' },
+      _nebulaAnonymous: true,
+      _nebulaSilent: true,
+    });
+  });
+
+  it('resolves the tenant login entry anonymously by code', async () => {
+    const entry = {
+      tenantCode: 'acme',
+      tenantName: 'Acme',
+      loginUrl: 'https://acme.app.example.com/login',
+    };
+    mockedRequest.mockResolvedValueOnce(entry);
+
+    const result = await authService.resolveTenantLoginEntry?.('acme');
+
+    expect(result).toEqual(entry);
+    expect(mockedRequest).toHaveBeenCalledWith({
+      method: 'GET',
+      url: '/api/auth/tenant-login-entry',
+      params: { tenantCode: 'acme' },
+      _nebulaAnonymous: true,
       _nebulaSilent: true,
     });
   });
@@ -183,7 +259,7 @@ describe('authService', () => {
     };
     mockedRequest.mockResolvedValueOnce(mockResp);
 
-    const data: LoginReq = { username: 'admin', password: '123456' };
+    const data: LoginReq = { username: 'admin', password: '123456', tenantCode: 'acme', autoLogin: false };
     const result = await authService.login(data);
 
     expect(result).toBe(mockResp);
@@ -194,7 +270,8 @@ describe('authService', () => {
     expect(mockedRequest).toHaveBeenCalledWith({
       method: 'POST',
       url: '/api/auth/login',
-      data,
+      data: { username: 'admin', password: '123456', tenantCode: 'acme' },
+      _nebulaAnonymous: true,
     });
   });
 
@@ -260,10 +337,15 @@ describe('authService', () => {
     });
   });
 
-  it('register calls POST /api/auth/register with registration data including optional nickname', async () => {
+  it('register sends the target in the body with global credentials, not in a tenant header', async () => {
     mockedRequest.mockResolvedValueOnce(undefined);
 
-    const data: RegisterReq = { username: 'newuser', password: 'pass123', nickname: 'New User' };
+    const data: RegisterReq = {
+      platformUsername: 'newuser',
+      platformDisplayName: 'New User',
+      platformPassword: 'global-password',
+      tenantCode: 'acme',
+    };
     await authService.register(data);
 
     expect(mockedRequest).toHaveBeenCalledWith({
@@ -271,7 +353,6 @@ describe('authService', () => {
       url: '/api/auth/register',
       data,
       _nebulaAnonymous: true,
-      _nebulaKeepTenantCode: true,
       _nebulaSkipAuthRefresh: true,
     });
   });
@@ -312,6 +393,8 @@ describe('authService', () => {
       method: 'POST',
       url: '/api/auth/forgot-password/send-code',
       data,
+      _nebulaAnonymous: true,
+      _nebulaSkipAuthRefresh: true,
     });
   });
 
@@ -330,19 +413,23 @@ describe('authService', () => {
       method: 'POST',
       url: '/api/auth/forgot-password/verify-code',
       data,
+      _nebulaAnonymous: true,
+      _nebulaSkipAuthRefresh: true,
     });
   });
 
   it('changeForgottenPassword calls POST /api/auth/forgot-password/change with password change token', async () => {
-    mockedRequest.mockResolvedValueOnce(undefined);
+    mockedRequest.mockResolvedValueOnce({ flowStatus: 'RESET_COMPLETE' });
 
     const data: ForgotPasswordChangeReq = { passwordChangeToken: 'change-token-1', newPassword: 'newSecret' };
-    await authService.changeForgottenPassword(data);
+    await expect(authService.changeForgottenPassword(data)).resolves.toEqual({ flowStatus: 'RESET_COMPLETE' });
 
     expect(mockedRequest).toHaveBeenCalledWith({
       method: 'POST',
       url: '/api/auth/forgot-password/change',
       data,
+      _nebulaAnonymous: true,
+      _nebulaSkipAuthRefresh: true,
     });
   });
 
@@ -406,14 +493,15 @@ describe('authService', () => {
     };
     mockedRequest.mockResolvedValueOnce(mockResp);
 
-    const result = await authService.prepareGitHubRedirect({ redirectAfterLogin: '/workspace' });
+    const result = await authService.prepareGitHubRedirect({ scope: 'PLATFORM', tenantCode: 'acme', redirectAfterLogin: '/workspace' });
 
     expect(result).toBe(mockResp);
     expect(result.authorizeUrl).toContain('redirect-state');
     expect(mockedRequest).toHaveBeenCalledWith({
       method: 'POST',
       url: '/api/auth/github/redirect/prepare',
-      data: { redirectAfterLogin: '/workspace' },
+      data: { scope: 'PLATFORM', tenantCode: 'acme', redirectAfterLogin: '/workspace' },
+      _nebulaAnonymous: true,
     });
   });
 
@@ -432,7 +520,7 @@ describe('authService', () => {
     };
     mockedRequest.mockResolvedValueOnce(mockResp);
 
-    const result = await authService.getGitHubLoginStatus('test-login-id');
+    const result = await authService.getGitHubLoginStatus('test-login-id', 'github-poll-token');
 
     expect(result).toBe(mockResp);
     expect(result.loginResult?.accessToken).toBe('github-access');
@@ -441,6 +529,58 @@ describe('authService', () => {
       method: 'GET',
       url: '/api/auth/github/status',
       params: { loginId: 'test-login-id' },
+      headers: { 'X-OAuth2-Poll-Token': 'github-poll-token' },
+      _nebulaAnonymous: true,
+    });
+  });
+
+  it('prepareOidcRedirect calls POST /api/auth/oidc/redirect/prepare with enterprise scope', async () => {
+    const mockResp: GitHubRedirectPrepareResp = {
+      loginId: 'oidc-login-id',
+      state: 'oidc-state',
+      status: 'WAITING',
+      authorizeUrl: 'https://idp.example.com/authorize?state=oidc-state',
+      pollToken: 'oidc-poll-token',
+    };
+    mockedRequest.mockResolvedValueOnce(mockResp);
+
+    await expect(authService.prepareOidcRedirect!({
+      scope: 'ENTERPRISE', tenantCode: 'acme', redirectAfterLogin: '/workspace',
+    })).resolves.toBe(mockResp);
+
+    expect(mockedRequest).toHaveBeenCalledWith({
+      method: 'POST',
+      url: '/api/auth/oidc/redirect/prepare',
+      data: { scope: 'ENTERPRISE', tenantCode: 'acme', redirectAfterLogin: '/workspace' },
+      _nebulaAnonymous: true,
+    });
+  });
+
+  it('getOidcLoginStatus passes the polling credential only as an anonymous request header', async () => {
+    mockedRequest.mockResolvedValueOnce({ loginId: 'oidc-login-id', status: 'WAITING', state: 'oidc-state' });
+
+    await authService.getOidcLoginStatus!('oidc-login-id', 'oidc-poll-token');
+
+    expect(mockedRequest).toHaveBeenCalledWith({
+      method: 'GET',
+      url: '/api/auth/oidc/status',
+      params: { loginId: 'oidc-login-id' },
+      headers: { 'X-OAuth2-Poll-Token': 'oidc-poll-token' },
+      _nebulaAnonymous: true,
+    });
+  });
+
+  it('passes the WeChat polling credential only as an anonymous request header', async () => {
+    mockedRequest.mockResolvedValueOnce({ loginId: 'wechat-login', status: 'WAITING' });
+
+    await authService.getWechatWebLoginStatus('wechat-login', 'wechat-poll-token');
+
+    expect(mockedRequest).toHaveBeenCalledWith({
+      method: 'GET',
+      url: '/api/auth/wechat/web/status',
+      params: { loginId: 'wechat-login' },
+      headers: { 'X-OAuth2-Poll-Token': 'wechat-poll-token' },
+      _nebulaAnonymous: true,
     });
   });
 
@@ -460,6 +600,7 @@ describe('authService', () => {
       method: 'POST',
       url: '/api/auth/github/redirect/callback',
       data: { code: 'github-code', state: 'redirect-state' },
+      _nebulaAnonymous: true,
     });
   });
 });

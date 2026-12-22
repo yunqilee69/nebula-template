@@ -1,7 +1,9 @@
 import {
   AUTH_ENDPOINTS,
   type AuthTokenSession,
+  type TenantInvitationResp,
   type BindingChallenge,
+  type ContinueTenantSelectionReq,
   type EmailLoginReq,
   type FrontendLoginConfigResp,
   type LoginReq,
@@ -10,9 +12,11 @@ import {
   type RegisterReq,
   type SendEmailCodeReq,
   type SendPhoneCodeReq,
+  type UnifiedLoginTenant,
 } from '../../../packages/client-sdk/index.ts';
 import { translate } from '../i18n/index.ts';
 import type { RequestConfig } from '../request/types.ts';
+import { acceptInvitationForPerson } from './person-invitation-service.ts';
 
 /**
  * 登录 / 注册 / 登出 / 登录配置服务。
@@ -25,9 +29,7 @@ import type { RequestConfig } from '../request/types.ts';
  *       <b>无论成败</b>都清空本地会话——否则用户会卡在「已登出但本地还能用」的状态；</li>
  *   <li>登录页配置来自 `GET /api/auth/get-auth-config`，与 `init.loginConfig` 同构，
  *       便于 `init` 兜底后仍能拿到权威开关；</li>
- *   <li>手机号 / 邮箱验证码登录在服务端支持「首次登录自动建号」：
- *       `login.phone.allow-register` / `login.email.allow-register` 为 true 时，
- *       未注册的手机号或邮箱验证通过后会直接创建账号，不需要再走注册接口。</li>
+ *   <li>手机号 / 邮箱验证码登录只验证全局账号已验证的个人联系方式，不自动注册。</li>
  * </ul></p>
  *
  * <p>密码长度类参数（`usernamePasswordMinLength` 等）是<b>注册</b>口径，
@@ -43,6 +45,8 @@ import type { RequestConfig } from '../request/types.ts';
 export interface LoginSessionStore {
   save(response: Partial<LoginResp>): Promise<AuthTokenSession | null>;
   clear(): Promise<void>;
+  clearIfAccessToken(expectedAccessToken: string): Promise<boolean>;
+  getAccessToken(): string | null;
 }
 
 export interface LoginServiceDeps {
@@ -53,49 +57,112 @@ export interface LoginServiceDeps {
 export interface LoginCredentials {
   username: string;
   password: string;
+  tenantCode?: string;
   captcha?: string;
   captchaKey?: string;
 }
 
-export interface PhoneLoginCredentials {
-  phone: string;
-  code: string;
-}
-
-export interface EmailLoginCredentials {
-  email: string;
-  code: string;
-}
+export type PhoneLoginCredentials = PhoneLoginReq;
+export type EmailLoginCredentials = EmailLoginReq;
 
 export interface RegisterCredentials {
-  username: string;
-  password: string;
+  platformUsername: string;
+  platformDisplayName: string;
+  platformPassword: string;
+  tenantCode?: string;
 }
 
 /** 注册表单输入：`confirmPassword` 只用于本地一致性校验，不发往服务端。 */
 export interface RegisterFormInput {
-  username?: string;
-  password?: string;
+  platformUsername?: string;
+  platformDisplayName?: string;
+  platformPassword?: string;
   confirmPassword?: string;
 }
 
+export type MobileLoginConfig = FrontendLoginConfigResp & { lockedTenantCode?: string };
+
+export function getEffectiveAuthTenantCode(
+  config?: MobileLoginConfig | null,
+  tenantCode?: string | null,
+): string | undefined {
+  return config?.lockedTenantCode?.trim().toLowerCase()
+    || tenantCode?.trim().toLowerCase()
+    || undefined;
+}
+
+/** Only the latest target-config response may update the login screen. */
+export function createTargetedAuthConfigLoader(
+  fetchConfig: (tenantCode?: string) => Promise<MobileLoginConfig | null>,
+) {
+  let generation = 0;
+  return {
+    async load(tenantCode?: string): Promise<{ tenantCode?: string; config: MobileLoginConfig | null } | null> {
+      const requestGeneration = ++generation;
+      const normalizedTenantCode = tenantCode?.trim().toLowerCase() || undefined;
+      let config: MobileLoginConfig | null;
+      try {
+        config = await fetchConfig(normalizedTenantCode);
+      } catch {
+        config = null;
+      }
+      return requestGeneration === generation
+        ? { ...(normalizedTenantCode ? { tenantCode: normalizedTenantCode } : {}), config }
+        : null;
+    },
+    invalidate() {
+      generation += 1;
+    },
+  };
+}
+
 export interface LoginService {
-  /** 用户名 / 手机号 + 密码登录。 */
+  /** 全局用户名 + 密码登录。 */
   login(credentials: LoginCredentials): Promise<AuthTokenSession>;
-  /** 手机号 + 验证码登录（首次登录是否自动建号由服务端开关决定）。 */
+  /** Redeem one in-memory tenant selection challenge for its explicitly chosen candidate. */
+  continueTenantSelection(challenge: TenantSelectionChallenge, tenantId: string): Promise<AuthTokenSession>;
+  /** Invalidate a pending selection (for cancellation, navigation, or replacement login). */
+  cancelTenantSelection(challenge?: TenantSelectionChallenge): void;
+  /** Accept an invitation with a supplied ACCOUNT_ONLY credential; never stores that credential. */
+  acceptInvitationForPerson(accountAccessToken: string, token: string): Promise<TenantInvitationResp>;
+  /** 已验证的个人手机号 + 验证码登录。 */
   phoneLogin(credentials: PhoneLoginCredentials): Promise<AuthTokenSession>;
-  /** 邮箱 + 验证码登录（首次登录是否自动建号由服务端开关决定）。 */
+  /** 已验证的个人邮箱 + 验证码登录。 */
   emailLogin(credentials: EmailLoginCredentials): Promise<AuthTokenSession>;
   /** 发送手机验证码。 */
-  sendPhoneCode(phone: string): Promise<void>;
+  sendPhoneCode(phone: string, tenantCode?: string): Promise<void>;
   /** 发送邮箱验证码。 */
-  sendEmailCode(email: string): Promise<void>;
-  /** 用户名密码注册；返回服务端创建的用户 ID。 */
+  sendEmailCode(email: string, tenantCode?: string): Promise<void>;
+  /** 创建全局个人账号并加入当前企业；返回服务端创建的用户 ID。 */
   register(credentials: RegisterCredentials): Promise<string>;
   /** 登出：服务端失效尽力而为，本地会话必清。 */
   logout(): Promise<void>;
   /** 拉取权威登录开关（含验证码/OAuth2 等）。 */
-  fetchAuthConfig(): Promise<FrontendLoginConfigResp | null>;
+  fetchAuthConfig(tenantCode?: string): Promise<MobileLoginConfig | null>;
+}
+
+/** Safe, non-secret display information returned by a multi-tenant login. */
+export interface TenantSelectionChallenge {
+  readonly selectionTicket: string;
+  readonly expiresIn: number;
+  readonly tenants: readonly UnifiedLoginTenant[];
+}
+
+/** Short-lived account-only token kept in UI memory solely for invitation acceptance. */
+export interface AccountOnlyCredential {
+  readonly accessToken: string;
+  readonly expiresAt: number;
+}
+
+/** Carries candidate metadata only; never includes an access/refresh token pair. */
+export class TenantSelectionRequiredError extends Error {
+  readonly selection: TenantSelectionChallenge;
+
+  constructor(selection: TenantSelectionChallenge) {
+    super(translate('mobile.auth.tenantSelectionRequired'));
+    this.name = 'TenantSelectionRequiredError';
+    this.selection = selection;
+  }
 }
 
 /** 登录/注册表单本地校验结果。 */
@@ -145,16 +212,18 @@ export function validateSendEmailCodeInput(email: string | undefined | null): Lo
 /**
  * 本地校验注册输入。
  *
- * <p>用户名格式由服务端判定；密码长度使用服务端下发的注册口径，
+ * <p>用户名格式由服务端判定；展示名必填；密码长度使用服务端下发的注册口径，
  * 避免用户在提交后才看到长度错误。</p>
  */
 export function validateRegisterInput(
   input: RegisterFormInput,
   config?: FrontendLoginConfigResp | null,
 ): LoginInputValidation {
-  const username = input.username?.trim() ?? '';
-  const password = input.password ?? '';
+  const username = input.platformUsername?.trim() ?? '';
+  const displayName = input.platformDisplayName?.trim() ?? '';
+  const password = input.platformPassword ?? '';
   if (!username) return { ok: false, message: translate('mobile.auth.errors.usernameRequired') };
+  if (!displayName) return { ok: false, message: translate('mobile.auth.errors.displayNameRequired') };
   if (!password) return { ok: false, message: translate('mobile.auth.errors.passwordRequired') };
   if (input.confirmPassword !== undefined && password !== input.confirmPassword) {
     return { ok: false, message: translate('mobile.auth.errors.passwordMismatch') };
@@ -252,6 +321,17 @@ export class BindingRequiredError extends Error {
   }
 }
 
+/** The credentials authenticate a person account but do not grant tenant business access. */
+export class AccountOnlyLoginError extends Error {
+  readonly credential: AccountOnlyCredential | null;
+
+  constructor(credential: AccountOnlyCredential | null = null) {
+    super(translate('mobile.auth.accountOnly'));
+    this.name = 'AccountOnlyLoginError';
+    this.credential = credential;
+  }
+}
+
 function toBindingChallenge(response: LoginResp): BindingChallenge | null {
   if (!response.bindingRequired || !response.bindingReason) return null;
   return {
@@ -266,16 +346,147 @@ function toBindingChallenge(response: LoginResp): BindingChallenge | null {
 }
 
 export function createLoginService(deps: LoginServiceDeps): LoginService {
-  async function persistLogin(response: LoginResp): Promise<AuthTokenSession> {
+  let authGeneration = 0;
+  let activeSelection: TenantSelectionChallenge | undefined;
+  let sessionCommitQueue: Promise<void> = Promise.resolve();
+  const usedSelections = new WeakSet<TenantSelectionChallenge>();
+
+  function postPublicAuth<T>(url: string, data: unknown): Promise<T> {
+    return deps.request<T>({
+      method: 'POST', url, data, skipAuthRefresh: true, skipAuthorization: true, skipTenantHeader: true,
+    });
+  }
+
+  function beginLoginAttempt(): number {
+    activeSelection = undefined;
+    return ++authGeneration;
+  }
+
+  function assertCurrentAttempt(generation: number): void {
+    if (generation !== authGeneration) throw new Error(translate('mobile.auth.loginFailed'));
+  }
+
+  function commitSession<T>(generation: number, commit: () => Promise<T>): Promise<T> {
+    const result = sessionCommitQueue.then(async () => {
+      assertCurrentAttempt(generation);
+      const saved = await commit();
+      if (generation !== authGeneration) {
+        if (saved && typeof saved === 'object' && 'accessToken' in saved && typeof saved.accessToken === 'string') {
+          await deps.session.clearIfAccessToken(saved.accessToken);
+        }
+        throw new Error(translate('mobile.auth.loginFailed'));
+      }
+      return saved;
+    });
+    sessionCommitQueue = result.then(() => undefined, () => undefined);
+    return result;
+  }
+
+  function clearSessionForAttempt(generation: number): Promise<void> {
+    const result = sessionCommitQueue.then(async () => {
+      if (generation === authGeneration) await deps.session.clear();
+    });
+    sessionCommitQueue = result.then(() => undefined, () => undefined);
+    return result;
+  }
+
+  function parseSelection(response: LoginResp): TenantSelectionChallenge | null {
+    if (response.flowStatus !== 'TENANT_SELECTION') return null;
+    const ticket = typeof response.selectionTicket === 'string' ? response.selectionTicket.trim() : '';
+    const expiresIn = Number(response.expiresIn);
+    const tenants = response.tenants;
+    if (!ticket || !Number.isFinite(expiresIn) || expiresIn <= 0 || !Array.isArray(tenants) || tenants.length < 2) {
+      throw new Error(translate('mobile.auth.errors.unsupportedLoginResult'));
+    }
+    const tenantIds = new Set<string>();
+    const codes = new Set<string>();
+    const safeTenants: UnifiedLoginTenant[] = [];
+    for (const tenant of tenants) {
+      const tenantId = typeof tenant?.tenantId === 'string' ? tenant.tenantId.trim() : '';
+      const code = typeof tenant?.code === 'string' ? tenant.code.trim().toLowerCase() : '';
+      const name = typeof tenant?.name === 'string' ? tenant.name.trim() : '';
+      if (!tenantId || !code || !name || tenantIds.has(tenantId) || codes.has(code)) {
+        throw new Error(translate('mobile.auth.errors.unsupportedLoginResult'));
+      }
+      tenantIds.add(tenantId);
+      codes.add(code);
+      safeTenants.push(Object.freeze({
+        tenantId,
+        code,
+        name,
+        ...(typeof tenant.primaryDomain === 'string' && tenant.primaryDomain.trim()
+          ? { primaryDomain: tenant.primaryDomain.trim() }
+          : {}),
+      }));
+    }
+    return Object.freeze({ selectionTicket: ticket, expiresIn, tenants: Object.freeze(safeTenants) });
+  }
+
+  function routeLoginResponse(
+    response: LoginResp,
+    tenantCode: string | undefined,
+    generation: number,
+  ): Promise<AuthTokenSession> {
+    assertCurrentAttempt(generation);
+    const selection = parseSelection(response);
+    if (selection) {
+      if (tenantCode) throw new Error(translate('mobile.auth.errors.unsupportedLoginResult'));
+      activeSelection = selection;
+      throw new TenantSelectionRequiredError(selection);
+    }
+    return persistLogin(response, tenantCode, generation);
+  }
+
+  async function persistLogin(
+    response: LoginResp,
+    tenantCode: string | undefined,
+    generation: number,
+  ): Promise<AuthTokenSession> {
+    assertCurrentAttempt(generation);
+    if (response.flowStatus === 'ACCOUNT_ONLY') {
+      await clearSessionForAttempt(generation);
+      assertCurrentAttempt(generation);
+      const accountAccessToken = typeof response.accessToken === 'string' ? response.accessToken.trim() : '';
+      const accountAccessTokenExpiresAt = Number(response.accessTokenExpiresIn);
+      const credential = accountAccessToken && Number.isFinite(accountAccessTokenExpiresAt)
+          && accountAccessTokenExpiresAt > Date.now()
+        ? Object.freeze({ accessToken: accountAccessToken, expiresAt: accountAccessTokenExpiresAt })
+        : null;
+      throw new AccountOnlyLoginError(credential);
+    }
     const challenge = toBindingChallenge(response);
     if (challenge) throw new BindingRequiredError(challenge);
-    const session = await deps.session.save(response);
-    if (!session) throw new Error(translate('mobile.auth.errors.missingToken'));
+    if (response.flowStatus !== 'SESSION'
+        || (tenantCode && response.tenantCode?.trim().toLowerCase() !== tenantCode)) {
+      throw new Error(translate('mobile.auth.errors.unsupportedLoginResult'));
+    }
+    const accessToken = typeof response.accessToken === 'string' ? response.accessToken.trim() : '';
+    const refreshToken = typeof response.refreshToken === 'string' ? response.refreshToken.trim() : '';
+    const accessExpiry = Number(response.accessTokenExpiresIn);
+    const refreshExpiry = Number(response.refreshTokenExpiresIn);
+    if (!accessToken || !refreshToken || !Number.isFinite(accessExpiry) || !Number.isFinite(refreshExpiry)
+        || accessExpiry <= Date.now() || refreshExpiry <= Date.now()) {
+      throw new Error(translate('mobile.auth.errors.missingToken'));
+    }
+    const session = await commitSession(generation, () => deps.session.save({
+      ...response,
+      accessToken,
+      refreshToken,
+      ...(response.tenantCode ? { tenantCode: response.tenantCode.trim().toLowerCase() } : {}),
+    }));
+    if (!session || session.accessToken !== accessToken || session.refreshToken !== refreshToken
+        || session.accessTokenExpiresIn <= Date.now() || session.refreshTokenExpiresIn <= Date.now()) {
+      throw new Error(translate('mobile.auth.errors.missingToken'));
+    }
     return session;
   }
 
   return {
+    acceptInvitationForPerson(accountAccessToken, token) {
+      return acceptInvitationForPerson(deps.request, accountAccessToken, token);
+    },
     async login(credentials) {
+      const generation = beginLoginAttempt();
       const validation = validateLoginInput(credentials);
       if (!validation.ok) {
         throw new Error(validation.message ?? translate('mobile.auth.errors.loginIncomplete'));
@@ -285,19 +496,17 @@ export function createLoginService(deps: LoginServiceDeps): LoginService {
         username: credentials.username.trim(),
         password: credentials.password,
       };
+      const tenantCode = credentials.tenantCode?.trim().toLowerCase();
+      if (tenantCode) body.tenantCode = tenantCode;
       if (credentials.captcha !== undefined) body.captcha = credentials.captcha;
       if (credentials.captchaKey !== undefined) body.captchaKey = credentials.captchaKey;
 
-      const response = await deps.request<LoginResp>({
-        method: 'POST',
-        url: AUTH_ENDPOINTS.login,
-        data: body,
-      });
-
-      return persistLogin(response);
+      const response = await postPublicAuth<LoginResp>(AUTH_ENDPOINTS.login, body);
+      return routeLoginResponse(response, tenantCode, generation);
     },
 
     async phoneLogin(credentials) {
+      const generation = beginLoginAttempt();
       const validation = validatePhoneLoginInput(credentials);
       if (!validation.ok) {
         throw new Error(validation.message ?? translate('mobile.auth.errors.loginIncomplete'));
@@ -307,16 +516,14 @@ export function createLoginService(deps: LoginServiceDeps): LoginService {
         phone: credentials.phone.trim(),
         code: credentials.code.trim(),
       };
-      const response = await deps.request<LoginResp>({
-        method: 'POST',
-        url: AUTH_ENDPOINTS.phoneLogin,
-        data: body,
-      });
-
-      return persistLogin(response);
+      const tenantCode = credentials.tenantCode?.trim().toLowerCase();
+      if (tenantCode) body.tenantCode = tenantCode;
+      const response = await postPublicAuth<LoginResp>(AUTH_ENDPOINTS.phoneLogin, body);
+      return routeLoginResponse(response, tenantCode, generation);
     },
 
     async emailLogin(credentials) {
+      const generation = beginLoginAttempt();
       const validation = validateEmailLoginInput(credentials);
       if (!validation.ok) {
         throw new Error(validation.message ?? translate('mobile.auth.errors.loginIncomplete'));
@@ -326,41 +533,87 @@ export function createLoginService(deps: LoginServiceDeps): LoginService {
         email: credentials.email.trim(),
         code: credentials.code.trim(),
       };
-      const response = await deps.request<LoginResp>({
-        method: 'POST',
-        url: AUTH_ENDPOINTS.emailLogin,
-        data: body,
-      });
-
-      return persistLogin(response);
+      const tenantCode = credentials.tenantCode?.trim().toLowerCase();
+      if (tenantCode) body.tenantCode = tenantCode;
+      const response = await postPublicAuth<LoginResp>(AUTH_ENDPOINTS.emailLogin, body);
+      return routeLoginResponse(response, tenantCode, generation);
     },
 
-    async sendPhoneCode(phone) {
+    async continueTenantSelection(challenge, tenantId) {
+      if (challenge !== activeSelection || usedSelections.has(challenge)) {
+        throw new Error(translate('mobile.auth.errors.unsupportedLoginResult'));
+      }
+      const selectedTenant = challenge.tenants.find((tenant) => tenant.tenantId === tenantId);
+      if (!selectedTenant) throw new Error(translate('mobile.auth.errors.unsupportedLoginResult'));
+      usedSelections.add(challenge);
+      const generation = authGeneration;
+      const body: ContinueTenantSelectionReq = { selectionTicket: challenge.selectionTicket, tenantId };
+      try {
+        const response = await postPublicAuth<LoginResp>(AUTH_ENDPOINTS.continueTenantSelection, body);
+        assertCurrentAttempt(generation);
+        activeSelection = undefined;
+        if (response.flowStatus !== 'SESSION'
+            || response.tenantId !== selectedTenant.tenantId
+            || response.tenantCode?.trim().toLowerCase() !== selectedTenant.code) {
+          throw new Error(translate('mobile.auth.errors.unsupportedLoginResult'));
+        }
+        const accessToken = typeof response.accessToken === 'string' ? response.accessToken.trim() : '';
+        const refreshToken = typeof response.refreshToken === 'string' ? response.refreshToken.trim() : '';
+        const accessExpiry = Number(response.accessTokenExpiresIn);
+        const refreshExpiry = Number(response.refreshTokenExpiresIn);
+        if (!accessToken || !refreshToken || !Number.isFinite(accessExpiry) || !Number.isFinite(refreshExpiry)
+            || accessExpiry <= Date.now() || refreshExpiry <= Date.now()) {
+          throw new Error(translate('mobile.auth.errors.missingToken'));
+        }
+        const session = await commitSession(generation, () => deps.session.save({
+            ...response,
+            accessToken,
+            refreshToken,
+            tenantId: selectedTenant.tenantId,
+            tenantCode: selectedTenant.code,
+        }));
+        if (!session || session.tenantId !== selectedTenant.tenantId || session.tenantCode !== selectedTenant.code) {
+          throw new Error(translate('mobile.auth.errors.missingToken'));
+        }
+        return session;
+      } catch (error) {
+        if (generation === authGeneration) {
+          activeSelection = undefined;
+          await clearSessionForAttempt(generation);
+        }
+        throw error;
+      }
+    },
+
+    cancelTenantSelection(challenge) {
+      if (challenge === undefined || challenge === activeSelection) {
+        activeSelection = undefined;
+        authGeneration++;
+      }
+    },
+
+    async sendPhoneCode(phone, tenantCode) {
       const validation = validateSendPhoneCodeInput(phone);
       if (!validation.ok) {
         throw new Error(validation.message ?? translate('mobile.auth.errors.phoneRequired'));
       }
 
-      const body: SendPhoneCodeReq = { phone: phone.trim() };
-      await deps.request<void>({
-        method: 'POST',
-        url: AUTH_ENDPOINTS.sendPhoneCode,
-        data: body,
-      });
+      const body: SendPhoneCodeReq = { phone: phone.trim(), purpose: 'PERSON_LOGIN' };
+      const target = tenantCode?.trim().toLowerCase();
+      if (target) body.tenantCode = target;
+      await postPublicAuth<void>(AUTH_ENDPOINTS.sendPhoneCode, body);
     },
 
-    async sendEmailCode(email) {
+    async sendEmailCode(email, tenantCode) {
       const validation = validateSendEmailCodeInput(email);
       if (!validation.ok) {
         throw new Error(validation.message ?? translate('mobile.auth.errors.emailRequired'));
       }
 
-      const body: SendEmailCodeReq = { email: email.trim() };
-      await deps.request<void>({
-        method: 'POST',
-        url: AUTH_ENDPOINTS.sendEmailCode,
-        data: body,
-      });
+      const body: SendEmailCodeReq = { email: email.trim(), purpose: 'PERSON_LOGIN' };
+      const target = tenantCode?.trim().toLowerCase();
+      if (target) body.tenantCode = target;
+      await postPublicAuth<void>(AUTH_ENDPOINTS.sendEmailCode, body);
     },
 
     async register(credentials) {
@@ -370,30 +623,43 @@ export function createLoginService(deps: LoginServiceDeps): LoginService {
       }
 
       const body: RegisterReq = {
-        username: credentials.username.trim(),
-        password: credentials.password,
+        platformUsername: credentials.platformUsername.trim(),
+        platformDisplayName: credentials.platformDisplayName.trim(),
+        platformPassword: credentials.platformPassword,
       };
-      return deps.request<string>({
-        method: 'POST',
-        url: AUTH_ENDPOINTS.register,
-        data: body,
-      });
+      const tenantCode = credentials.tenantCode?.trim().toLowerCase();
+      if (tenantCode) body.tenantCode = tenantCode;
+      return postPublicAuth<string>(AUTH_ENDPOINTS.register, body);
     },
 
     async logout() {
+      beginLoginAttempt();
+      const accessToken = deps.session.getAccessToken();
       try {
-        await deps.request<void>({ method: 'POST', url: AUTH_ENDPOINTS.logout });
+        await deps.request<void>({
+          method: 'POST',
+          url: AUTH_ENDPOINTS.logout,
+          ...(accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : {}),
+          skipAuthRefresh: true,
+          skipAuthorization: true,
+          skipTenantHeader: true,
+        });
       } catch {
         // 服务端登出失败不阻塞本地登出：token 过期/网络异常时用户仍必须能退出。
       } finally {
-        await deps.session.clear();
+        if (accessToken) await deps.session.clearIfAccessToken(accessToken);
       }
     },
 
-    fetchAuthConfig() {
-      return deps.request<FrontendLoginConfigResp>({
+    fetchAuthConfig(tenantCode) {
+      const normalizedTenantCode = tenantCode?.trim().toLowerCase();
+      return deps.request<MobileLoginConfig>({
         method: 'GET',
         url: AUTH_ENDPOINTS.getAuthConfig,
+        ...(normalizedTenantCode ? { params: { tenantCode: normalizedTenantCode } } : {}),
+        skipAuthRefresh: true,
+        skipAuthorization: true,
+        skipTenantHeader: true,
       });
     },
   };

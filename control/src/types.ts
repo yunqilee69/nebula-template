@@ -65,7 +65,7 @@ export interface Tenant {
   /** 开户模板编码与版本（平台内置模板 + auth_tenant_template）。 */
   templateCode?: string;
   templateVersion?: number;
-  /** 开通状态：REQUESTED/PROVISIONING/VERIFYING/ACTIVE/FAILED；非 ACTIVE 禁止登录。 */
+  /** 开通状态：REQUESTED/PROVISIONING/VERIFYING/WAITING_BOOTSTRAP/ACTIVE/FAILED；非 ACTIVE 禁止登录。 */
   provisionStatus?: string;
   /** 存储配额上限（字节），0 表示不限制。 */
   storageLimitBytes?: number;

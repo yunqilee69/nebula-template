@@ -134,7 +134,7 @@ export function TenantsPage() {
       render: (value?: string) => {
         if (!value) return '-';
         const color = value === 'ACTIVE' ? 'green' : value === 'FAILED' ? 'red' : 'blue';
-        return <Tag color={color}>{value}</Tag>;
+        return <Tag color={color}>{value === 'WAITING_BOOTSTRAP' ? '待首管邀请' : value}</Tag>;
       },
     },
     {
@@ -295,10 +295,13 @@ export function TenantsPage() {
         open={formOpen}
         tenant={editingTenant}
         onCancel={() => setFormOpen(false)}
-        onSuccess={() => {
+        onSuccess={(created, mode) => {
           setFormOpen(false);
           setEditingTenant(null);
           void load();
+          if (mode === 'create' && created.provisionStatus === 'WAITING_BOOTSTRAP') {
+            setInviteTarget(created);
+          }
         }}
       />
 

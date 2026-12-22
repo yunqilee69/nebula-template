@@ -263,12 +263,6 @@ export const system: NebulaSystemMessages = {
         updateTime: '更新时间',
         actions: '操作',
       },
-      actions: {
-        edit: '编辑',
-        delete: '删除',
-        save: '保存',
-        cancel: '取消',
-      },
       modal: {
         editTitle: '编辑覆写文案',
       },

@@ -4,13 +4,8 @@
  * <p>首屏只放手机号验证码登录；账号密码与邮箱登录收进「更多登录方式」底部弹层。
  * 服务端 `phoneEnabled=false` 时自动回落到下一个可用方式，避免出现空白页。</p>
  *
- * <p>注册小字的口径：
- * <ul>
- *   <li>手机号 / 邮箱验证码首次登录会自动建号时（`phoneRegisterAllowed` / `emailRegisterAllowed`），
- *       显示「未注册…验证通过后将自动创建账号」的提示，不再显示独立注册入口；</li>
- *   <li>当前通道不允许自动建号、但用户名注册开放时，显示「没有账号？注册」。</li>
- * </ul>
- * 这样不会把用户引到一个与当前登录方式不一致的注册表单。</p>
+ * <p>手机号 / 邮箱验证码只适用于已经验证并关联到全局账号的个人联系方式；
+ * 不支持通过验证码首次注册。用户名注册入口单独按服务端开关显示。</p>
  *
  * <p>依赖 React Native 运行时，按基座约定不进入 `tsc` 编译图；
  * 表单校验、开关判定等纯逻辑在 `auth/login-service.ts` 并被单测覆盖。
@@ -33,8 +28,6 @@ import {
 import type { FrontendLoginConfigResp } from '../../../packages/client-sdk/index.ts';
 import {
   getEnabledFormLoginMethods,
-  isEmailRegisterAllowed,
-  isPhoneRegisterAllowed,
   isUsernameRegisterAllowed,
   validateEmailLoginInput,
   validateLoginInput,
@@ -48,6 +41,7 @@ import { useI18n } from '../i18n/use-i18n.ts';
 export interface LoginScreenProps {
   /** 登录开关（get-auth-config 或 init 兜底）。 */
   loginConfig?: FrontendLoginConfigResp | null;
+  configLoading?: boolean;
   /** 用户名密码登录。 */
   onLogin: (username: string, password: string) => Promise<void>;
   /** 手机号验证码登录。 */
@@ -89,6 +83,7 @@ const METHOD_META: Record<
 
 export function LoginScreen({
   loginConfig,
+  configLoading = false,
   onLogin,
   onPhoneLogin,
   onEmailLogin,
@@ -304,21 +299,14 @@ export function LoginScreen({
   };
 
   const renderRegistrationHint = () => {
-    if (activeMethod === 'phone') {
-      if (isPhoneRegisterAllowed(loginConfig)) {
-        return <Text style={styles.hint}>{t('mobile.auth.autoCreatePhoneHint')}</Text>;
-      }
-      return renderRegisterLink();
-    }
-
-    if (activeMethod === 'email') {
-      if (isEmailRegisterAllowed(loginConfig)) {
-        return <Text style={styles.hint}>{t('mobile.auth.autoCreateEmailHint')}</Text>;
-      }
-      return renderRegisterLink();
-    }
-
-    return renderRegisterLink();
+    return (
+      <>
+        {(activeMethod === 'phone' || activeMethod === 'email') && (
+          <Text style={styles.hint}>{t('mobile.auth.personOtpLoginHint')}</Text>
+        )}
+        {renderRegisterLink()}
+      </>
+    );
   };
 
   const renderCodeRow = (
@@ -468,11 +456,13 @@ export function LoginScreen({
                   placeholder={t('mobile.auth.tenantCodeOptionalPlaceholder')}
                   autoCapitalize="none"
                   autoCorrect={false}
-                  editable={!submitting}
+                  editable={!submitting && !configLoading}
                   testID="login-tenant-code"
                 />
               </View>
             ) : null}
+
+            {configLoading ? <ActivityIndicator accessibilityLabel={t('mobile.app.loading')} /> : null}
 
             {renderMethodFields()}
 

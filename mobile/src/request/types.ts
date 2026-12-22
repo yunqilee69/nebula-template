@@ -19,6 +19,10 @@ export interface RequestConfig {
   binary?: boolean;
   /** 跳过 401 单飞刷新。刷新请求自身必须带，防止递归。 */
   skipAuthRefresh?: boolean;
+  /** 不注入当前 Authorization；用于匿名认证请求。 */
+  skipAuthorization?: boolean;
+  /** 不注入当前租户头：全局登录通过请求体显式指定目标企业。 */
+  skipTenantHeader?: boolean;
   /** multipart 简单上传字段。 */
   formData?: Record<string, unknown>;
   /** 原始二进制请求体（分片上传）。 */
@@ -64,8 +68,8 @@ export interface RequestClientOptions {
   /** 匿名请求附带的租户编码；已认证请求只带 Authorization。 */
   getTenantCode?: () => string | undefined;
   /** 单飞刷新：成功后返回新 accessToken，失败返回 null。 */
-  refreshAccessToken?: () => Promise<string | null | undefined>;
-  onUnauthorized?: (error: unknown) => void;
+  refreshAccessToken?: (rejectedAccessToken?: string | null) => Promise<string | null | undefined>;
+  onUnauthorized?: (error: unknown, rejectedAccessToken?: string | null) => void;
   onBusinessError?: (message: string, code: string) => void;
   onError?: (error: unknown) => void;
   /** 静态语言标签（很少用；多语言场景请用 `getLocale`）。 */

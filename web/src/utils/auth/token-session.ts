@@ -3,8 +3,16 @@ const refreshTokenKey = 'nebula-web.refresh-token';
 const tenantCodeKey = 'nebula-web.tenant-code';
 /** 自动登录偏好：local 表示持久登录，session 表示关闭浏览器后失效。 */
 const persistenceKey = 'nebula-web.token-persistence';
+const sessionIdKey = 'nebula-web.token-session-id';
 
 export type TokenPersistence = 'local' | 'session';
+
+export interface AuthTokenSnapshot {
+  accessToken: string | null;
+  refreshToken: string | null;
+  tenantCode: string | null;
+  sessionId: string | null;
+}
 
 interface SaveAuthTokensOptions {
   /**
@@ -60,6 +68,20 @@ export function getStoredTenantCode(): string | null {
   return getLocalStorage()?.getItem(tenantCodeKey) ?? null;
 }
 
+export function captureAuthTokenSnapshot(): AuthTokenSnapshot {
+  return {
+    accessToken: getStoredAccessToken(),
+    refreshToken: getStoredRefreshToken(),
+    tenantCode: getStoredTenantCode(),
+    sessionId: getLocalStorage()?.getItem(sessionIdKey) ?? getSessionStorage()?.getItem(sessionIdKey) ?? null,
+  };
+}
+
+function createSessionId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object';
 }
@@ -70,6 +92,10 @@ function getStringField(source: Record<string, unknown>, keys: string[]): string
     if (typeof value === 'string' && value) return value;
   }
   return undefined;
+}
+
+function hasSupportedFlowStatus(source: Record<string, unknown>): boolean {
+  return source.flowStatus === undefined || source.flowStatus === 'SESSION';
 }
 
 function resolveTokenSource(response: unknown): Record<string, unknown> | null {
@@ -88,19 +114,23 @@ function resolveTokenSource(response: unknown): Record<string, unknown> | null {
 
 export function saveAuthTokens(response: unknown, options: SaveAuthTokensOptions = {}): void {
   const tokenSource = resolveTokenSource(response);
-  if (!tokenSource) return;
+  if (!isRecord(response) || !hasSupportedFlowStatus(response) || !tokenSource || !hasSupportedFlowStatus(tokenSource)) return;
+
+  const accessToken = getStringField(tokenSource, ['accessToken', 'access_token', 'token']);
+  const refreshToken = getStringField(tokenSource, ['refreshToken', 'refresh_token']);
+  if ((response.flowStatus === 'SESSION' || tokenSource.flowStatus === 'SESSION')
+    && (!accessToken?.trim() || !refreshToken?.trim())) return;
+  if (!accessToken && !refreshToken) return;
 
   const persistence = resolvePersistence(options.persist);
   const storage = getWriteStorage(persistence);
   if (!storage) return;
   const otherStorage = persistence === 'session' ? getLocalStorage() : getSessionStorage();
 
-  const accessToken = getStringField(tokenSource, ['accessToken', 'access_token', 'token']);
-  const refreshToken = getStringField(tokenSource, ['refreshToken', 'refresh_token']);
-
   // 两种存储互斥：切换自动登录选择后旧令牌不能留在另一处，否则读取顺序会读到过期值。
   otherStorage?.removeItem(accessTokenKey);
   otherStorage?.removeItem(refreshTokenKey);
+  otherStorage?.removeItem(sessionIdKey);
   // 偏好固定存 localStorage：会话级登录关闭浏览器后令牌失效，但下次仍默认不勾选自动登录。
   getLocalStorage()?.setItem(persistenceKey, persistence);
 
@@ -111,6 +141,7 @@ export function saveAuthTokens(response: unknown, options: SaveAuthTokensOptions
   if (refreshToken) {
     storage.setItem(refreshTokenKey, refreshToken);
   }
+  storage.setItem(sessionIdKey, createSessionId());
 
   const tenantCode = getStringField(tokenSource, ['tenantCode']);
   if (tenantCode) {
@@ -124,6 +155,19 @@ export function clearAuthTokens(): void {
     storage.removeItem(accessTokenKey);
     storage.removeItem(refreshTokenKey);
     storage.removeItem(tenantCodeKey);
+    storage.removeItem(sessionIdKey);
   }
   getLocalStorage()?.removeItem(persistenceKey);
+}
+
+export function isAuthTokenSnapshotCurrent(snapshot: AuthTokenSnapshot): boolean {
+  const current = captureAuthTokenSnapshot();
+  return current.accessToken === snapshot.accessToken && current.refreshToken === snapshot.refreshToken
+    && current.tenantCode === snapshot.tenantCode && current.sessionId === snapshot.sessionId;
+}
+
+export function clearAuthTokensIfCurrent(snapshot: AuthTokenSnapshot): boolean {
+  if (!isAuthTokenSnapshotCurrent(snapshot)) return false;
+  clearAuthTokens();
+  return true;
 }

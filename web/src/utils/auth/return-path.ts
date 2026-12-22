@@ -1,13 +1,18 @@
-const authPagePathnames = new Set(['/login', '/login/github-callback', '/profile/bind-callback', '/register', '/forgot-password']);
-
-function getPathname(returnPath: string): string {
-  const [pathname = returnPath] = returnPath.split(/[?#]/, 1);
-  return pathname;
-}
+const authPagePrefixes = ['/login', '/profile/bind-callback', '/register', '/forgot-password', '/invitations/accept', '/redirect'];
+const validationOrigin = 'https://login.invalid';
 
 export function normalizeAuthReturnPath(returnPath: string | undefined): string {
-  if (!returnPath || !returnPath.startsWith('/') || returnPath.startsWith('//')) return '/';
-  return authPagePathnames.has(getPathname(returnPath)) ? '/' : returnPath;
+  if (!returnPath?.startsWith('/') || returnPath.startsWith('//') || /[\\\s]/.test(returnPath)) return '/';
+  try {
+    const target = new URL(returnPath, validationOrigin);
+    const decodedPath = decodeURIComponent(target.pathname);
+    if (target.origin !== validationOrigin || decodedPath.startsWith('//') || decodedPath.includes('\\')) return '/';
+    const pathname = new URL(decodedPath, validationOrigin).pathname.toLowerCase();
+    if (authPagePrefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) return '/';
+    return `${target.pathname}${target.search}${target.hash}`;
+  } catch {
+    return '/';
+  }
 }
 
 export function getCurrentAuthReturnPath(): string {

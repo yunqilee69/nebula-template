@@ -10,7 +10,6 @@ interface AuthContextValue {
   status: AuthStatus;
   user: CurrentUser | null;
   login: (values: LoginRequest) => Promise<void>;
-  loginWithPlatformHandoff: (ticket: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -110,32 +109,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const loginWithPlatformHandoff = useCallback(async (ticket: string) => {
-    try {
-      const result = await authApi.platformHandoffExchange(ticket);
-      if (!result.accessToken) {
-        throw new ControlApiError('平台会话交接失败，请返回统一登录页重试。', 'PLATFORM_HANDOFF_FAILED');
-      }
-
-      saveTokens(result);
-      const current = await loadAuthorizedUser();
-      setUser(current);
-      setStatus('authenticated');
-    } catch (error) {
-      try {
-        if (getStoredAccessToken()) {
-          await authApi.logout();
-        }
-      } catch {
-        // 交接失败时仍必须撤销本地会话。
-      }
-      clearTokens();
-      setUser(null);
-      setStatus('anonymous');
-      throw error;
-    }
-  }, []);
-
   const logout = useCallback(async () => {
     try {
       if (getStoredAccessToken()) {
@@ -149,8 +122,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [clearSession]);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ status, user, login, loginWithPlatformHandoff, logout }),
-    [login, loginWithPlatformHandoff, logout, status, user],
+    () => ({ status, user, login, logout }),
+    [login, logout, status, user],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

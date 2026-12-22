@@ -120,6 +120,10 @@ export interface MobileAppMessages {
     loginTitle: string;
     usernameLabel: string;
     usernamePlaceholder: string;
+    platformUsernameLabel: string;
+    platformUsernamePlaceholder: string;
+    platformDisplayNameLabel: string;
+    platformDisplayNamePlaceholder: string;
     passwordLabel: string;
     passwordPlaceholder: string;
     tenantCodeLabel: string;
@@ -133,6 +137,15 @@ export interface MobileAppMessages {
     bindingTitle: string;
     loginFailed: string;
     backToLogin: string;
+    tenantSelectionTitle: string;
+    tenantSelectionHint: string;
+    tenantSelectionDomain: string;
+    tenantSelectionRequired: string;
+    accountOnly: string;
+    invitationTokenLabel: string;
+    invitationTokenPlaceholder: string;
+    acceptInvitationAction: string;
+    invitationAcceptedRelogin: string;
     phoneLabel: string;
     phonePlaceholder: string;
     emailLabel: string;
@@ -144,8 +157,7 @@ export interface MobileAppMessages {
     moreMethods: string;
     noMethods: string;
     registerHint: string;
-    autoCreatePhoneHint: string;
-    autoCreateEmailHint: string;
+    personOtpLoginHint: string;
     currentMethod: string;
     methodPhoneLabel: string;
     methodPhoneHint: string;
@@ -166,6 +178,7 @@ export interface MobileAppMessages {
     /** 表单本地校验与登录服务兜底文案（服务层只返回 key，界面翻译）。 */
     errors: {
       usernameRequired: string;
+      displayNameRequired: string;
       passwordRequired: string;
       phoneRequired: string;
       emailRequired: string;
@@ -176,7 +189,12 @@ export interface MobileAppMessages {
       loginIncomplete: string;
       registerIncomplete: string;
       missingToken: string;
+      unsupportedLoginResult: string;
       bindingRequired: string;
+      accountCredentialRequired: string;
+      invitationTokenRequired: string;
+      invitationNotAccepted: string;
+      invitationInProgress: string;
     };
   };
   /** 「我的」页与账号安全。 */

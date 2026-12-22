@@ -8,11 +8,11 @@ import { TenantOAuthProvidersPage } from '@/pages/system/config/general/tenant-s
 import { BindingPage } from '@/pages/login/binding';
 import { GitHubCallbackPage } from '@/pages/login/github-callback';
 import { LoginPage } from '@/pages/login';
-import { UnifiedLoginPage } from '@/pages/login/unified';
 import { TenantSelectionPage } from '@/pages/login/tenant-selection';
 import { AcceptInvitationPage } from '@/pages/invitations/accept';
 import { ProfileBindCallbackPage } from '@/pages/profile/bind-callback';
 import { RegisterPage } from '@/pages/register';
+import { createLoginRedirectPath } from '@/utils/auth/return-path';
 import { buildMenuRoutes } from './build-menu-routes';
 import { RouteGuard } from './route-guard';
 import { RouteLoading } from './route-loading';
@@ -32,6 +32,7 @@ const authPagePaths = new Set([
   '/login/tenant-selection',
   '/login/binding',
   '/login/github-callback',
+  '/login/oidc-callback',
   '/invitations/accept',
   '/profile/bind-callback',
   '/register',
@@ -45,6 +46,12 @@ function RedirectRoute() {
   const targetPathname = pathname.startsWith('/') && pathname.length > 0 ? pathname : '/';
 
   return <Navigate to={`${targetPathname}${location.search}${location.hash}`} replace />;
+}
+
+function LegacyUnifiedLoginRedirect() {
+  const { search } = useLocation();
+  const redirect = new URLSearchParams(search).get('redirect');
+  return <Navigate to={redirect ? createLoginRedirectPath('/login', redirect) : '/login'} replace />;
 }
 
 function wrapRoute(route: NebulaRouteObject): RouteObject {
@@ -107,7 +114,7 @@ export function createNebulaRouter(options: CreateNebulaRouterOptions) {
     builtInAuthRoutes.push({ path: '/login', element: <LoginPage /> });
   }
   if (!sourceRoutePaths.has('/login/unified')) {
-    builtInAuthRoutes.push({ path: '/login/unified', element: <UnifiedLoginPage /> });
+    builtInAuthRoutes.push({ path: '/login/unified', element: <LegacyUnifiedLoginRedirect /> });
   }
   if (!sourceRoutePaths.has('/login/tenant-selection')) {
     builtInAuthRoutes.push({ path: '/login/tenant-selection', element: <TenantSelectionPage /> });
@@ -120,6 +127,9 @@ export function createNebulaRouter(options: CreateNebulaRouterOptions) {
   }
   if (!sourceRoutePaths.has('/login/github-callback')) {
     builtInAuthRoutes.push({ path: '/login/github-callback', element: <GitHubCallbackPage /> });
+  }
+  if (!sourceRoutePaths.has('/login/oidc-callback')) {
+    builtInAuthRoutes.push({ path: '/login/oidc-callback', element: <GitHubCallbackPage provider="oidc" /> });
   }
   if (!sourceRoutePaths.has('/profile/bind-callback')) {
     builtInAuthRoutes.push({ path: '/profile/bind-callback', element: <ProfileBindCallbackPage /> });

@@ -1,11 +1,8 @@
 import { Alert, Button, Flex, Form, Input, Result, Steps, Typography } from 'antd';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { AuthShell } from '@/layouts/auth-shell';
 import { useNebulaLoginBadge } from '@/providers/login-badge-provider';
-import { useAuthStore } from '@/stores/auth-store';
-import { toCurrentUser } from '@/utils/auth/current-user';
-import { saveAuthTokens } from '@/utils/auth/token-session';
 
 interface IdentityFormValues {
   identity: string;
@@ -22,8 +19,6 @@ interface ChangePasswordFormValues {
 
 export function ForgotPasswordPage() {
   const loginBadge = useNebulaLoginBadge();
-  const navigate = useNavigate();
-  const setUser = useAuthStore((state) => state.setUser);
   const [currentStep, setCurrentStep] = useState(0);
   const [identity, setIdentity] = useState('');
   const [passwordChangeToken, setPasswordChangeToken] = useState('');
@@ -31,6 +26,8 @@ export function ForgotPasswordPage() {
   const [sendingCode, setSendingCode] = useState(false);
   const [verifyingCode, setVerifyingCode] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
+  const [resetComplete, setResetComplete] = useState(false);
+  const [resetError, setResetError] = useState(false);
 
   if (!loginBadge.authService) {
     return (
@@ -65,25 +62,37 @@ export function ForgotPasswordPage() {
     }
   };
 
-  const handleChangePassword = async ({ confirmPassword, ...values }: ChangePasswordFormValues) => {
+  const handleChangePassword = async ({ newPassword }: ChangePasswordFormValues) => {
     setChangingPassword(true);
+    setResetError(false);
     try {
-      const loginResp = await authService.changeForgottenPassword({
+      const result = await authService.changeForgottenPassword({
         passwordChangeToken,
-        newPassword: values.newPassword,
+        newPassword,
       });
-      saveAuthTokens(loginResp);
-      if (loginBadge.onLoginSuccess) {
-        await loginBadge.onLoginSuccess(loginResp);
-      } else {
-        const currentUser = await authService.getCurrentUser();
-        setUser(toCurrentUser(currentUser));
-        navigate('/');
+      if (result?.flowStatus !== 'RESET_COMPLETE') {
+        setResetError(true);
+        return;
       }
+      setPasswordChangeToken('');
+      setResetComplete(true);
     } finally {
       setChangingPassword(false);
     }
   };
+
+  if (resetComplete) {
+    return (
+      <AuthShell>
+        <Result
+          status="success"
+          title="密码已重置"
+          subTitle="请使用新密码重新登录。"
+          extra={<Link replace to={loginBadge.loginPath}>返回登录</Link>}
+        />
+      </AuthShell>
+    );
+  }
 
   return (
     <AuthShell>
@@ -136,10 +145,11 @@ export function ForgotPasswordPage() {
 
         {currentStep === 2 && (
           <Form<ChangePasswordFormValues> layout="vertical" onFinish={handleChangePassword}>
+            {resetError ? <Alert type="error" showIcon title="无法确认密码已重置，请重试。" /> : null}
             {expiresInSeconds !== null && (
               <Alert type="info" showIcon title={`密码修改令牌将在 ${expiresInSeconds} 秒后失效，请尽快完成修改。`} />
             )}
-            <Form.Item label="新密码" name="newPassword" rules={[{ required: true, message: '请输入新密码' }]}> 
+            <Form.Item label="新密码" name="newPassword" rules={[{ required: true, message: '请输入新密码' }]}>
               <Input.Password autoComplete="new-password" />
             </Form.Item>
             <Form.Item

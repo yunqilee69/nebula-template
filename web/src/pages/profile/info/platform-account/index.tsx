@@ -2,6 +2,7 @@ import { Alert, Flex, Spin } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { personService } from '@/api/person';
 import type { PersonSummary } from '@/types/auth';
+import { ContactsPanel } from './panels/contacts-panel';
 import { ProfilePanel } from './panels/profile-panel';
 import { SecurityPanel } from './panels/security-panel';
 import { TenantsPanel } from './panels/tenants-panel';
@@ -53,7 +54,8 @@ export function PlatformAccountPanel() {
   return (
     <Flex vertical gap={16}>
       <ProfilePanel person={person} onUpdated={setPerson} />
-      <SecurityPanel />
+      <SecurityPanel initialSetup={person.passwordSet === false} />
+      <ContactsPanel key={person.id} person={person} />
       <TenantsPanel />
     </Flex>
   );

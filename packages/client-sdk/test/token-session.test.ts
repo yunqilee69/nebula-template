@@ -83,6 +83,15 @@ test('TokenSessionTest.toAuthTokenSessionRequiresBothTokens', () => {
   assert.equal(s?.accessTokenExpiresIn, NOW);
 });
 
+test('CLIENT-03: SDK never converts a tagged non-tenant result into a tenant session', () => {
+  const pair = { accessToken: 'a', refreshToken: 'b' };
+  for (const flowStatus of ['ACCOUNT_ONLY', 'TENANT_SELECTION', 'PLATFORM_SESSION', 'UNKNOWN']) {
+    assert.equal(toAuthTokenSession({ ...pair, flowStatus } as typeof pair), null);
+    assert.equal(parseAuthTokenSession(JSON.stringify({ ...pair, flowStatus })), null);
+  }
+  assert.equal(toAuthTokenSession({ ...pair, flowStatus: 'SESSION' } as typeof pair)?.accessToken, 'a');
+});
+
 test('TokenSessionTest.sessionUsableUsesRefreshFallback', () => {
   const accessExpired = session({ accessTokenExpiresIn: NOW - 1 });
   assert.equal(isSessionUsable(accessExpired, NOW), true); // 仍可刷新

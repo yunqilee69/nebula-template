@@ -12,10 +12,6 @@ export function getBuiltInLoginMethods(config: Partial<AuthInitResp>): BuiltInLo
   if (config.emailEnabled) {
     methods.push('email');
   }
-  // 平台账号登录是独立登录方式，仅多租户模式提供。
-  if (config.tenantEnabled) {
-    methods.push('person');
-  }
   if (config.githubEnabled) {
     methods.push('github');
   }
@@ -23,6 +19,15 @@ export function getBuiltInLoginMethods(config: Partial<AuthInitResp>): BuiltInLo
   // 只在网站应用凭据齐备时展示微信入口，避免入口点了就报错。
   if (config.wechatWebEnabled ?? config.wechatEnabled) {
     methods.push('wechat');
+  }
+  if (config.enterpriseGithubEnabled) {
+    methods.push('enterprise-github');
+  }
+  if (config.enterpriseWechatWebEnabled) {
+    methods.push('enterprise-wechat');
+  }
+  if (config.oidcEnabled) {
+    methods.push('oidc');
   }
 
   return methods;

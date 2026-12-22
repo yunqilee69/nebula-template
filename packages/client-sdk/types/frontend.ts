@@ -96,6 +96,12 @@ export interface FrontendLoginConfigResp {
   wechatEnabled?: boolean;
   wechatWebEnabled?: boolean;
   wechatMiniEnabled?: boolean;
+  /** 是否展示企业 OIDC 登录入口（仅 Web；需目标企业完整启用配置且系统开关开启）。 */
+  oidcEnabled?: boolean;
+  /** 是否展示企业 GitHub 登录入口（仅 Web；需目标企业完整启用网站配置且系统开关开启）。 */
+  enterpriseGithubEnabled?: boolean;
+  /** 是否展示企业微信扫码登录入口（仅 Web；需目标企业完整启用网站配置且系统开关开启）。 */
+  enterpriseWechatWebEnabled?: boolean;
 }
 
 /** 默认偏好。 */

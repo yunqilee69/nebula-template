@@ -42,7 +42,7 @@ function buildHeaders(
 
   if (accessToken && !isAnonymousEndpoint(config.url)) {
     headers['Authorization'] = `Bearer ${accessToken}`;
-  } else {
+  } else if (!config.skipTenantHeader) {
     const tenantCode = options.getTenantCode?.();
     if (tenantCode) headers['X-Tenant-Code'] = tenantCode;
   }
@@ -62,14 +62,19 @@ function buildHeaders(
  */
 export function createRequestClient(options: RequestClientOptions): RequestClient {
   let refreshPromise: Promise<string | null | undefined> | null = null;
+  let refreshForToken: string | null | undefined;
 
-  async function singleFlightRefresh(): Promise<string | null | undefined> {
-    if (!refreshPromise) {
+  async function singleFlightRefresh(accessToken: string | null | undefined): Promise<string | null | undefined> {
+    if (!refreshPromise || refreshForToken !== accessToken) {
+      refreshForToken = accessToken;
       refreshPromise = Promise.resolve()
-        .then(() => options.refreshAccessToken!())
+        .then(() => options.refreshAccessToken!(accessToken))
         .catch(() => null)
         .finally(() => {
-          refreshPromise = null;
+          if (refreshForToken === accessToken) {
+            refreshPromise = null;
+            refreshForToken = undefined;
+          }
         });
     }
     return refreshPromise;
@@ -92,21 +97,26 @@ export function createRequestClient(options: RequestClientOptions): RequestClien
 
   async function raw<T>(config: RequestConfig, retried = false): Promise<HttpResponse<T>> {
     const skipRefresh = config.skipAuthRefresh === true;
-    const accessToken = skipRefresh ? undefined : options.getAccessToken?.();
+    const accessToken = config.skipAuthorization ? undefined : options.getAccessToken?.();
 
     try {
       return await send<T>(config, accessToken);
     } catch (error) {
       if (isUnauthorizedError(error) && !skipRefresh && options.refreshAccessToken) {
+        if ((options.getAccessToken?.() ?? null) !== (accessToken ?? null)) {
+          throw error;
+        }
         if (retried) {
-          options.onUnauthorized?.(error);
+          options.onUnauthorized?.(error, accessToken);
           throw error;
         }
-        const token = await singleFlightRefresh();
+        const token = await singleFlightRefresh(accessToken);
         if (!token) {
-          options.onUnauthorized?.(error);
+          if ((options.getAccessToken?.() ?? null) !== (accessToken ?? null)) throw error;
+          options.onUnauthorized?.(error, accessToken);
           throw error;
         }
+        if (options.getAccessToken && options.getAccessToken() !== token) throw error;
         return raw<T>(config, true);
       }
       if (!isUnauthorizedError(error)) options.onError?.(error);

@@ -64,6 +64,48 @@ describe('WechatWebPanel', () => {
     vi.useRealTimers();
   });
 
+  it('prepares unified Web login with explicit provider scope and target', async () => {
+    vi.useFakeTimers();
+    const authService = createAuthService({
+      unifiedCredentials: true,
+      prepareWechatWebRedirect: vi.fn().mockResolvedValue({ ...prepareResp, pollToken: 'browser-poll' }),
+      getWechatWebLoginStatus: vi.fn().mockResolvedValue({ loginId: 'login-1', status: 'WAITING' }),
+    });
+
+    render(<WechatWebPanel authService={authService} onSuccess={vi.fn()} tenantCode="acme" returnPath="/reports" />);
+
+    await flush();
+    expect(authService.prepareWechatWebRedirect).toHaveBeenCalledWith({
+      scope: 'PLATFORM', tenantCode: 'acme', redirectAfterLogin: '/reports',
+    });
+    await advancePoll();
+    expect(authService.getWechatWebLoginStatus).toHaveBeenCalledWith('login-1', 'browser-poll');
+  });
+
+  it('requests enterprise scope for a tenant-owned WeChat website configuration', async () => {
+    vi.useFakeTimers();
+    const authService = createAuthService({
+      unifiedCredentials: true,
+      prepareWechatWebRedirect: vi.fn().mockResolvedValue({ ...prepareResp, pollToken: 'browser-poll' }),
+      getWechatWebLoginStatus: vi.fn().mockResolvedValue({ loginId: 'login-1', status: 'WAITING' }),
+    });
+
+    render(
+      <WechatWebPanel
+        authService={authService}
+        onSuccess={vi.fn()}
+        tenantCode="acme"
+        returnPath="/reports"
+        scope="ENTERPRISE"
+      />,
+    );
+
+    await flush();
+    expect(authService.prepareWechatWebRedirect).toHaveBeenCalledWith({
+      scope: 'ENTERPRISE', tenantCode: 'acme', redirectAfterLogin: '/reports',
+    });
+  });
+
   it('embeds the qrconnect authorize page and polls status until success', async () => {
     vi.useFakeTimers();
     const successResult: WechatWebStatusResp = {

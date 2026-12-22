@@ -1,8 +1,8 @@
 /**
- * 用户名密码注册页。
+ * 全局个人账号注册页。
  *
  * <p>只在服务端 `usernameRegisterAllowed=true` 时由登录页进入；手机号 / 邮箱验证码
- * 首次登录的自动建号不走这里（由服务端在登录接口内完成）。</p>
+ * 登录只接受已经验证的个人联系方式，不在登录时自动建号。</p>
  *
  * <p>依赖 React Native 运行时，不进入 `tsc` 编译图；校验逻辑在 `auth/login-service.ts`
  * （校验文案同样取自词表，见 `mobile.auth.errors.*`）。</p>
@@ -20,20 +20,22 @@ import {
   View,
 } from 'react-native';
 import type { FrontendLoginConfigResp } from '../../../packages/client-sdk/index.ts';
-import { validateRegisterInput } from '../auth/login-service.ts';
+import { getEffectiveAuthTenantCode, validateRegisterInput } from '../auth/login-service.ts';
 import { useI18n } from '../i18n/use-i18n.ts';
 
 export interface RegisterScreenProps {
   loginConfig?: FrontendLoginConfigResp | null;
+  targetTenantCode?: string;
   /** 提交注册；失败时抛错，页面展示 `error.message`（服务端已按语言本地化）。 */
-  onRegister: (username: string, password: string) => Promise<void>;
+  onRegister: (platformUsername: string, platformDisplayName: string, platformPassword: string) => Promise<void>;
   /** 返回登录页。 */
   onBack: () => void;
 }
 
-export function RegisterScreen({ loginConfig, onRegister, onBack }: RegisterScreenProps) {
+export function RegisterScreen({ loginConfig, targetTenantCode, onRegister, onBack }: RegisterScreenProps) {
   const { t } = useI18n();
   const [username, setUsername] = useState('');
+  const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -42,12 +44,13 @@ export function RegisterScreen({ loginConfig, onRegister, onBack }: RegisterScre
 
   const minLength = loginConfig?.usernamePasswordMinLength;
   const maxLength = loginConfig?.usernamePasswordMaxLength;
+  const effectiveTarget = getEffectiveAuthTenantCode(loginConfig, targetTenantCode);
 
   const submit = useCallback(async () => {
     if (submitting || success) return;
 
     const validation = validateRegisterInput(
-      { username, password, confirmPassword },
+      { platformUsername: username, platformDisplayName: displayName, platformPassword: password, confirmPassword },
       loginConfig,
     );
     if (!validation.ok) {
@@ -58,7 +61,7 @@ export function RegisterScreen({ loginConfig, onRegister, onBack }: RegisterScre
     setSubmitting(true);
     setError(null);
     try {
-      await onRegister(username.trim(), password);
+      await onRegister(username.trim(), displayName.trim(), password);
       setSuccess(true);
     } catch (caught) {
       // 服务端 message 已本地化，优先展示；没有 message 才用词表兜底
@@ -70,7 +73,7 @@ export function RegisterScreen({ loginConfig, onRegister, onBack }: RegisterScre
     } finally {
       setSubmitting(false);
     }
-  }, [confirmPassword, loginConfig, onRegister, password, submitting, success, t, username]);
+  }, [confirmPassword, displayName, loginConfig, onRegister, password, submitting, success, t, username]);
 
   /** 服务端下发的密码长度口径（注册专用）：中英文都按整句渲染，不在代码里拼串。 */
   const passwordRule = ((): string | null => {
@@ -90,6 +93,11 @@ export function RegisterScreen({ loginConfig, onRegister, onBack }: RegisterScre
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.card}>
           <Text style={styles.title}>{t('mobile.auth.registerTitle')}</Text>
+          {effectiveTarget ? (
+            <Text style={styles.help} testID="register-target-tenant">
+              {t('mobile.auth.tenantCodeLabel', { code: effectiveTarget })}
+            </Text>
+          ) : null}
 
           {success ? (
             <>
@@ -103,16 +111,30 @@ export function RegisterScreen({ loginConfig, onRegister, onBack }: RegisterScre
           ) : (
             <>
               <View style={styles.field}>
-                <Text style={styles.label}>{t('mobile.auth.usernameLabel')}</Text>
+                <Text style={styles.label}>{t('mobile.auth.platformUsernameLabel')}</Text>
                 <TextInput
                   style={styles.input}
                   value={username}
                   onChangeText={setUsername}
-                  placeholder={t('mobile.auth.usernamePlaceholder')}
+                  placeholder={t('mobile.auth.platformUsernamePlaceholder')}
                   autoCapitalize="none"
                   autoCorrect={false}
                   editable={!submitting}
                   testID="register-username"
+                />
+              </View>
+
+              <View style={styles.field}>
+                <Text style={styles.label}>{t('mobile.auth.platformDisplayNameLabel')}</Text>
+                <TextInput
+                  style={styles.input}
+                  value={displayName}
+                  onChangeText={setDisplayName}
+                  placeholder={t('mobile.auth.platformDisplayNamePlaceholder')}
+                  autoCapitalize="words"
+                  autoCorrect={false}
+                  editable={!submitting}
+                  testID="register-display-name"
                 />
               </View>
 

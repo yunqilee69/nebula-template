@@ -263,12 +263,6 @@ export const system: NebulaSystemMessages = {
         updateTime: 'Updated At',
         actions: 'Actions',
       },
-      actions: {
-        edit: 'Edit',
-        delete: 'Delete',
-        save: 'Save',
-        cancel: 'Cancel',
-      },
       modal: {
         editTitle: 'Edit Override',
       },

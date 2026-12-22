@@ -9,13 +9,6 @@ export const authApi = {
       auth: false,
     }),
 
-  platformHandoffExchange: (ticket: string) =>
-    request<LoginResponse>('/api/auth/platform-login/handoff/exchange', {
-      method: 'POST',
-      body: { ticket },
-      auth: false,
-    }),
-
   currentUser: () => request<CurrentUser>('/api/auth/current-user'),
 
   logout: () =>

@@ -86,7 +86,7 @@ export function TenantManagementPage() {
       await personService.createTenant(values);
       setCreateOpen(false);
       form.resetFields();
-      message.success('企业已创建');
+      message.success('企业已创建，请为其生成首管邀请');
       await load();
     } finally {
       setCreating(false);
@@ -297,7 +297,7 @@ export function TenantManagementPage() {
           showIcon
           style={{ marginBottom: 16 }}
           title="新企业会复制系统模板的组织、角色、菜单和权限"
-          description="默认管理员账号为 admin / 123456，首次登录后会要求绑定平台账号。请在交付前修改默认密码。"
+          description="创建企业不再生成共享管理员密码。基础资源开通后企业处于待首管状态，请点击“邀请成员”生成首管邀请；受邀人使用已验证的全局账号接受后才会获得 ADMIN 角色与 ROOT 组织并激活登录。"
         />
         <Form form={form} layout="vertical">
           <Row gutter={16}>
@@ -339,39 +339,11 @@ export function TenantManagementPage() {
               </Form.Item>
             </Col>
           </Row>
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item
-                name="adminUsername"
-                label="租户管理员用户名"
-                tooltip="留空使用默认账号 admin；修改用户名时必须同时设置密码"
-              >
-                <Input placeholder="admin" autoComplete="off" />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item name="adminPassword" label="租户管理员密码" tooltip="留空使用默认密码 123456">
-                <Input.Password placeholder="123456" autoComplete="new-password" />
-              </Form.Item>
-            </Col>
-          </Row>
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item name="adminEmail" label="管理员邮箱" rules={[{ type: 'email', message: '邮箱格式不正确' }]}>
-                <Input />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item name="adminPhone" label="管理员手机号">
-                <Input />
-              </Form.Item>
-            </Col>
-          </Row>
         </Form>
       </Modal>
 
       <Modal
-        title={`邀请成员${inviteTarget ? ` · ${inviteTarget.name}` : ''}`}
+        title={`${inviteTarget?.provisionStatus === 'WAITING_BOOTSTRAP' ? '首管邀请' : '邀请成员'}${inviteTarget ? ` · ${inviteTarget.name}` : ''}`}
         open={inviteTarget !== null}
         confirmLoading={inviting}
         onCancel={() => { setInviteTarget(null); setInvitationToken(''); }}
@@ -383,7 +355,7 @@ export function TenantManagementPage() {
           }
           void submitInvitation();
         }}
-        okText={invitationToken ? '关闭' : '生成邀请'}
+        okText={invitationToken ? '关闭' : inviteTarget?.provisionStatus === 'WAITING_BOOTSTRAP' ? '生成首管邀请' : '生成邀请'}
       >
         {invitationToken ? (
           <Alert
@@ -410,7 +382,11 @@ export function TenantManagementPage() {
         ) : (
           <Form form={inviteForm} layout="vertical">
             <Form.Item label="受邀人" required>
-              <Typography.Text type="secondary">至少填写邮箱或手机号其中一项。</Typography.Text>
+              <Typography.Text type="secondary">
+                {inviteTarget?.provisionStatus === 'WAITING_BOOTSTRAP'
+                  ? '首管邀请会自动授予 ADMIN 角色和 ROOT 组织。受邀人必须已拥有全局账号，且填写的邮箱或手机号已在其个人资料中验证；接受邀请后企业才会激活。至少填写邮箱或手机号其中一项。'
+                  : '至少填写邮箱或手机号其中一项。'}
+              </Typography.Text>
             </Form.Item>
             <Form.Item name="email" label="邮箱" rules={[{ type: 'email', message: '邮箱格式不正确' }]}>
               <Input placeholder="member@acme.com" />

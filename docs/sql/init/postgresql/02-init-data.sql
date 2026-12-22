@@ -20,6 +20,8 @@ SET search_path TO public;
 -- auth-core / built-in seed constants
 -- ----------------------------------------------------------------------------
 -- admin user id      : 0194f3c8b6b77c0d91a7d9af9c7d0001
+-- admin person id    : 0194f3c8b6b77c0d91a7d9af9c7d0102
+-- admin person-user  : 0194f3c8b6b77c0d91a7d9af9c7d0103
 -- admin role id      : 0194f3c8b6b77c0d91a7d9af9c7d0002
 -- root org id        : 0194f3c8b6b77c0d91a7d9af9c7d0003
 -- user-role relation : 0194f3c8b6b77c0d91a7d9af9c7d0004
@@ -35,6 +37,7 @@ SET search_path TO public;
 -- platform scope id : 0（平台行，不是租户）
 -- superadmin id     : 0194f3c8b6b77c0d91a7d9af9c7d0101
 -- 控制平面平台管理员：只存在于 auth_person，不绑定默认租户 auth_user，也不持有租户角色。
+-- 两个首管账号无初始密码，须通过部署侧安全初始化分别激活；重复执行不覆盖凭证。
 -- ----------------------------------------------------------------------------
 INSERT INTO auth_tenant (
     id, code, name, status, logo, contact_email, settings_json, create_time, update_time
@@ -49,25 +52,12 @@ ON CONFLICT (code) DO UPDATE SET
 SELECT set_config('nebula.default_tenant_id', (SELECT id FROM auth_tenant WHERE code = 'default'), false);
 
 INSERT INTO auth_person (
-    id, username, display_name, password_hash, status, platform_admin,
-    last_login_time, create_time, update_time
-) VALUES (
-    '0194f3c8b6b77c0d91a7d9af9c7d0101',
-    'superadmin',
-    'Super Administrator',
-    '$2a$10$uHC/qtYABWJ2QGDv3F0btOOtUXJeFMyw6S.Zs/QqfcRxmHmfLiIaS',
-    'ACTIVE',
-    TRUE,
-    NULL,
-    CURRENT_TIMESTAMP,
-    CURRENT_TIMESTAMP
-)
-ON CONFLICT (username) DO UPDATE SET
-    display_name = EXCLUDED.display_name,
-    password_hash = EXCLUDED.password_hash,
-    status = EXCLUDED.status,
-    platform_admin = EXCLUDED.platform_admin,
-    update_time = EXCLUDED.update_time;
+    id, username, display_name, password_hash, credentials_activated, status, platform_admin,
+    create_time, update_time
+) VALUES
+    ('0194f3c8b6b77c0d91a7d9af9c7d0101', 'superadmin', 'Super Administrator', NULL, FALSE, 'ACTIVE', TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('0194f3c8b6b77c0d91a7d9af9c7d0102', 'admin', 'Administrator', NULL, FALSE, 'ACTIVE', FALSE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+ON CONFLICT (id) DO NOTHING;
 
 
 -- ----------------------------------------------------------------------------
@@ -106,19 +96,12 @@ INSERT INTO auth_org (
 ON CONFLICT (tenant_id, code) DO NOTHING;
 
 -- ----------------------------------------------------------------------------
--- auth-core / user seed data
--- Default admin seed
--- | Field | Value | Note |
--- | username | admin | default admin account |
--- | password | 123456 (BCrypt hashed) | 部署后请及时修改密码 |
--- | status | enabled (1) | |
+-- auth-core / default tenant administrator membership
 -- ----------------------------------------------------------------------------
 INSERT INTO auth_user (
-    id, tenant_id, username, password, nickname, avatar, email, phone, status, create_time, update_time
+    id, tenant_id, nickname, avatar, email, phone, status, create_time, update_time
 ) VALUES (
     '0194f3c8b6b77c0d91a7d9af9c7d0001', current_setting('nebula.default_tenant_id'),
-    'admin',
-    '$2a$10$uHC/qtYABWJ2QGDv3F0btOOtUXJeFMyw6S.Zs/QqfcRxmHmfLiIaS',
     'Administrator',
     NULL,
     'admin@nebula.local',
@@ -127,7 +110,17 @@ INSERT INTO auth_user (
     CURRENT_TIMESTAMP,
     CURRENT_TIMESTAMP
 )
-ON CONFLICT (tenant_id, username) DO NOTHING;
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO auth_person_user (
+    id, person_id, tenant_id, user_id, link_status, link_source, create_time, update_time
+) VALUES (
+    '0194f3c8b6b77c0d91a7d9af9c7d0103',
+    '0194f3c8b6b77c0d91a7d9af9c7d0102', current_setting('nebula.default_tenant_id'),
+    '0194f3c8b6b77c0d91a7d9af9c7d0001',
+    'PENDING', 'ADMIN', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+)
+ON CONFLICT (id) DO NOTHING;
 
 -- ----------------------------------------------------------------------------
 -- auth-core / relation seed data
@@ -1262,6 +1255,7 @@ INSERT INTO sys_param (
     ('01959f0aa4d37c0d91a7d9af9c7d1039', current_setting('nebula.default_tenant_id'), 'login.oauth2.default-org-id', '自助注册默认组织ID', '自助注册自动建号绑定的默认组织ID（标记为主组织），留空则不绑定；填写的组织必须存在，否则建号失败', NULL, 'STRING', NULL, 'auth', TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
     ('01959f0aa4d37c0d91a7d9af9c7d1020', current_setting('nebula.default_tenant_id'), 'login.oauth2.provider.github.enabled', 'GitHub登录开关', 'GitHub登录提供商开关', 'false', 'BOOLEAN', NULL, 'auth', TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
     ('01959f0aa4d37c0d91a7d9af9c7d1025', current_setting('nebula.default_tenant_id'), 'login.oauth2.provider.wechat.enabled', '微信登录开关', '微信登录提供商开关，覆盖网站应用（扫码）与小程序两个渠道', 'false', 'BOOLEAN', NULL, 'auth', TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('01959f0aa4d37c0d91a7d9af9c7d1042', current_setting('nebula.default_tenant_id'), 'login.oauth2.provider.oidc.enabled', 'OIDC登录开关', '企业 OIDC 登录提供商开关，凭据与准入策略由企业配置', 'false', 'BOOLEAN', NULL, 'auth', TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
     ('01959f0aa4d37c0d91a7d9af9c7d1026', current_setting('nebula.default_tenant_id'), 'notify.email.smtp-host', 'SMTP服务器地址', '通知模块邮件SMTP服务器地址', '', 'STRING', NULL, 'notify', TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
     ('01959f0aa4d37c0d91a7d9af9c7d1027', current_setting('nebula.default_tenant_id'), 'notify.email.smtp-port', 'SMTP端口', '通知模块邮件SMTP端口', '587', 'INT', NULL, 'notify', TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
     ('01959f0aa4d37c0d91a7d9af9c7d1028', current_setting('nebula.default_tenant_id'), 'notify.email.security', 'SMTP加密方式', 'SMTP加密方式，可选 NONE、STARTTLS、SSL', 'STARTTLS', 'STRING', NULL, 'notify', TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
@@ -1540,4 +1534,3 @@ DELETE FROM sys_notify_template_field WHERE tenant_id = current_setting('nebula.
 DELETE FROM sys_notify_template WHERE tenant_id = current_setting('nebula.default_tenant_id');
 DELETE FROM sys_notify_category WHERE tenant_id = current_setting('nebula.default_tenant_id');
 DELETE FROM sys_param WHERE tenant_id = current_setting('nebula.default_tenant_id');
-

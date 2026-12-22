@@ -17,6 +17,8 @@ export interface NebulaRequestConfig {
   _nebulaKeepTenantCode?: boolean;
   /** 内部标记：响应失败时不弹全局错误提示，用于登录态探测等预期失败请求 */
   _nebulaSilent?: boolean;
+  /** 敏感写请求的原始会话所有权；旧会话响应不得借当前新会话刷新或重试。 */
+  _nebulaIsCurrentSession?: () => boolean;
 }
 
 export interface NebulaRequestFn {

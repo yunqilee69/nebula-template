@@ -35,12 +35,17 @@ docs/sql/
 执行顺序与文件名顺序一致：先建表（`01`），再灌数据（`02`），Quartz 表（`03`）按调度引擎选型决定是否执行。也可以整目录一次导入：
 
 ```bash
-# PostgreSQL（默认方言）：按文件名顺序导入 init/postgresql/ 下全部脚本
-for f in docs/sql/init/postgresql/*.sql; do psql -d nebula -f "$f"; done
+# 任一脚本失败时立即停止，避免后续脚本在部分初始化的库上继续执行
+set -e
 
-# MySQL（可选方言）：按文件名顺序导入 init/mysql/ 下全部脚本
+# PostgreSQL（默认方言）：按文件名顺序导入 init/postgresql/ 下全部脚本
+for f in docs/sql/init/postgresql/*.sql; do psql -v ON_ERROR_STOP=1 -d nebula -f "$f"; done
+
+# MySQL（可选方言）：Oracle MySQL 8.0.19+；按文件名顺序导入 init/mysql/ 下全部脚本
 for f in docs/sql/init/mysql/*.sql; do mysql --default-character-set=utf8mb4 -u root -p nebula < "$f"; done
 ```
+
+全量初始化种子脚本使用 `VALUES ... AS new_values ON DUPLICATE KEY UPDATE` 写法，最低要求为 **Oracle MySQL 8.0.19**。MariaDB 及其他兼容实现尚未受验；实际受验版本待 DB-01 真实演练记录。
 
 > **字符集：导入中文时最容易踩的坑。** 脚本文件本身是 UTF-8，但写入是否乱码取决于**导入时的会话字符集**。若客户端以 `latin1`（cp1252）连接——命令行客户端的默认字符集可能跟随系统 locale，部分 GUI 客户端的「文件编码」默认也不是 UTF-8——中文菜单、字典、参数名会被双重编码成 `å…¶ä»–é€šçŸ¥` 这类乱码，且**不报任何错**。
 >

@@ -138,6 +138,7 @@ export interface GeneralConfigDTO {
   oauth2AllowRegister?: boolean;
   oauth2GithubEnabled?: boolean;
   oauth2WechatEnabled?: boolean;
+  oauth2OidcEnabled?: boolean;
   // 审计
   auditRequestMaxLength?: number;
   auditResponseMaxLength?: number;

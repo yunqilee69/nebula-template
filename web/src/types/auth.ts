@@ -8,6 +8,9 @@ export interface CurrentUser {
   id: string;
   name: string;
   username?: string;
+  sessionType?: string;
+  authenticationScope?: string;
+  loginType?: string;
   avatar?: string;
   avatarPreview?: string;
   tenantId?: string;
@@ -79,6 +82,7 @@ export interface ApiResult<T> {
 }
 
 export interface AuthInitResp {
+  lockedTenantCode?: string;
   /** 多租户模式：额外提供独立的平台账号登录方式 */
   tenantEnabled?: boolean;
   usernameEnabled?: boolean;
@@ -102,6 +106,12 @@ export interface AuthInitResp {
   wechatWebEnabled?: boolean;
   /** 小程序渠道是否可用 */
   wechatMiniEnabled?: boolean;
+  /** 当前企业是否启用 OIDC 登录（仅企业上下文返回 true） */
+  oidcEnabled?: boolean;
+  /** 当前企业是否拥有完整可用的 GitHub 网站登录配置（仅企业上下文返回 true） */
+  enterpriseGithubEnabled?: boolean;
+  /** 当前企业是否拥有完整可用的微信网站扫码登录配置（仅企业上下文返回 true） */
+  enterpriseWechatWebEnabled?: boolean;
 }
 
 export interface FrontendConfigResp {
@@ -165,6 +175,7 @@ export interface FrontendInitResp {
 export interface LoginReq {
   username: string;
   password: string;
+  tenantCode?: string;
   autoLogin?: boolean;
 }
 
@@ -174,11 +185,10 @@ export interface LoginResp {
   accessTokenExpiresIn?: number;
   refreshTokenExpiresIn?: number;
   /** 统一身份登录的会话分流结果；旧租户登录响应不包含此字段。 */
-  flowStatus?: 'SESSION' | 'TENANT_SELECTION' | 'PLATFORM_SESSION';
+  flowStatus?: UnifiedLoginResult['flowStatus'];
   selectionTicket?: string;
   /** selection ticket 的秒级有效期。 */
   expiresIn?: number;
-  platformHandoffTicket?: string;
   tenants?: UnifiedLoginTenant[];
   tenantId?: string;
   tenantName?: string;
@@ -192,21 +202,18 @@ export interface LoginResp {
   proposedDisplayName?: string;
 }
 
-export interface UnifiedLoginTenant {
-  tenantId: string;
-  code: string;
-  name: string;
-  primaryDomain?: string;
-}
-
 export interface UnifiedLoginReq {
   identifier: string;
   password: string;
 }
 
-export interface PersonPhoneLoginReq extends PhoneLoginReq {}
+export interface PersonPhoneLoginReq extends PhoneLoginReq {
+  tenantCode?: string;
+}
 
-export interface PersonEmailLoginReq extends EmailLoginReq {}
+export interface PersonEmailLoginReq extends EmailLoginReq {
+  tenantCode?: string;
+}
 
 export interface ContinueTenantSelectionReq {
   selectionTicket: string;
@@ -229,6 +236,9 @@ export interface PersonSummary {
   displayName?: string;
   status: string;
   platformAdmin?: boolean;
+  passwordSet?: boolean;
+  emailVerified?: boolean;
+  phoneVerified?: boolean;
 }
 
 export interface PersonTenant {
@@ -301,6 +311,7 @@ export interface TenantSummary {
   code: string;
   name: string;
   status: string;
+  provisionStatus?: string;
   logo?: string;
   contactEmail?: string;
   settingsJson?: string;
@@ -310,8 +321,11 @@ export interface TenantSummary {
 
 
 export interface RegisterReq {
-  username: string;
-  password: string;
+  tenantCode?: string;
+  /** @deprecated Accepted only for compatibility; ignored by the global registration flow. */
+  username?: string;
+  /** @deprecated Accepted only for compatibility; ignored by the global registration flow. */
+  password?: string;
   nickname?: string;
   phone?: string;
   email?: string;
@@ -325,11 +339,13 @@ export interface RegisterReq {
 }
 
 export interface SendPersonPhoneCodeReq {
+  tenantCode?: string;
   phone: string;
   purpose: 'REGISTER_CONTACT' | 'PERSON_LOGIN';
 }
 
 export interface SendPersonEmailCodeReq {
+  tenantCode?: string;
   email: string;
   purpose: 'REGISTER_CONTACT' | 'PERSON_LOGIN';
 }
@@ -371,12 +387,19 @@ export interface ForgotPasswordChangeReq {
   newPassword: string;
 }
 
+export interface ForgotPasswordChangeResp {
+  flowStatus: 'RESET_COMPLETE';
+}
+
 export interface RefreshTokenReq {
   refreshToken: string;
 }
 
 export interface CurrentUserResp {
   id: string;
+  sessionType?: string;
+  authenticationScope?: string;
+  loginType?: string;
   tenantId?: string;
   tenantCode?: string;
   tenantName?: string;
@@ -402,7 +425,11 @@ export type GitHubCallbackErrorCode =
   | 'replayed_state'
   | 'provider_error';
 
+export type OAuthProviderScope = 'PLATFORM' | 'ENTERPRISE';
+
 export interface GitHubRedirectPrepareReq {
+  scope?: OAuthProviderScope;
+  tenantCode?: string;
   redirectAfterLogin?: string;
 }
 
@@ -411,6 +438,7 @@ export interface GitHubRedirectPrepareResp {
   state: string;
   status: GitHubLoginStatus;
   authorizeUrl: string;
+  pollToken?: string;
 }
 
 export interface GitHubLoginStatusResp {
@@ -433,20 +461,21 @@ export interface GitHubCallbackResp {
   errorCode?: GitHubCallbackErrorCode;
 }
 
-export type BuiltInLoginMethodKey = 'password' | 'person' | 'phone' | 'email' | 'github' | 'wechat';
+export type BuiltInLoginMethodKey =
+  | 'password'
+  | 'phone'
+  | 'email'
+  | 'github'
+  | 'wechat'
+  | 'oidc'
+  | 'enterprise-github'
+  | 'enterprise-wechat';
 
 export type WechatLoginStatus = GitHubLoginStatus;
 
-export interface WechatWebPrepareReq {
-  redirectAfterLogin?: string;
-}
+export type WechatWebPrepareReq = GitHubRedirectPrepareReq;
 
-export interface WechatWebPrepareResp {
-  loginId: string;
-  state: string;
-  status: WechatLoginStatus;
-  authorizeUrl: string;
-}
+export type WechatWebPrepareResp = GitHubRedirectPrepareResp;
 
 export interface WechatWebStatusResp {
   loginId: string;
@@ -473,3 +502,12 @@ export interface WechatWebClaimTokenReq {
   code: string;
   state: string;
 }
+
+export interface TenantLoginEntryResp {
+  tenantCode: string;
+  tenantName?: string;
+  loginUrl: string;
+}
+import type { UnifiedLoginResult, UnifiedLoginTenant } from '../../../packages/client-sdk/types/auth';
+
+export type { UnifiedLoginResult, UnifiedLoginTenant };

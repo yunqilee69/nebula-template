@@ -41,10 +41,10 @@ function createMockAuthService(partial?: Partial<AuthService>): AuthService {
   };
 }
 
-function renderForgotPasswordPage(authService: AuthService) {
+function renderForgotPasswordPage(authService: AuthService, onLoginSuccess: () => void) {
   return render(
     <MemoryRouter initialEntries={["/forgot-password"]}>
-      <NebulaProvider loginBadge={{ authService }}>
+      <NebulaProvider loginBadge={{ authService, onLoginSuccess }}>
         <Routes>
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/login" element={<div>登录页</div>} />
@@ -60,21 +60,19 @@ describe('ForgotPasswordPage', () => {
     vi.mocked(saveAuthTokens).mockClear();
   });
 
-  it('changes password after verifying bound identity code', async () => {
+  it.each([
+    [{ flowStatus: 'RESET_COMPLETE' }, true],
+    [{ accessToken: 'unexpected-access', refreshToken: 'unexpected-refresh' }, false],
+  ])('does not sign in after password reset response %o', async (response, completed) => {
     const user = userEvent.setup();
-    const loginResp = {
-      accessToken: 'new-access-token',
-      refreshToken: 'new-refresh-token',
-      accessTokenExpiresIn: 3600,
-      refreshTokenExpiresIn: 7200,
-    };
+    const onLoginSuccess = vi.fn();
     const authService = createMockAuthService({
       sendForgotPasswordCode: vi.fn().mockResolvedValue(undefined),
       verifyForgotPasswordCode: vi.fn().mockResolvedValue({
         passwordChangeToken: 'change-token-1',
         expiresInSeconds: 600,
       }),
-      changeForgottenPassword: vi.fn().mockResolvedValue(loginResp),
+      changeForgottenPassword: vi.fn().mockResolvedValue(response),
       getCurrentUser: vi.fn().mockResolvedValue({
         id: 'user-1',
         username: 'alice',
@@ -86,7 +84,7 @@ describe('ForgotPasswordPage', () => {
       }),
     });
 
-    renderForgotPasswordPage(authService);
+    renderForgotPasswordPage(authService, onLoginSuccess);
 
     await user.type(screen.getByLabelText('手机号或邮箱'), 'alice@example.com');
     await user.click(screen.getByRole('button', { name: '发送验证码' }));
@@ -112,8 +110,15 @@ describe('ForgotPasswordPage', () => {
         newPassword: 'newSecret',
       });
     });
-    expect(saveAuthTokens).toHaveBeenCalledWith(loginResp);
-    expect(authService.getCurrentUser).toHaveBeenCalledOnce();
-    expect(await screen.findByText('首页')).toBeInTheDocument();
+    expect(saveAuthTokens).not.toHaveBeenCalled();
+    expect(authService.getCurrentUser).not.toHaveBeenCalled();
+    expect(onLoginSuccess).not.toHaveBeenCalled();
+    if (completed) {
+      expect(await screen.findByText('密码已重置')).toBeInTheDocument();
+      await user.click(screen.getByRole('link', { name: '返回登录' }));
+      expect(await screen.findByText('登录页')).toBeInTheDocument();
+    } else {
+      expect(await screen.findByText('无法确认密码已重置，请重试。')).toBeInTheDocument();
+    }
   });
 });

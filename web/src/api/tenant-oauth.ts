@@ -1,7 +1,7 @@
 import { request } from '@/request/request';
 
 /** Provider 标识；后端归一化为小写后存储。 */
-export type TenantOAuth2ProviderId = 'github' | 'wechat';
+export type TenantOAuth2ProviderId = 'github' | 'wechat' | 'oidc';
 
 /** 渠道标识；请求接受小写 `web` / `mini`，响应由后端返回大写 `WEB` / `MINI`。 */
 export type TenantOAuth2Channel = 'web' | 'mini';

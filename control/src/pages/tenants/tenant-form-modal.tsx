@@ -17,11 +17,6 @@ interface TenantFormValues {
   description?: string;
   locale?: string;
   timezone?: string;
-  adminUsername?: string;
-  adminPassword?: string;
-  adminNickname?: string;
-  adminEmail?: string;
-  adminPhone?: string;
 }
 
 interface TenantFormModalProps {
@@ -96,13 +91,8 @@ export function TenantFormModal({ open, tenant, onCancel, onSuccess }: TenantFor
           description: values.description || undefined,
           locale: values.locale || undefined,
           timezone: values.timezone || undefined,
-          adminUsername: values.adminUsername || undefined,
-          adminPassword: values.adminPassword || undefined,
-          adminNickname: values.adminNickname || undefined,
-          adminEmail: values.adminEmail || undefined,
-          adminPhone: values.adminPhone || undefined,
         });
-        message.success('企业已创建');
+        message.success('企业已创建，请为其生成首管邀请');
         onSuccess(created, 'create');
       }
     } catch (error) {
@@ -128,8 +118,8 @@ export function TenantFormModal({ open, tenant, onCancel, onSuccess }: TenantFor
           className="control-form-hint"
           type="info"
           showIcon
-          title="新企业会复制系统模板"
-          description="组织、角色、菜单和权限从系统租户整体复制。默认管理员为 admin / 123456，首次登录后需绑定平台账号，请在交付前修改默认密码。"
+          title="新企业会复制系统模板，首位管理员通过受控邀请绑定"
+          description="创建企业不再生成共享管理员密码。企业初始处于待首管状态，基础资源开通后请生成首管邀请；受邀人使用已验证的全局账号接受邀请后，才会获得 ADMIN 角色与 ROOT 组织并激活企业登录。"
         />
       )}
 
@@ -244,59 +234,6 @@ export function TenantFormModal({ open, tenant, onCancel, onSuccess }: TenantFor
           </Col>
         </Row>
 
-        {editing ? null : (
-          <>
-            <Row gutter={16}>
-              <Col span={12}>
-                <Form.Item
-                  name="adminUsername"
-                  label="租户管理员用户名"
-                  tooltip="留空使用模板默认账号 admin"
-                >
-                  <Input placeholder="admin" autoComplete="off" />
-                </Form.Item>
-              </Col>
-              <Col span={12}>
-                <Form.Item
-                  name="adminPassword"
-                  label="租户管理员密码"
-                  dependencies={['adminUsername']}
-                  tooltip="留空使用模板默认密码 123456"
-                  rules={[
-                    ({ getFieldValue }) => ({
-                      validator(_, value) {
-                        const adminUsername = getFieldValue('adminUsername');
-                        if (adminUsername && adminUsername !== 'admin' && !value) {
-                          return Promise.reject(new Error('修改管理员用户名时必须同时设置密码'));
-                        }
-                        return Promise.resolve();
-                      },
-                    }),
-                  ]}
-                >
-                  <Input.Password placeholder="123456" autoComplete="new-password" />
-                </Form.Item>
-              </Col>
-            </Row>
-            <Row gutter={16}>
-              <Col span={8}>
-                <Form.Item name="adminNickname" label="管理员昵称">
-                  <Input placeholder="Administrator" />
-                </Form.Item>
-              </Col>
-              <Col span={8}>
-                <Form.Item name="adminEmail" label="管理员邮箱" rules={[{ type: 'email', message: '邮箱格式不正确' }]}>
-                  <Input />
-                </Form.Item>
-              </Col>
-              <Col span={8}>
-                <Form.Item name="adminPhone" label="管理员手机号">
-                  <Input />
-                </Form.Item>
-              </Col>
-            </Row>
-          </>
-        )}
       </Form>
     </Modal>
   );

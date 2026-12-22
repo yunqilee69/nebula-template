@@ -41,6 +41,7 @@ const MIGRATED_SCREENS = [
   'screens/AccountSecurityScreen.tsx',
   'screens/BindingScreen.tsx',
   'screens/TenantSwitchScreen.tsx',
+  'screens/AccountOnlyScreen.tsx',
   'screens/TabRoutesScreen.tsx',
   'components/NePageList.tsx',
   'components/NeScanInput.tsx',

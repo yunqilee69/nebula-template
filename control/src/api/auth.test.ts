@@ -6,17 +6,17 @@ vi.mock('@/lib/http', () => ({
   request: vi.fn(),
 }));
 
-describe('authApi platform handoff exchange', () => {
+describe('authApi platform login', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('posts the one-time ticket without control authorization', async () => {
+  it('posts platform credentials without control authorization', async () => {
     vi.mocked(request).mockResolvedValue({ accessToken: 'platform-access' });
 
-    await authApi.platformHandoffExchange('opaque-ticket');
+    await authApi.login({ username: 'superadmin', password: 'password' });
 
-    expect(request).toHaveBeenCalledWith('/api/auth/platform-login/handoff/exchange', {
+    expect(request).toHaveBeenCalledWith('/api/auth/platform-login', {
       method: 'POST',
-      body: { ticket: 'opaque-ticket' },
+      body: { username: 'superadmin', password: 'password' },
       auth: false,
     });
   });

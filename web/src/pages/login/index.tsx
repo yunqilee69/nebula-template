@@ -1,19 +1,25 @@
 import {
+  ApartmentOutlined,
   ArrowLeftOutlined,
   GithubOutlined,
   LockOutlined,
   LoginOutlined,
   MailOutlined,
   MobileOutlined,
+  SafetyCertificateOutlined,
   UserOutlined,
   WechatFilled,
 } from '@ant-design/icons';
-import { Alert, Button, Checkbox, Flex, Form, Input, Tabs, Tooltip, Typography, theme } from 'antd';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Alert, Button, Checkbox, Divider, Flex, Form, Input, Tabs, Tooltip, Typography, theme } from 'antd';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { AccountInvitation } from '@/components/account-invitation';
+import { AccountOnlyPanel } from './account-only-panel';
 import { toCurrentUser } from '@/utils/auth/current-user';
 import { useNebulaLoginBadge } from '@/providers/login-badge-provider';
-import { saveAuthTokens } from '@/utils/auth/token-session';
+import { captureAuthTokenSnapshot, clearAuthTokens, clearAuthTokensIfCurrent, saveAuthTokens, type AuthTokenSnapshot } from '@/utils/auth/token-session';
+import { beginTenantSelection } from '@/utils/auth/tenant-selection';
+import { hasLoginTokenPair, isBusinessLoginResult } from '@/utils/auth/login-result';
 import { getBuiltInLoginMethods, mergeLoginBadges } from '@/utils/auth/auth-methods';
 import type {
   AuthInitResp,
@@ -30,6 +36,7 @@ import { useAuthStore } from '@/stores/auth-store';
 import { prepareOAuthRedirect } from './oauth-redirect';
 import { OAuthRedirectPanel } from './oauth-redirect-panel';
 import { WechatWebPanel } from './wechat-web-panel';
+import { TenantLoginEntryPanel } from './tenant-login-entry';
 import { AuthLoadingState } from './auth-loading-state';
 import { normalizeAuthReturnPath } from './auth-return-path';
 import { redirectToAuthorizeUrl } from './wechat-redirect-navigation';
@@ -39,31 +46,30 @@ import { isTenantResolutionError } from '@/utils/tenant/tenant-error';
 import { resolveTenantHost, saveTenantCode } from '@/utils/tenant/tenant-host';
 
 const builtInLabels: Record<BuiltInLoginMethodKey, string> = {
-  password: '账号密码登录',
-  person: '平台账号登录',
-  phone: '手机号登录',
-  email: '邮箱登录',
+  password: '用户名',
+  phone: '手机号',
+  email: '邮箱',
   github: 'GitHub',
   wechat: '微信扫码',
+  oidc: '企业 OIDC',
+  'enterprise-github': '企业 GitHub',
+  'enterprise-wechat': '企业微信扫码',
 };
 
 type LoginResult = LoginResp;
 type ExtraLoginResult = LoginResp | GitHubLoginStatusResp;
-/** 页签里的主登录方式：只有账号密码与手机号。 */
-type PrimaryFormLoginMethodKey = Extract<BuiltInLoginMethodKey, 'password' | 'phone'>;
-/** 收进「其他登录方式」的账号类登录方式：点击后在原位展示对应表单。 */
-type SecondaryFormLoginMethodKey = Extract<BuiltInLoginMethodKey, 'person' | 'email'>;
+/** 页签里的账号类登录方式。 */
+type PrimaryFormLoginMethodKey = Extract<BuiltInLoginMethodKey, 'password' | 'phone' | 'email'>;
 
 type LoginMethodDescriptor =
   | { key: BuiltInLoginMethodKey; label: string; kind: 'built-in'; method: BuiltInLoginMethodKey }
   | { key: string; label: string; kind: 'extra'; badge: NebulaExtraLoginBadge };
 
-type LoginSuccessHandler = (result: LoginResult) => void | Promise<void>;
+type LoginSuccessHandler = (result: LoginResult, allowTargetedAccountOnly?: boolean) => boolean | Promise<boolean>;
 type WechatWebSuccessHandler = (result: WechatWebStatusResp) => void | Promise<void>;
 type ExtraSuccessHandler = (result?: ExtraLoginResult) => void | Promise<void>;
 
-const primaryFormLoginMethodKeys = new Set<BuiltInLoginMethodKey>(['password', 'phone']);
-const secondaryFormLoginMethodKeys = new Set<BuiltInLoginMethodKey>(['person', 'email']);
+const primaryFormLoginMethodKeys = new Set<BuiltInLoginMethodKey>(['password', 'phone', 'email']);
 
 function isPrimaryFormDescriptor(
   method: LoginMethodDescriptor,
@@ -71,20 +77,41 @@ function isPrimaryFormDescriptor(
   return method.kind === 'built-in' && primaryFormLoginMethodKeys.has(method.method);
 }
 
-function isSecondaryFormDescriptor(
-  method: LoginMethodDescriptor,
-): method is Extract<LoginMethodDescriptor, { kind: 'built-in' }> & { method: SecondaryFormLoginMethodKey } {
-  return method.kind === 'built-in' && secondaryFormLoginMethodKeys.has(method.method);
-}
-
 function isDirectRedirectOAuthDescriptor(
   method: LoginMethodDescriptor,
-): method is Extract<LoginMethodDescriptor, { kind: 'built-in' }> & { method: 'github' } {
-  return method.kind === 'built-in' && method.method === 'github';
+): method is Extract<LoginMethodDescriptor, { kind: 'built-in' }> & {
+  method: 'github' | 'enterprise-github' | 'oidc';
+} {
+  return method.kind === 'built-in'
+    && (method.method === 'github' || method.method === 'enterprise-github' || method.method === 'oidc');
 }
 
 function isTenantSession(result: LoginResp): boolean {
   return result.flowStatus === 'SESSION' && Boolean(result.accessToken);
+}
+
+function clearOwnedBusinessSession(
+  owner: { current: number | undefined },
+  handedOff: { current: boolean },
+  operationGeneration?: number,
+  snapshot?: { current: AuthTokenSnapshot | undefined },
+): void {
+  if (owner.current === undefined || (operationGeneration !== undefined && owner.current !== operationGeneration)) return;
+  if (snapshot?.current) clearAuthTokensIfCurrent(snapshot.current);
+  owner.current = undefined;
+  handedOff.current = false;
+  if (snapshot) snapshot.current = undefined;
+}
+
+function saveOwnedBusinessSession(
+  result: unknown,
+  persist: boolean,
+  snapshot: { current: AuthTokenSnapshot | undefined },
+): void {
+  const previous = captureAuthTokenSnapshot();
+  saveAuthTokens(result, { persist });
+  const current = captureAuthTokenSnapshot();
+  snapshot.current = current.sessionId !== previous.sessionId ? current : undefined;
 }
 
 function buildLoginMethodDescriptors(
@@ -116,25 +143,47 @@ function getLoginMethodIcon(method: LoginMethodDescriptor): ReactNode {
   switch (method.method) {
     case 'password':
       return <UserOutlined aria-hidden />;
-    case 'person':
-      return <UserOutlined aria-hidden />;
     case 'phone':
       return <MobileOutlined aria-hidden />;
     case 'email':
       return <MailOutlined aria-hidden />;
     case 'github':
+    case 'enterprise-github':
       return <GithubOutlined aria-hidden />;
     case 'wechat':
+    case 'enterprise-wechat':
       return <WechatFilled aria-hidden />;
+    case 'oidc':
+      return <SafetyCertificateOutlined aria-hidden />;
   }
 }
 
 export function LoginPage() {
   const loginBadge = useNebulaLoginBadge();
+  const authScope = useMemo(() => ({ authService: loginBadge.authService }), [loginBadge.authService]);
+  const activeAuthScope = useRef(authScope);
+  const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const loginRedirectPath = normalizeAuthReturnPath(searchParams.get('redirect') ?? undefined);
+  const [pendingInvitationToken, setPendingInvitationToken] = useState<string | undefined>(() => {
+    const state = location.state as { invitationToken?: unknown } | null;
+    return typeof state?.invitationToken === 'string' && state.invitationToken.trim() ? state.invitationToken : undefined;
+  });
   const setUser = useAuthStore((state) => state.setUser);
+  const unifiedCredentials = loginBadge.authService?.unifiedCredentials === true;
+  const loginGeneration = useRef(0);
+  const [loginError, setLoginError] = useState<string>();
+  const [tenantEntryOpen, setTenantEntryOpen] = useState(false);
+  const [accountOnly, setAccountOnly] = useState(false);
+  const accountAccessToken = useRef<string | undefined>(undefined);
+  const accountAuthService = useRef<AuthService | undefined>(undefined);
+  const finishingOwner = useRef<number | undefined>(undefined);
+  const businessSessionGeneration = useRef<number | undefined>(undefined);
+  const businessSessionHandedOff = useRef(false);
+  const businessSessionSnapshot = useRef<AuthTokenSnapshot>();
+  const pendingHostHandoff = useRef<number | undefined>(undefined);
+  const [finishingLogin, setFinishingLogin] = useState(false);
   // 自动登录：勾选时令牌写入 localStorage，取消时写入 sessionStorage（关闭浏览器即失效）。
   const [autoLogin, setAutoLogin] = useState(true);
 
@@ -144,16 +193,61 @@ export function LoginPage() {
   const [tenantError, setTenantError] = useState<string | null>(null);
   const [configReloadKey, setConfigReloadKey] = useState(0);
 
+  useEffect(() => () => {
+    accountAccessToken.current = undefined;
+    accountAuthService.current = undefined;
+    loginGeneration.current += 1;
+    if (!businessSessionHandedOff.current) {
+      clearOwnedBusinessSession(businessSessionGeneration, businessSessionHandedOff, undefined, businessSessionSnapshot);
+    }
+  }, []);
+
   useEffect(() => {
-    if (!loginBadge.authService) {
+    const state: unknown = location.state;
+    if (!state || typeof state !== 'object' || !('invitationToken' in state)) return;
+    const remainingState = { ...(state as Record<string, unknown>) };
+    delete remainingState.invitationToken;
+    const hasRemainingState = Object.keys(remainingState).length > 0;
+    navigate(`${location.pathname}${location.search}${location.hash}`, {
+      replace: true,
+      state: hasRemainingState ? remainingState : null,
+    });
+  }, [location, navigate]);
+
+  useLayoutEffect(() => {
+    if (activeAuthScope.current !== authScope) {
+      activeAuthScope.current = authScope;
+      loginGeneration.current += 1;
+      setPendingInvitationToken(undefined);
+      accountAccessToken.current = undefined;
+      accountAuthService.current = undefined;
+      setAccountOnly(false);
+      setTenantEntryOpen(false);
+      setLoginError(undefined);
+      finishingOwner.current = undefined;
+      setFinishingLogin(false);
+      if (pendingHostHandoff.current !== undefined || !businessSessionHandedOff.current) {
+        clearOwnedBusinessSession(businessSessionGeneration, businessSessionHandedOff, undefined, businessSessionSnapshot);
+        pendingHostHandoff.current = undefined;
+      }
+      setConfig(null);
+      setConfigLoading(true);
+      setConfigLoadFailed(false);
+      setTenantError(null);
+    }
+  }, [authScope]);
+
+  useEffect(() => {
+    const authService = loginBadge.authService;
+    if (!authService) {
       setConfigLoading(false);
       return;
     }
 
     let cancelled = false;
     setTenantError(null);
-    loginBadge.authService
-      .getAuthConfig()
+    const configRequest = authService.getAuthConfig();
+    configRequest
       .then((resp) => {
         if (!cancelled) {
           setConfig(resp);
@@ -177,10 +271,14 @@ export function LoginPage() {
     return () => {
       cancelled = true;
     };
-  }, [loginBadge.authService, configReloadKey]);
+  }, [loginBadge.authService, authScope, configReloadKey]);
 
   const builtInMethods = useMemo(
-    () => (config ? getBuiltInLoginMethods(config) : configLoadFailed ? loginBadge.defaultLoginMethods : []),
+    () => {
+      if (config) return getBuiltInLoginMethods(config);
+      if (!configLoadFailed) return [];
+      return loginBadge.defaultLoginMethods.filter((method) => Object.hasOwn(builtInLabels, method));
+    },
     [config, configLoadFailed, loginBadge.defaultLoginMethods],
   );
 
@@ -195,54 +293,236 @@ export function LoginPage() {
     [mergedKeys, builtInMethods, loginBadge.extraLoginBadges],
   );
 
+  const targetTenantCode = config?.lockedTenantCode;
+  const currentGeneration = loginGeneration.current;
+  const isCurrentLogin = useCallback(
+    () => activeAuthScope.current === authScope && loginGeneration.current === currentGeneration,
+    [authScope, currentGeneration],
+  );
   const handleExtraSuccess = useCallback(
     async (result?: ExtraLoginResult) => {
-      if (result) {
+      if (result && isCurrentLogin()) {
+        const payload = 'status' in result ? result.loginResult : result;
+        if (!payload || ('status' in result && result.status !== 'SUCCESS') || !isBusinessLoginResult(payload, false)
+          || (targetTenantCode && payload.tenantCode && payload.tenantCode !== targetTenantCode)
+          || (unifiedCredentials && !hasLoginTokenPair(payload))) {
+          setLoginError('登录结果无效，请重新开始登录。');
+          return;
+        }
         if (isBindingChallenge(result as LoginResult)) {
           saveBindingChallenge(result as LoginResult);
           navigate('/login/binding', { replace: true });
           return;
         }
-        saveAuthTokens(result, { persist: autoLogin });
-        if (loginBadge.onLoginSuccess) {
-          await loginBadge.onLoginSuccess(result);
-        } else {
-          if (loginBadge.authService) {
-            const currentUser = await loginBadge.authService.getCurrentUser();
-            setUser(toCurrentUser(currentUser));
+        saveOwnedBusinessSession(result, autoLogin, businessSessionSnapshot);
+        const operationGeneration = currentGeneration;
+        businessSessionGeneration.current = operationGeneration;
+        businessSessionHandedOff.current = false;
+        try {
+          if (loginBadge.onLoginSuccess) {
+            pendingHostHandoff.current = operationGeneration;
+            businessSessionHandedOff.current = true;
+            const pendingHandoff = loginBadge.onLoginSuccess(result);
+            await pendingHandoff;
+            if (pendingHostHandoff.current === operationGeneration) pendingHostHandoff.current = undefined;
+            if (!isCurrentLogin()) {
+              return;
+            }
+          } else {
+            if (loginBadge.authService) {
+              const currentUser = await loginBadge.authService.getCurrentUser();
+              if (!isCurrentLogin()) {
+                clearOwnedBusinessSession(businessSessionGeneration, businessSessionHandedOff, operationGeneration, businessSessionSnapshot);
+                return;
+              }
+              setUser(toCurrentUser(currentUser));
+            }
+            if (!isCurrentLogin()) {
+              clearOwnedBusinessSession(businessSessionGeneration, businessSessionHandedOff, operationGeneration, businessSessionSnapshot);
+              return;
+            }
+            businessSessionGeneration.current = undefined;
+            navigate(loginRedirectPath, { replace: true });
           }
-          navigate(loginRedirectPath, { replace: true });
+        } catch {
+          if (pendingHostHandoff.current === operationGeneration) pendingHostHandoff.current = undefined;
+          if (!isCurrentLogin()) {
+            if (!businessSessionHandedOff.current) {
+              clearOwnedBusinessSession(businessSessionGeneration, businessSessionHandedOff, operationGeneration, businessSessionSnapshot);
+            }
+            return;
+          }
+          clearOwnedBusinessSession(businessSessionGeneration, businessSessionHandedOff, operationGeneration, businessSessionSnapshot);
+          useAuthStore.getState().clearUser();
+          setLoginError('无法初始化登录会话，请重新登录。');
         }
+        if (isCurrentLogin()) {
+          businessSessionGeneration.current = undefined;
+          businessSessionHandedOff.current = false;
+        }
+      } else if (result) {
+        return;
       }
     },
-    [autoLogin, loginBadge, loginRedirectPath, navigate, setUser],
+    [autoLogin, currentGeneration, isCurrentLogin, loginBadge, loginRedirectPath, navigate, setUser, targetTenantCode, unifiedCredentials],
   );
 
   const handleLoginSuccess = useCallback(
-    async (result: LoginResult) => {
+    async (result: LoginResult, allowTargetedAccountOnly = false) => {
+      if (!isCurrentLogin() || finishingOwner.current !== undefined) return false;
+      setLoginError(undefined);
+      if (result.flowStatus === 'ACCOUNT_ONLY' && hasLoginTokenPair(result)
+        && (!targetTenantCode || allowTargetedAccountOnly || Boolean(pendingInvitationToken))) {
+        loginGeneration.current += 1;
+        accountAuthService.current = loginBadge.authService?.acceptInvitationForPerson
+          || loginBadge.authService?.getAccountOnlyPerson
+          || loginBadge.authService?.setAccountOnlyPassword
+          ? loginBadge.authService
+          : undefined;
+        accountAccessToken.current = accountAuthService.current ? result.accessToken : undefined;
+        setAccountOnly(true);
+        return true;
+      }
+      if (result.flowStatus === 'TENANT_SELECTION' && !targetTenantCode) {
+        const selection = beginTenantSelection(result, loginRedirectPath, autoLogin);
+        if (selection) {
+          navigate('/login/tenant-selection', { replace: true, state: { key: selection } });
+          return true;
+        }
+      }
+      if (!isBusinessLoginResult(result, unifiedCredentials)
+        || (targetTenantCode && result.tenantCode && result.tenantCode !== targetTenantCode)) {
+        setLoginError(result.flowStatus === 'LOGIN_CLIENT_UPGRADE_REQUIRED' ? '请更新登录客户端后重试。' : '登录结果无效，请重新开始登录。');
+        return false;
+      }
       if (isBindingChallenge(result)) {
         saveBindingChallenge(result);
         navigate('/login/binding', { replace: true });
-        return;
+        return true;
       }
-      saveAuthTokens(result, { persist: autoLogin });
-      if (loginBadge.onLoginSuccess) {
-        await loginBadge.onLoginSuccess(result);
-      } else {
-        if (loginBadge.authService) {
-          const currentUser = await loginBadge.authService.getCurrentUser();
-          setUser(toCurrentUser(currentUser));
+      const operationGeneration = currentGeneration;
+      finishingOwner.current = operationGeneration;
+      setFinishingLogin(true);
+      try {
+        saveOwnedBusinessSession(result, autoLogin, businessSessionSnapshot);
+        businessSessionGeneration.current = operationGeneration;
+        businessSessionHandedOff.current = false;
+        if (loginBadge.onLoginSuccess) {
+          pendingHostHandoff.current = operationGeneration;
+          businessSessionHandedOff.current = true;
+          const pendingHandoff = loginBadge.onLoginSuccess(result);
+          await pendingHandoff;
+          if (pendingHostHandoff.current === operationGeneration) pendingHostHandoff.current = undefined;
+          if (!isCurrentLogin()) {
+            return false;
+          }
+        } else {
+          if (loginBadge.authService) {
+            const currentUser = await loginBadge.authService.getCurrentUser();
+            if (!isCurrentLogin()) {
+              clearOwnedBusinessSession(businessSessionGeneration, businessSessionHandedOff, operationGeneration, businessSessionSnapshot);
+              return false;
+            }
+            setUser(toCurrentUser(currentUser));
+          }
+          if (!isCurrentLogin()) {
+            clearOwnedBusinessSession(businessSessionGeneration, businessSessionHandedOff, operationGeneration, businessSessionSnapshot);
+            return false;
+          }
+          businessSessionGeneration.current = undefined;
+          navigate(loginRedirectPath, { replace: true });
         }
-        navigate(loginRedirectPath, { replace: true });
+        if (!isCurrentLogin()) {
+          if (!businessSessionHandedOff.current) {
+            clearOwnedBusinessSession(businessSessionGeneration, businessSessionHandedOff, operationGeneration, businessSessionSnapshot);
+          }
+          return false;
+        }
+        businessSessionGeneration.current = undefined;
+        businessSessionHandedOff.current = false;
+        return true;
+      } catch {
+        if (pendingHostHandoff.current === operationGeneration) pendingHostHandoff.current = undefined;
+        if (isCurrentLogin()) {
+          clearOwnedBusinessSession(businessSessionGeneration, businessSessionHandedOff, operationGeneration, businessSessionSnapshot);
+          useAuthStore.getState().clearUser();
+          setLoginError('无法初始化登录会话，请重新登录。');
+        } else if (!businessSessionHandedOff.current) {
+          clearOwnedBusinessSession(businessSessionGeneration, businessSessionHandedOff, operationGeneration, businessSessionSnapshot);
+        }
+        return false;
+      } finally {
+        if (finishingOwner.current === operationGeneration) {
+          finishingOwner.current = undefined;
+          setFinishingLogin(false);
+        }
       }
     },
-    [autoLogin, loginBadge, loginRedirectPath, navigate, setUser],
+    [autoLogin, currentGeneration, isCurrentLogin, loginBadge, loginRedirectPath, navigate, pendingInvitationToken, setUser, targetTenantCode, unifiedCredentials],
   );
+
+  const reloadConfig = () => {
+    loginGeneration.current += 1;
+    if (!businessSessionHandedOff.current) {
+      clearOwnedBusinessSession(businessSessionGeneration, businessSessionHandedOff, undefined, businessSessionSnapshot);
+    }
+    finishingOwner.current = undefined;
+    setFinishingLogin(false);
+    setLoginError(undefined);
+    setConfigLoading(true);
+    setConfigReloadKey((key) => key + 1);
+  };
+
+  if (accountOnly && authScope === activeAuthScope.current) {
+    const authService = loginBadge.authService;
+    const returnToLogin = () => {
+      accountAccessToken.current = undefined;
+      accountAuthService.current = undefined;
+      setPendingInvitationToken(undefined);
+      loginGeneration.current += 1;
+      setAccountOnly(false);
+    };
+    const acceptInvitation = async (token: string) => {
+      if (isCurrentLogin() && accountAuthService.current === authService && accountAccessToken.current) {
+        return authService?.acceptInvitationForPerson?.(accountAccessToken.current, token);
+      }
+    };
+
+    return (
+      <AuthShell>
+        <AccountOnlyPanel
+          accessToken={accountAccessToken.current ?? ''}
+          authService={accountAuthService.current}
+          initialInvitationToken={pendingInvitationToken}
+          onAcceptInvitation={authService?.acceptInvitationForPerson ? acceptInvitation : undefined}
+          onInvitationAccepted={() => { accountAccessToken.current = undefined; setPendingInvitationToken(undefined); }}
+          onCredentialChanged={returnToLogin}
+          onReturn={returnToLogin}
+        />
+      </AuthShell>
+    );
+  }
+
+  const tenantTarget = unifiedCredentials && config?.lockedTenantCode ? (
+    <Typography.Text>登录企业：{config.lockedTenantCode}</Typography.Text>
+  ) : null;
 
   if (configLoading) {
     return (
       <AuthShell>
         <AuthLoadingState />
+      </AuthShell>
+    );
+  }
+
+  if (unifiedCredentials && tenantError) {
+    return (
+      <AuthShell>
+        <Flex vertical gap={16}>
+          {tenantTarget}
+          <Alert type="error" showIcon title="当前企业不可用，请检查访问地址或企业代码。" />
+          <Button onClick={reloadConfig}>重试</Button>
+        </Flex>
       </AuthShell>
     );
   }
@@ -290,6 +570,7 @@ export function LoginPage() {
             onAutoLoginChange={setAutoLogin}
             onLoginSuccess={handleLoginSuccess}
             onExtraSuccess={handleExtraSuccess}
+            isCurrentAuthScope={() => activeAuthScope.current === authScope}
           />
         ) : (
           <Alert type="info" title="暂无可用登录方式" description="当前认证服务未返回可用登录方式，请联系系统管理员检查登录管理配置。" showIcon />
@@ -300,19 +581,54 @@ export function LoginPage() {
 
   const authService = loginBadge.authService;
 
+  if (tenantEntryOpen) {
+    return (
+      <AuthShell>
+        <TenantLoginEntryPanel
+          authService={authService}
+          returnPath={loginRedirectPath}
+          onBack={() => setTenantEntryOpen(false)}
+          isCurrentAuthScope={() => activeAuthScope.current === authScope}
+        />
+      </AuthShell>
+    );
+  }
+
+  const showTenantLoginEntry = unifiedCredentials && config?.tenantEnabled && !config.lockedTenantCode
+    && typeof authService.resolveTenantLoginEntry === 'function';
+
   return (
     <AuthShell>
-      <LoginMethodSwitcher
-        methods={methods}
-        authService={authService}
-        config={config}
-        loginBadgeContext={loginBadge}
-        registerPath={loginBadge.registerPath}
-        autoLogin={autoLogin}
-        onAutoLoginChange={setAutoLogin}
-        onLoginSuccess={handleLoginSuccess}
-        onExtraSuccess={handleExtraSuccess}
-      />
+      <Flex vertical gap={16}>
+        {tenantTarget}
+        {unifiedCredentials && configLoadFailed && (
+          <Alert type="warning" title="无法加载登录配置。" showIcon
+            action={<Button onClick={reloadConfig}>重试</Button>} />
+        )}
+        {loginError && <Alert type="error" title={loginError} showIcon />}
+        <LoginMethodSwitcher
+          methods={methods}
+          authService={authService}
+          config={config}
+          loginBadgeContext={loginBadge}
+          registerPath={loginBadge.registerPath}
+          autoLogin={autoLogin}
+          onAutoLoginChange={setAutoLogin}
+          onLoginSuccess={handleLoginSuccess}
+          onExtraSuccess={handleExtraSuccess}
+          tenantCode={targetTenantCode}
+          returnPath={loginRedirectPath}
+          isCurrentAuthScope={() => activeAuthScope.current === authScope}
+        />
+        {showTenantLoginEntry && (
+          <Flex vertical gap={8}>
+            <Divider plain style={{ margin: '4px 0' }}>或</Divider>
+            <Button block size="large" icon={<ApartmentOutlined aria-hidden />} onClick={() => setTenantEntryOpen(true)}>
+              企业登录
+            </Button>
+          </Flex>
+        )}
+      </Flex>
     </AuthShell>
   );
 }
@@ -325,8 +641,11 @@ interface LoginMethodSwitcherProps {
   registerPath: string | undefined;
   autoLogin: boolean;
   onAutoLoginChange: (value: boolean) => void;
-  onLoginSuccess: (result: LoginResult) => void;
+  onLoginSuccess: LoginSuccessHandler;
   onExtraSuccess: ExtraSuccessHandler;
+  tenantCode?: string;
+  returnPath?: string;
+  isCurrentAuthScope: () => boolean;
 }
 
 function LoginMethodSwitcher({
@@ -339,33 +658,45 @@ function LoginMethodSwitcher({
   onAutoLoginChange,
   onLoginSuccess,
   onExtraSuccess,
+  tenantCode,
+  returnPath,
+  isCurrentAuthScope,
 }: LoginMethodSwitcherProps) {
   const { token } = theme.useToken();
-  // 页签只保留账号密码与手机号；平台账号、邮箱、GitHub、微信、扩展登录都进「其他登录方式」。
+  // 用户名、手机号、邮箱使用表单页签；OAuth 与扩展登录保留在「其他登录方式」。
   const primaryMethods = useMemo(() => methods.filter(isPrimaryFormDescriptor), [methods]);
   const otherMethods = useMemo(() => methods.filter((method) => !isPrimaryFormDescriptor(method)), [methods]);
   const primaryDefaultKey = useMemo(
     () => primaryMethods.find((method) => method.method === 'password')?.key ?? primaryMethods[0]?.key ?? null,
     [primaryMethods],
   );
-  // 没有主登录方式时优先展示第一个账号类「其他登录方式」，其次才是扩展登录入口。
   const initialKey = useMemo(() => {
     if (primaryDefaultKey) return primaryDefaultKey;
-    const secondary = otherMethods.find(isSecondaryFormDescriptor);
-    if (secondary) return secondary.key;
     return otherMethods.find((method) => method.kind === 'extra')?.key ?? null;
   }, [otherMethods, primaryDefaultKey]);
 
   const [activeKey, setActiveKey] = useState<string | null>(initialKey);
   const [directRedirectLoadingKey, setDirectRedirectLoadingKey] = useState<string | null>(null);
   const [directRedirectError, setDirectRedirectError] = useState<string | null>(null);
+  const mounted = useRef(false);
+  const previousAuthService = useRef(authService);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (previousAuthService.current !== authService) {
+      previousAuthService.current = authService;
+      setDirectRedirectLoadingKey(null);
+      setDirectRedirectError(null);
+    }
+  }, [authService]);
 
   // 微信扫码轮询返回的会话里包着 loginResult，拆包后走统一登录成功处理
   const onWechatWebLoginSuccess = useCallback(
     async (result: WechatWebStatusResp) => {
-      if (result.loginResult) {
-        await onLoginSuccess(result.loginResult);
-      }
+      if (!result.loginResult || !await onLoginSuccess(result.loginResult, true)) throw new Error('Invalid WeChat login result');
     },
     [onLoginSuccess],
   );
@@ -398,13 +729,26 @@ function LoginMethodSwitcher({
     if (authService && isDirectRedirectOAuthDescriptor(method)) {
       setDirectRedirectLoadingKey(method.key);
       setDirectRedirectError(null);
+      const provider = method.method;
 
       try {
-        redirectToAuthorizeUrl(await prepareOAuthRedirect('github', authService));
+        const authorizeUrl = await prepareOAuthRedirect(
+          provider === 'enterprise-github' ? 'github' : provider,
+          authService,
+          {
+            scope: provider === 'enterprise-github' ? 'ENTERPRISE' : 'PLATFORM',
+            tenantCode,
+            returnPath: authService.unifiedCredentials ? returnPath : undefined,
+            persist: autoLogin,
+            isCurrent: () => mounted.current && isCurrentAuthScope(),
+          });
+        if (mounted.current && isCurrentAuthScope()) redirectToAuthorizeUrl(authorizeUrl);
       } catch (caught: unknown) {
         if (!(caught instanceof Error)) throw caught;
-        setDirectRedirectError('GitHub 登录发起失败，请稍后重试。');
-        setDirectRedirectLoadingKey(null);
+        if (mounted.current && isCurrentAuthScope()) {
+          setDirectRedirectError(provider === 'oidc' ? '企业 OIDC 登录发起失败，请稍后重试。' : 'GitHub 登录发起失败，请稍后重试。');
+          setDirectRedirectLoadingKey(null);
+        }
       }
       return;
     }
@@ -436,6 +780,8 @@ function LoginMethodSwitcher({
         autoLogin={autoLogin}
         onAutoLoginChange={onAutoLoginChange}
         tenantMode={Boolean(config?.tenantEnabled)}
+        tenantCode={tenantCode}
+        returnPath={returnPath}
       />
     ) : null;
   };
@@ -452,6 +798,20 @@ function LoginMethodSwitcher({
         >
           返回
         </Button>
+      ) : null}
+
+      {showsTenantAccountLinks && registerPath ? (
+        <Flex
+          justify="flex-end"
+          style={{
+            position: 'absolute',
+            top: token.paddingSM,
+            right: token.paddingSM,
+            zIndex: 1,
+          }}
+        >
+          <Link to={registerPath}>注册</Link>
+        </Flex>
       ) : null}
 
       {primaryMethods.length > 0 && activePrimary ? (
@@ -477,6 +837,8 @@ function LoginMethodSwitcher({
           autoLogin={autoLogin}
           onAutoLoginChange={onAutoLoginChange}
           tenantMode={Boolean(config?.tenantEnabled)}
+          tenantCode={tenantCode}
+          returnPath={returnPath}
         />
       ) : null}
       {otherMethods.length > 0 ? (
@@ -510,18 +872,6 @@ function LoginMethodSwitcher({
         </Flex>
       ) : null}
 
-      {showsTenantAccountLinks ? (
-        <Flex vertical align="center" gap={token.marginXS}>
-          {registerPath ? (
-            <Typography.Text type="secondary" style={{ textAlign: 'center' }}>
-              没有账号？
-              <Link to={registerPath}>立即注册</Link>
-            </Typography.Text>
-          ) : null}
-          {config?.tenantEnabled ? <Link to="/login/unified">统一身份登录</Link> : null}
-        </Flex>
-      ) : null}
-
       {directRedirectError ? <Typography.Text type="danger" data-testid="github-direct-redirect-error">{directRedirectError}</Typography.Text> : null}
     </Flex>
   );
@@ -536,6 +886,8 @@ interface LoginMethodPanelProps {
   autoLogin: boolean;
   onAutoLoginChange: (value: boolean) => void;
   tenantMode: boolean;
+  tenantCode?: string;
+  returnPath?: string;
 }
 
 function LoginMethodPanel({
@@ -547,7 +899,10 @@ function LoginMethodPanel({
   autoLogin,
   onAutoLoginChange,
   tenantMode,
+  tenantCode,
+  returnPath,
 }: LoginMethodPanelProps) {
+  const usePersonOtp = Boolean(authService.unifiedCredentials || tenantMode);
   switch (method) {
     case 'password':
       return (
@@ -556,24 +911,11 @@ function LoginMethodPanel({
           accountPlaceholder="请输入用户名"
           accountPrefix={<UserOutlined aria-hidden />}
           accountRequiredMessage="请输入用户名"
-          login={authService.login}
+          login={(values) => authService.login({ ...values, ...(tenantCode ? { tenantCode } : {}) })}
           onSuccess={onSuccess}
           autoLogin={autoLogin}
           onAutoLoginChange={onAutoLoginChange}
           showForgotPassword
-        />
-      );
-    case 'person':
-      return (
-        <CredentialsPanel
-          accountLabel="平台账号"
-          accountPlaceholder="请输入平台账号"
-          accountPrefix={<UserOutlined aria-hidden />}
-          accountRequiredMessage="请输入平台账号"
-          login={authService.personLogin}
-          onSuccess={onSuccess}
-          autoLogin={autoLogin}
-          onAutoLoginChange={onAutoLoginChange}
         />
       );
     case 'phone':
@@ -582,7 +924,8 @@ function LoginMethodPanel({
           authService={authService}
           onSuccess={onSuccess}
           sendInterval={config?.phoneSendIntervalSeconds ?? 60}
-          tenantMode={tenantMode}
+          tenantMode={usePersonOtp}
+          tenantCode={tenantCode}
         />
       );
     case 'email':
@@ -591,13 +934,22 @@ function LoginMethodPanel({
           authService={authService}
           onSuccess={onSuccess}
           sendInterval={config?.emailSendIntervalSeconds ?? 60}
-          tenantMode={tenantMode}
+          tenantMode={usePersonOtp}
+          tenantCode={tenantCode}
         />
       );
     case 'github':
       return <OAuthRedirectPanel authService={authService} provider="github" />;
+    case 'enterprise-github':
+      return <OAuthRedirectPanel authService={authService} provider="github" scope="ENTERPRISE" tenantCode={tenantCode} />;
     case 'wechat':
-      return <WechatWebPanel authService={authService} onSuccess={onWechatSuccess} />;
+      return <WechatWebPanel authService={authService} onSuccess={onWechatSuccess} tenantCode={tenantCode}
+        returnPath={authService.unifiedCredentials ? returnPath : undefined} />;
+    case 'enterprise-wechat':
+      return <WechatWebPanel authService={authService} onSuccess={onWechatSuccess} tenantCode={tenantCode}
+        scope="ENTERPRISE" returnPath={authService.unifiedCredentials ? returnPath : undefined} />;
+    case 'oidc':
+      return <OAuthRedirectPanel authService={authService} provider="oidc" tenantCode={tenantCode} />;
   }
 }
 
@@ -681,22 +1033,22 @@ interface PhonePanelProps {
   onSuccess: LoginSuccessHandler;
   sendInterval: number;
   tenantMode: boolean;
+  tenantCode?: string;
 }
 
-function PhonePanel({ authService, onSuccess, sendInterval, tenantMode }: PhonePanelProps) {
+function PhonePanel({ authService, onSuccess, sendInterval, tenantMode, tenantCode }: PhonePanelProps) {
   const [loading, setLoading] = useState(false);
   const [sendingCode, setSendingCode] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [form] = Form.useForm();
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const tenantLoginAvailable = Boolean(authService.personPhoneLogin && authService.sendPersonPhoneCode);
 
   useEffect(() => {
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, []);
+    if (countdown <= 0) return;
+    const timer = setTimeout(() => setCountdown((value) => Math.max(0, value - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [countdown]);
 
   const handleSendCode = async () => {
     const phone = form.getFieldValue('phone');
@@ -711,22 +1063,11 @@ function PhonePanel({ authService, onSuccess, sendInterval, tenantMode }: PhoneP
     setError(null);
     try {
       if (tenantMode) {
-        await authService.sendPersonPhoneCode!({ phone, purpose: 'PERSON_LOGIN' });
+        await authService.sendPersonPhoneCode!({ phone, purpose: 'PERSON_LOGIN', ...(tenantCode ? { tenantCode } : {}) });
       } else {
         await authService.sendPhoneCode({ phone });
       }
       setCountdown(sendInterval);
-      if (timerRef.current) clearInterval(timerRef.current);
-      timerRef.current = setInterval(() => {
-        setCountdown((prev) => {
-          if (prev <= 1) {
-            if (timerRef.current) clearInterval(timerRef.current);
-            timerRef.current = null;
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
     } finally {
       setSendingCode(false);
     }
@@ -741,9 +1082,9 @@ function PhonePanel({ authService, onSuccess, sendInterval, tenantMode }: PhoneP
         return;
       }
       const result = tenantMode
-        ? await authService.personPhoneLogin!(values)
+        ? await authService.personPhoneLogin!({ ...values, ...(tenantCode ? { tenantCode } : {}) })
         : await authService.phoneLogin(values);
-      if (tenantMode && !isTenantSession(result)) {
+      if (tenantMode && !authService.unifiedCredentials && !isTenantSession(result)) {
         setError('登录结果无效，请重新开始登录。');
         return;
       }
@@ -802,22 +1143,22 @@ interface EmailPanelProps {
   onSuccess: LoginSuccessHandler;
   sendInterval: number;
   tenantMode: boolean;
+  tenantCode?: string;
 }
 
-function EmailPanel({ authService, onSuccess, sendInterval, tenantMode }: EmailPanelProps) {
+function EmailPanel({ authService, onSuccess, sendInterval, tenantMode, tenantCode }: EmailPanelProps) {
   const [loading, setLoading] = useState(false);
   const [sendingCode, setSendingCode] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [form] = Form.useForm();
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const tenantLoginAvailable = Boolean(authService.personEmailLogin && authService.sendPersonEmailCode);
 
   useEffect(() => {
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, []);
+    if (countdown <= 0) return;
+    const timer = setTimeout(() => setCountdown((value) => Math.max(0, value - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [countdown]);
 
   const handleSendCode = async () => {
     const email = form.getFieldValue('email');
@@ -832,22 +1173,11 @@ function EmailPanel({ authService, onSuccess, sendInterval, tenantMode }: EmailP
     setError(null);
     try {
       if (tenantMode) {
-        await authService.sendPersonEmailCode!({ email, purpose: 'PERSON_LOGIN' });
+        await authService.sendPersonEmailCode!({ email, purpose: 'PERSON_LOGIN', ...(tenantCode ? { tenantCode } : {}) });
       } else {
         await authService.sendEmailCode({ email });
       }
       setCountdown(sendInterval);
-      if (timerRef.current) clearInterval(timerRef.current);
-      timerRef.current = setInterval(() => {
-        setCountdown((prev) => {
-          if (prev <= 1) {
-            if (timerRef.current) clearInterval(timerRef.current);
-            timerRef.current = null;
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
     } finally {
       setSendingCode(false);
     }
@@ -862,9 +1192,9 @@ function EmailPanel({ authService, onSuccess, sendInterval, tenantMode }: EmailP
         return;
       }
       const result = tenantMode
-        ? await authService.personEmailLogin!(values)
+        ? await authService.personEmailLogin!({ ...values, ...(tenantCode ? { tenantCode } : {}) })
         : await authService.emailLogin(values);
-      if (tenantMode && !isTenantSession(result)) {
+      if (tenantMode && !authService.unifiedCredentials && !isTenantSession(result)) {
         setError('登录结果无效，请重新开始登录。');
         return;
       }

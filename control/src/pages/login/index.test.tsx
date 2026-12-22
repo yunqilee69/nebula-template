@@ -2,22 +2,23 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { App as AntdApp, ConfigProvider } from 'antd';
 import { StrictMode } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { authApi } from '@/api/auth';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '@/auth/auth-context';
+import { discardLegacyPlatformHandoffFragment } from '@/lib/platform-handoff';
 import { LoginPage } from './index';
 
-vi.mock('@/api/auth', () => ({
-  authApi: {
-    login: vi.fn(),
-    platformHandoffExchange: vi.fn(),
-    currentUser: vi.fn(),
-    logout: vi.fn(),
-  },
-}));
-
-const mockedAuthApi = vi.mocked(authApi);
+const fetchMock = vi.fn<typeof fetch>();
 const handoffTicket = '0123456789abcdef'.repeat(4);
+const admin = {
+  personId: 'person-1',
+  sessionType: 'PLATFORM',
+  username: 'superadmin',
+  platformAdmin: true,
+};
+
+function respond(data: unknown) {
+  return Response.json({ code: '0', data });
+}
 
 function renderLogin() {
   return render(
@@ -47,106 +48,86 @@ async function submitCredentials(username: string, password: string) {
 describe('LoginPage', () => {
   beforeEach(() => {
     localStorage.clear();
-    vi.clearAllMocks();
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
     window.history.replaceState({}, '', '/login');
-    mockedAuthApi.logout.mockResolvedValue(undefined);
   });
 
+  afterEach(() => vi.unstubAllGlobals());
+
   it('logs in a super admin with username and password', async () => {
-    mockedAuthApi.login.mockResolvedValue({ accessToken: 'access', refreshToken: 'refresh' });
-    mockedAuthApi.currentUser.mockResolvedValue({
-      personId: 'person-1',
-      sessionType: 'PLATFORM',
-      username: 'superadmin',
-      platformAdmin: true,
-    });
+    fetchMock
+      .mockResolvedValueOnce(respond({ accessToken: 'access', refreshToken: 'refresh' }))
+      .mockResolvedValueOnce(respond(admin));
 
     renderLogin();
     await submitCredentials('superadmin', '123456');
 
     expect(await screen.findByText('control home')).toBeInTheDocument();
-    expect(mockedAuthApi.login).toHaveBeenCalledWith({ username: 'superadmin', password: '123456' });
+    expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/auth/platform-login', expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ username: 'superadmin', password: '123456' }),
+    }));
     expect(localStorage.getItem('nebula-control.access-token')).toBe('access');
   });
 
   it('rejects a non super admin and clears the local session', async () => {
-    mockedAuthApi.login.mockResolvedValue({ accessToken: 'access', refreshToken: 'refresh' });
-    mockedAuthApi.currentUser.mockResolvedValue({
-      personId: 'person-1',
-      sessionType: 'PLATFORM',
-      username: 'tenant-user',
-      platformAdmin: false,
-    });
+    fetchMock
+      .mockResolvedValueOnce(respond({ accessToken: 'access', refreshToken: 'refresh' }))
+      .mockResolvedValueOnce(respond({ ...admin, username: 'tenant-user', platformAdmin: false }))
+      .mockResolvedValueOnce(respond(null));
 
     renderLogin();
     await submitCredentials('tenant-user', '123456');
 
     expect(await screen.findByText('该账号不是超级管理员，无权登录控制台。')).toBeInTheDocument();
-    expect(mockedAuthApi.logout).toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/logout', expect.objectContaining({ method: 'POST' }));
     expect(localStorage.getItem('nebula-control.access-token')).toBeNull();
   });
 
-  it('requires explicit confirmation before exchanging the one-time platform ticket', async () => {
-    window.history.replaceState({}, '', `/login#platform-handoff=${handoffTicket}`);
-    mockedAuthApi.platformHandoffExchange.mockImplementation(async (ticket) => {
-      expect(ticket).toBe(handoffTicket);
-      expect(window.location.hash).toBe('');
-      return { accessToken: 'platform-access', refreshToken: 'platform-refresh' };
-    });
-    mockedAuthApi.currentUser.mockResolvedValue({
-      personId: 'person-1',
-      sessionType: 'PLATFORM',
-      username: 'superadmin',
-      platformAdmin: true,
-    });
+  it.each([
+    ['tenant', { ...admin, sessionType: 'TENANT' }],
+    ['account-only', { ...admin, sessionType: 'ACCOUNT_ONLY' }],
+  ])('rejects a business %s session and clears the control token', async (_kind, businessUser) => {
+    fetchMock
+      .mockResolvedValueOnce(respond({ accessToken: 'business-access', refreshToken: 'business-refresh' }))
+      .mockResolvedValueOnce(respond(businessUser))
+      .mockResolvedValueOnce(respond(null));
+
+    renderLogin();
+    await submitCredentials('business-user', '123456');
+
+    expect(await screen.findByText('该账号不是超级管理员，无权登录控制台。')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      '/api/auth/platform-login',
+      '/api/auth/current-user',
+      '/api/auth/logout',
+    ]);
+    expect(localStorage.getItem('nebula-control.access-token')).toBeNull();
+    expect(localStorage.getItem('nebula-control.refresh-token')).toBeNull();
+  });
+
+  it('opens the password login instead of offering to exchange a legacy handoff link', async () => {
+    window.history.replaceState({}, '', `/login?source=legacy#platform-handoff=${handoffTicket}`);
+    discardLegacyPlatformHandoffFragment();
+    fetchMock
+      .mockResolvedValueOnce(respond({ accessToken: 'platform-access', refreshToken: 'platform-refresh' }))
+      .mockResolvedValueOnce(respond(admin));
 
     renderLogin();
 
-    expect(await screen.findByRole('button', { name: '继续进入控制台' })).toBeInTheDocument();
-    expect(mockedAuthApi.platformHandoffExchange).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: '继续进入控制台' }));
+    expect(await screen.findByPlaceholderText('请输入密码')).toBeInTheDocument();
+    expect(window.location.hash).toBe('');
+    expect(window.location.search).toBe('?source=legacy');
+    expect(screen.queryByRole('button', { name: '继续进入控制台' })).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(localStorage.getItem('nebula-control.access-token')).toBeNull();
+    expect(localStorage.getItem('nebula-control.refresh-token')).toBeNull();
+
+    await submitCredentials('superadmin', '123456');
 
     expect(await screen.findByText('control home')).toBeInTheDocument();
-    expect(mockedAuthApi.platformHandoffExchange).toHaveBeenCalledWith(handoffTicket);
-    expect(mockedAuthApi.platformHandoffExchange).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/auth/platform-login', '/api/auth/current-user']);
     expect(localStorage.getItem('nebula-control.access-token')).toBe('platform-access');
-    expect(window.location.hash).toBe('');
-  });
-
-  it('clears the handoff fragment and does not persist ticket or tokens when exchange fails', async () => {
-    window.history.replaceState({}, '', `/login#platform-handoff=${handoffTicket}`);
-    mockedAuthApi.platformHandoffExchange.mockRejectedValue(new Error('交换失败'));
-
-    renderLogin();
-
-    fireEvent.click(await screen.findByRole('button', { name: '继续进入控制台' }));
-    expect(await screen.findByText('交换失败')).toBeInTheDocument();
-    expect(mockedAuthApi.platformHandoffExchange).toHaveBeenCalledWith(handoffTicket);
-    expect(window.location.hash).toBe('');
-    expect(localStorage.getItem('nebula-control.access-token')).toBeNull();
-    expect(localStorage.getItem('nebula-control.refresh-token')).toBeNull();
-  });
-
-  it('clears exchanged tokens when the current user is not a platform administrator', async () => {
-    window.history.replaceState({}, '', `/login#platform-handoff=${handoffTicket}`);
-    mockedAuthApi.platformHandoffExchange.mockResolvedValue({
-      accessToken: 'platform-access',
-      refreshToken: 'platform-refresh',
-    });
-    mockedAuthApi.currentUser.mockResolvedValue({
-      personId: 'person-1',
-      sessionType: 'PLATFORM',
-      username: 'tenant-user',
-      platformAdmin: false,
-    });
-
-    renderLogin();
-
-    fireEvent.click(await screen.findByRole('button', { name: '继续进入控制台' }));
-    expect(await screen.findByText('该账号不是超级管理员，无权登录控制台。')).toBeInTheDocument();
-    expect(mockedAuthApi.logout).toHaveBeenCalled();
-    expect(localStorage.getItem('nebula-control.access-token')).toBeNull();
-    expect(localStorage.getItem('nebula-control.refresh-token')).toBeNull();
-    expect(window.location.hash).toBe('');
   });
 });

@@ -64,6 +64,7 @@ export const DEFAULT_CHANNEL: TenantOAuth2Channel = 'web';
 export const OAUTH_PROVIDER_OPTIONS: readonly { readonly label: string; readonly value: TenantOAuth2ProviderId }[] = [
   { label: 'GitHub', value: 'github' },
   { label: '微信', value: 'wechat' },
+  { label: '企业 OIDC', value: 'oidc' },
 ];
 
 const CHANNEL_LABELS: Record<TenantOAuth2Channel, string> = {
@@ -71,10 +72,11 @@ const CHANNEL_LABELS: Record<TenantOAuth2Channel, string> = {
   mini: '小程序',
 };
 
-/** 合法 Provider/渠道矩阵：GitHub 仅 Web，微信支持 Web 与小程序。 */
+/** 合法 Provider/渠道矩阵：GitHub/OIDC 仅 Web，微信支持 Web 与小程序。 */
 export const PROVIDER_CHANNELS: Record<TenantOAuth2ProviderId, readonly TenantOAuth2Channel[]> = {
   github: ['web'],
   wechat: ['web', 'mini'],
+  oidc: ['web'],
 };
 
 export const INVALID_URL_MESSAGE = '请填写以 http:// 或 https:// 开头的完整地址';
@@ -139,15 +141,16 @@ export function isFieldVisible(
       return true;
     case 'redirectUri':
     case 'scope':
-    case 'authorizeUrl':
     case 'frontendCallbackUri':
       return resolvedChannel === 'web';
+    case 'authorizeUrl':
+      return resolvedChannel === 'web' && provider !== 'oidc';
     case 'tokenUrl':
-      return true;
+      return provider !== 'oidc';
     case 'userinfoUrl':
       return resolvedChannel === 'mini' || provider === 'github';
     case 'configJson':
-      return resolvedChannel === 'mini';
+      return resolvedChannel === 'mini' || provider === 'oidc';
     default:
       return false;
   }
@@ -170,6 +173,18 @@ export function buildFieldGroups(
     return [
       basic,
       { key: 'mini', title: '小程序端点', fields: ['userinfoUrl', 'tokenUrl', 'configJson'] },
+    ];
+  }
+
+  if (provider === 'oidc') {
+    return [
+      basic,
+      {
+        key: 'callback',
+        title: '授权与回调',
+        fields: ['redirectUri', 'scope', 'frontendCallbackUri'],
+      },
+      { key: 'oidc', title: 'OIDC 配置', fields: ['configJson'] },
     ];
   }
 
@@ -203,8 +218,10 @@ export function isFieldRequired(key: OAuthProviderFieldKey, context: OAuthProvid
       return context.providerId === 'wechat' && context.channel === 'web';
     case 'tokenUrl':
     case 'userinfoUrl':
-    case 'configJson':
       return context.providerId === 'wechat' && context.channel === 'mini';
+    case 'configJson':
+      return (context.providerId === 'wechat' && context.channel === 'mini')
+        || context.providerId === 'oidc';
     default:
       return false;
   }
@@ -231,7 +248,9 @@ export function requiredMessage(key: OAuthProviderFieldKey, context: OAuthProvid
     case 'tokenUrl':
       return context.channel === 'mini' ? '启用后必须填写接口调用凭证地址' : '启用后必须填写 Token 地址';
     case 'configJson':
-      return '启用后必须填写手机号接口地址';
+      return context.providerId === 'oidc'
+        ? '启用后必须填写包含 issuer 的 OIDC 配置'
+        : '启用后必须填写手机号接口地址';
     default:
       return '该字段为必填项';
   }
@@ -249,7 +268,14 @@ export function buildFieldRules(
     rules.push({ required: true, whitespace: true, message: requiredMessage(key, options) });
   }
 
-  if (ABSOLUTE_URL_FIELDS.has(key)) {
+  if (key === 'configJson' && options.providerId === 'oidc') {
+    rules.push({
+      validator: (_rule, value) => {
+        const message = validateOidcConfigJson(value);
+        return message ? Promise.reject(new Error(message)) : Promise.resolve();
+      },
+    });
+  } else if (ABSOLUTE_URL_FIELDS.has(key)) {
     rules.push(absoluteUrlRule());
   } else if (key === 'frontendCallbackUri') {
     rules.push(frontendCallbackUriRule());
@@ -292,19 +318,75 @@ export function validateFrontendCallbackUri(value: string): string | null {
   return INVALID_FRONTEND_CALLBACK_MESSAGE;
 }
 
+const OIDC_CONFIG_FIELDS = new Set(['issuer', 'allowedGroups', 'allowedAlgorithms', 'tokenAuthMethod']);
+const OIDC_ALGORITHMS = new Set(['RS256', 'RS384', 'RS512', 'ES256', 'ES384', 'ES512']);
+const OIDC_TOKEN_AUTH_METHODS = new Set(['client_secret_basic', 'client_secret_post']);
+
+/** 前端预检与后端 OidcProviderConfig 的边界一致，最终仍由服务端严格解析。 */
+export function validateOidcConfigJson(value: unknown): string | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    return 'OIDC 配置必须是有效的 JSON 对象';
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return 'OIDC 配置必须是 JSON 对象';
+  }
+  const config = parsed as Record<string, unknown>;
+  if (Object.keys(config).some((key) => !OIDC_CONFIG_FIELDS.has(key))) {
+    return 'OIDC 配置包含不支持的字段';
+  }
+  if (typeof config.issuer !== 'string' || !config.issuer.trim()) {
+    return 'OIDC 配置必须包含 issuer';
+  }
+  const issuer = config.issuer.trim();
+  try {
+    const url = new URL(issuer);
+    if (issuer.length > 255 || url.protocol !== 'https:' || !url.hostname
+      || url.username || url.password || url.search || url.hash) {
+      return 'OIDC issuer 必须是不带查询参数的 HTTPS 地址';
+    }
+  } catch {
+    return 'OIDC issuer 必须是不带查询参数的 HTTPS 地址';
+  }
+  for (const key of ['allowedGroups', 'allowedAlgorithms']) {
+    const list = config[key];
+    if (list === undefined) continue;
+    if (!Array.isArray(list) || list.length > 100
+      || list.some((item) => typeof item !== 'string' || !item.trim() || item.length > 255)) {
+      return `OIDC ${key} 必须是字符串数组`;
+    }
+  }
+  if (config.allowedAlgorithms !== undefined) {
+    const algorithms = config.allowedAlgorithms as string[];
+    if (algorithms.some((item) => !OIDC_ALGORITHMS.has(item.trim().toUpperCase()))) {
+      return 'OIDC allowedAlgorithms 包含不支持的签名算法';
+    }
+  }
+  if (config.tokenAuthMethod !== undefined
+    && (typeof config.tokenAuthMethod !== 'string'
+      || !OIDC_TOKEN_AUTH_METHODS.has(config.tokenAuthMethod.trim()))) {
+    return 'OIDC tokenAuthMethod 仅支持 client_secret_basic 或 client_secret_post';
+  }
+  return null;
+}
+
 /** 字段说明与示例：短说明进 tooltip，示例进 placeholder，密钥类提示进 extra。 */
 export function getFieldMeta(
   key: OAuthProviderFieldKey,
   context: Pick<OAuthProviderFormContext, 'providerId' | 'channel' | 'hasStoredSecret'>,
 ): OAuthProviderFieldMeta {
   const github = context.providerId === 'github';
+  const oidc = context.providerId === 'oidc';
   const mini = context.channel === 'mini';
 
   switch (key) {
     case 'providerId':
       return {
         label: 'Provider',
-        tooltip: '第三方登录提供方。GitHub 只支持 Web；微信支持 Web 与小程序，小程序使用独立凭据。',
+        tooltip: '第三方登录提供方。GitHub 与企业 OIDC 只支持 Web；微信支持 Web 与小程序，小程序使用独立凭据。',
         placeholder: '请选择 Provider',
       };
     case 'channel':
@@ -320,11 +402,13 @@ export function getFieldMeta(
         extra: '停用后覆盖 YAML 默认配置',
       };
     case 'clientId':
-      return github
+      return github || oidc
         ? {
             label: 'Client ID',
-            tooltip: 'GitHub OAuth App 的 Client ID，用于拼装授权页地址。',
-            placeholder: '如 Iv1.1a2b3c4d5e6f7g8h',
+            tooltip: oidc
+              ? 'OIDC 应用的 Client ID，由身份提供商分配。'
+              : 'GitHub OAuth App 的 Client ID，用于拼装授权页地址。',
+            placeholder: oidc ? '由 OIDC 身份提供商提供' : '如 Iv1.1a2b3c4d5e6f7g8h',
           }
         : {
             label: 'AppID',
@@ -332,7 +416,7 @@ export function getFieldMeta(
             placeholder: '如 wx1234567890abcdef',
           };
     case 'clientSecret': {
-      const secretLabel = github ? 'Client Secret' : 'AppSecret';
+      const secretLabel = github || oidc ? 'Client Secret' : 'AppSecret';
       return {
         label: secretLabel,
         tooltip: `${secretLabel} 只用于服务端换取令牌，前端不参与、接口不回显。`,
@@ -345,15 +429,25 @@ export function getFieldMeta(
     case 'redirectUri':
       return {
         label: 'OAuth 回调地址',
-        tooltip: github
-          ? '必须与 GitHub OAuth App 后台的 Authorization callback URL 完全一致，否则授权会被拒绝。'
-          : '微信开放平台网站应用的授权回调地址，域名需与后台配置的授权回调域一致。',
+        tooltip: oidc
+          ? '必须与 OIDC 身份提供商登记的 Redirect URI 完全一致，默认使用 /api/auth/oidc/callback。'
+          : github
+            ? '必须与 GitHub OAuth App 后台的 Authorization callback URL 完全一致，否则授权会被拒绝。'
+            : '微信开放平台网站应用的授权回调地址，域名需与后台配置的授权回调域一致。',
         placeholder: github
           ? '如 https://api.example.com/api/auth/github/callback'
-          : '如 https://api.example.com/api/auth/wechat/web/callback',
+          : oidc
+            ? '如 https://api.example.com/api/auth/oidc/callback'
+            : '如 https://api.example.com/api/auth/wechat/web/callback',
       };
     case 'scope':
-      return github
+      return oidc
+        ? {
+            label: 'Scope',
+            tooltip: '空格分隔的 OIDC Scope，openid 会始终附加；留空沿用 profile email。',
+            placeholder: '如 profile email',
+          }
+        : github
         ? {
             label: 'Scope',
             tooltip: '向 GitHub 申请的权限范围，留空沿用默认值 read:user user:email。',
@@ -401,6 +495,14 @@ export function getFieldMeta(
         placeholder: 'https://api.github.com/user',
       };
     case 'configJson':
+      if (oidc) {
+        return {
+          label: 'OIDC 配置（JSON）',
+          tooltip: 'issuer 必须为 HTTPS；allowedGroups 用于限定可登录的组；allowedAlgorithms 默认 RS256,ES256；tokenAuthMethod 默认 client_secret_basic。',
+          placeholder: '{"issuer":"https://idp.example.com","allowedGroups":["nebula-users"],"allowedAlgorithms":["RS256"],"tokenAuthMethod":"client_secret_basic"}',
+          extra: '仅支持 issuer / allowedGroups / allowedAlgorithms / tokenAuthMethod 字段',
+        };
+      }
       return {
         label: '手机号接口地址',
         tooltip: '微信小程序获取手机号的接口地址；字段名沿用 configJson 以兼容历史配置。',
@@ -411,7 +513,7 @@ export function getFieldMeta(
       return {
         label: '前端承接页',
         tooltip: '登录成功后浏览器跳转的前端页面，只填本站相对路径（以 / 开头），留空沿用默认值。',
-        placeholder: github ? '/login/github-callback' : '/login/wechat-callback',
+        placeholder: oidc ? '/login/oidc-callback' : github ? '/login/github-callback' : '/login/wechat-callback',
       };
     default:
       return { label: String(key), tooltip: '' };
@@ -451,7 +553,9 @@ export function toFormValues(row?: TenantOAuth2Provider | null): OAuthProviderFo
     };
   }
 
-  const providerId: TenantOAuth2ProviderId = row.providerId?.trim().toLowerCase() === 'wechat' ? 'wechat' : 'github';
+  const rawProviderId = row.providerId?.trim().toLowerCase();
+  const providerId: TenantOAuth2ProviderId = rawProviderId === 'wechat' || rawProviderId === 'oidc'
+    ? rawProviderId : 'github';
   return {
     providerId,
     channel: normalizeChannelForProvider(providerId, row.channel),

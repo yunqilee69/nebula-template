@@ -19,6 +19,7 @@ import { profileStorageService } from './profile-storage-service';
 import { LoginRecordsCard, OAuth2BindingsCard, PasswordCard } from './section-cards';
 import type { PasswordFormValues } from './section-cards';
 import { PlatformAccountPanel } from './platform-account';
+import { AssociationPanel } from './association-panel';
 
 /** 保存个人资料时与头像相关的临时状态。 */
 interface ProfileSaveOptions {
@@ -286,6 +287,8 @@ export function ProfileInfoPage({ service: serviceProp, uploadAvatar }: ProfileI
       />
 
       <PasswordCard form={passwordForm} saving={passwordSaving} onSubmit={submitPassword} />
+
+      <AssociationPanel />
 
       <OAuth2BindingsCard
         bindings={bindings}

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { clearAuthTokens, getStoredAccessToken, getStoredRefreshToken, getStoredTenantCode, saveAuthTokens } from './token-session';
+import { captureAuthTokenSnapshot, clearAuthTokens, clearAuthTokensIfCurrent, getStoredAccessToken, getStoredRefreshToken, getStoredTenantCode, saveAuthTokens } from './token-session';
 import type { GitHubLoginStatusResp, LoginResp } from '@/types/auth';
 
 describe('token session storage', () => {
@@ -20,6 +20,22 @@ describe('token session storage', () => {
 
     expect(getStoredAccessToken()).toBe('access-token');
     expect(getStoredRefreshToken()).toBe('refresh-token');
+  });
+
+  it.each(['ACCOUNT_ONLY', 'TENANT_SELECTION', 'PLATFORM_SESSION', 'unknown'])
+    ('does not store credentials from %s login results', (flowStatus) => {
+      saveAuthTokens({ accessToken: 'restricted-access', refreshToken: 'restricted-refresh', flowStatus });
+
+      expect(getStoredAccessToken()).toBeNull();
+      expect(getStoredRefreshToken()).toBeNull();
+    });
+
+  it('rejects a restricted outer flow and an incomplete tagged session', () => {
+    saveAuthTokens({ flowStatus: 'ACCOUNT_ONLY', data: { accessToken: 'restricted', refreshToken: 'restricted' } });
+    saveAuthTokens({ loginResult: { flowStatus: 'SESSION', accessToken: 'incomplete' } });
+
+    expect(getStoredAccessToken()).toBeNull();
+    expect(getStoredRefreshToken()).toBeNull();
   });
 
   it('stores the tenant code returned by tenant login', () => {
@@ -47,6 +63,27 @@ describe('token session storage', () => {
     expect(getStoredAccessToken()).toBeNull();
     expect(getStoredRefreshToken()).toBeNull();
     expect(getStoredTenantCode()).toBeNull();
+  });
+
+  it('only clears the token session captured by the failing login', () => {
+    saveAuthTokens({ accessToken: 'old-access', refreshToken: 'old-refresh', tenantCode: 'old-tenant' });
+    const oldSession = captureAuthTokenSnapshot();
+
+    saveAuthTokens({ accessToken: 'new-access', refreshToken: 'new-refresh', tenantCode: 'new-tenant' });
+
+    expect(clearAuthTokensIfCurrent(oldSession)).toBe(false);
+    expect(getStoredAccessToken()).toBe('new-access');
+    expect(getStoredRefreshToken()).toBe('new-refresh');
+    expect(getStoredTenantCode()).toBe('new-tenant');
+  });
+
+  it('clears the captured token session when it still owns storage', () => {
+    saveAuthTokens({ accessToken: 'owned-access', refreshToken: 'owned-refresh' });
+    const ownedSession = captureAuthTokenSnapshot();
+
+    expect(clearAuthTokensIfCurrent(ownedSession)).toBe(true);
+    expect(getStoredAccessToken()).toBeNull();
+    expect(getStoredRefreshToken()).toBeNull();
   });
 
   it('stores tokens in session storage when auto login is disabled', () => {

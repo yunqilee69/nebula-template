@@ -53,3 +53,61 @@ test('TokenSessionTest.testSaveRejectsMissingTokens', async () => {
   assert.equal(await manager.save({ accessToken: 'a', refreshToken: '' } as LoginResp), null);
   assert.equal(manager.getAccessToken(), null);
 });
+
+test('TokenSessionTest.clearIfAccessToken preserves a newer committed session', async () => {
+  const manager = createSessionManager(createInMemoryTokenStorage());
+  await manager.save(loginResp({ accessToken: 'old-access', refreshToken: 'old-refresh' }));
+  await manager.save(loginResp({ accessToken: 'new-access', refreshToken: 'new-refresh' }));
+
+  assert.equal(await manager.clearIfAccessToken('old-access'), false);
+  assert.equal(manager.getAccessToken(), 'new-access');
+});
+
+test('TokenSessionTest.clearIfAccessToken clears only its matching session', async () => {
+  const manager = createSessionManager(createInMemoryTokenStorage());
+  await manager.save(loginResp({ accessToken: 'old-access', refreshToken: 'old-refresh' }));
+
+  assert.equal(await manager.clearIfAccessToken('old-access'), true);
+  assert.equal(manager.get(), null);
+});
+
+test('TokenSessionTest.saveIfRefreshToken cannot overwrite a newer login', async () => {
+  const manager = createSessionManager(createInMemoryTokenStorage());
+  await manager.save(loginResp({ accessToken: 'old-access', refreshToken: 'old-refresh' }));
+  await manager.save(loginResp({ accessToken: 'new-login', refreshToken: 'new-refresh' }));
+
+  const refreshed = await manager.saveIfRefreshToken(
+    loginResp({ accessToken: 'stale-refresh', refreshToken: 'stale-refresh-token' }),
+    'old-refresh',
+  );
+  assert.equal(refreshed, null);
+  assert.equal(manager.getAccessToken(), 'new-login');
+});
+
+test('TokenSessionTest.restore cannot repopulate memory after an overlapping clear', async () => {
+  const storage = createInMemoryTokenStorage();
+  const seed = createSessionManager(storage);
+  await seed.save(loginResp({ accessToken: 'old-access', refreshToken: 'old-refresh' }));
+  const originalGet = storage.getItem.bind(storage);
+  let releaseRead: (() => void) | undefined;
+  let readStarted: (() => void) | undefined;
+  const started = new Promise<void>((resolve) => { readStarted = resolve; });
+  const delayedStorage = {
+    ...storage,
+    async getItem(key: string) {
+      const snapshot = await originalGet(key);
+      readStarted?.();
+      await new Promise<void>((resolve) => { releaseRead = resolve; });
+      return snapshot;
+    },
+  };
+  const manager = createSessionManager(delayedStorage);
+  const restore = manager.restore();
+  await started;
+  const clear = manager.clear();
+  releaseRead?.();
+  await Promise.all([restore, clear]);
+
+  assert.equal(manager.get(), null);
+  assert.equal(await originalGet('nebula.mobile.token-session'), null);
+});

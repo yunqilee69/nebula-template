@@ -11,6 +11,7 @@ import {
   toFormValues,
   toUpsertRequest,
   validateFrontendCallbackUri,
+  validateOidcConfigJson,
   type OAuthProviderFieldKey,
   type OAuthProviderFormContext,
 } from './oauth-provider-form-helpers';
@@ -192,5 +193,76 @@ describe('oauth provider form helpers', () => {
       configJson: 'https://api.weixin.qq.com/wxa/business/getuserphonenumber',
     });
     expect(toFormValues(null)).toEqual({ providerId: 'github', channel: 'web', enabled: true, clientSecret: '' });
+  });
+
+  it('models OIDC as a Web-only provider with JSON policy and no manual endpoint overrides', () => {
+    expect(channelOptions('oidc')).toEqual([{ label: 'Web', value: 'web' }]);
+    expect(isFieldVisible('authorizeUrl', 'oidc', 'web')).toBe(false);
+    expect(isFieldVisible('tokenUrl', 'oidc', 'web')).toBe(false);
+    expect(isFieldVisible('userinfoUrl', 'oidc', 'web')).toBe(false);
+    expect(isFieldVisible('configJson', 'oidc', 'web')).toBe(true);
+    expect(isFieldVisible('redirectUri', 'oidc', 'web')).toBe(true);
+    const context = createContext({ providerId: 'oidc' });
+    expect(isFieldRequired('configJson', context)).toBe(true);
+    expect(isFieldRequired('configJson', { ...context, enabled: false })).toBe(false);
+  });
+
+  it('validates the OIDC JSON policy boundary before submitting it', async () => {
+    const valid = '{"issuer":"https://idp.example.com","allowedGroups":["nebula-users"],"allowedAlgorithms":["RS256"],"tokenAuthMethod":"client_secret_basic"}';
+    const context = createContext({ providerId: 'oidc' });
+    await expect(runValidators('configJson', valid, context)).resolves.toBeUndefined();
+    expect(validateOidcConfigJson(valid)).toBeNull();
+    expect(validateOidcConfigJson('{not-json')).not.toBeNull();
+    expect(validateOidcConfigJson('{"issuer":"http://idp.example.com"}')).not.toBeNull();
+    expect(validateOidcConfigJson('{"issuer":"https://idp.example.com?x=1"}')).not.toBeNull();
+    expect(validateOidcConfigJson('{"issuer":"https://idp.example.com","allowedAlgorithms":["HS256"]}')).not.toBeNull();
+    expect(validateOidcConfigJson('{"issuer":"https://idp.example.com","extra":true}')).not.toBeNull();
+    await expect(runValidators('configJson', '{"issuer":"http://idp.example.com"}', context)).rejects.toThrow('HTTPS');
+  });
+
+  it('round-trips an OIDC row and keeps its JSON policy in the upsert request', () => {
+    const configJson = '{"issuer":"https://idp.example.com"}';
+    const row: TenantOAuth2Provider = {
+      id: 'cfg-oidc',
+      tenantId: 'tenant-1',
+      providerId: 'oidc',
+      channel: 'WEB',
+      enabled: true,
+      credentialComplete: true,
+      missingFields: [],
+      clientId: 'oidc-client',
+      hasClientSecret: true,
+      redirectUri: 'https://api.example.com/api/auth/oidc/callback',
+      frontendCallbackUri: '/login/oidc-callback',
+      scope: 'profile email',
+      configJson,
+    };
+
+    expect(toFormValues(row)).toMatchObject({
+      providerId: 'oidc',
+      channel: 'web',
+      redirectUri: 'https://api.example.com/api/auth/oidc/callback',
+      configJson,
+      clientSecret: '',
+    });
+    expect(toUpsertRequest({
+      providerId: 'oidc',
+      channel: 'web',
+      enabled: true,
+      clientId: 'oidc-client',
+      clientSecret: ' oidc-secret ',
+      redirectUri: 'https://api.example.com/api/auth/oidc/callback',
+      frontendCallbackUri: '/login/oidc-callback',
+      configJson,
+    })).toEqual({
+      providerId: 'oidc',
+      channel: 'web',
+      enabled: true,
+      clientId: 'oidc-client',
+      clientSecret: 'oidc-secret',
+      redirectUri: 'https://api.example.com/api/auth/oidc/callback',
+      frontendCallbackUri: '/login/oidc-callback',
+      configJson,
+    });
   });
 });

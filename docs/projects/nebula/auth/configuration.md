@@ -386,6 +386,29 @@ else:
 
 **它表达的是「记录自身是否完整」，不代表运行时可用性。** 运行时可用性还要叠加 §3.6 的两道系统参数门：记录完整但 `login.oauth2.enabled` 或 `login.oauth2.provider.wechat.enabled` 为 `false` 时，渠道依然不可用。反过来，`credentialComplete=false` 时渠道一定不可用（单租户有记录即不回退 YAML，多租户本就不回退）。因此「登录与安全」页的「凭据状态」列反映的只是记录侧问题：显示「完整」不代表渠道一定可用（还要看两道系统参数门），显示「不可用」则渠道一定不可用。
 
+### 3.8 企业 OIDC 登录
+
+企业 OIDC 使用 providerId `oidc`，只支持 `WEB` 渠道，只解析目标企业自己拥有的 `auth_tenant_oauth2_provider` 记录（`scope=ENTERPRISE`）。`scope=PLATFORM` 的 OIDC 请求在配置解析前直接拒绝；平台作用域的登录初始化也永远不展示 OIDC 入口。OAuth 发起前必须已有明确目标企业，裸域/空上下文不会用平台配置或其它企业配置兜底。
+
+| 配置位置 | 内容 |
+|---|---|
+| `auth_tenant_oauth2_provider`（`provider_id=oidc`, `channel=WEB`） | `enabled`、`client_id`、`client_secret_cipher`、`redirect_uri`（登记的 `/api/auth/oidc/callback`）、`frontend_callback_uri`（默认 `/login/oidc-callback`，站内相对路径）、`scope`（可空，默认 `profile email`，自动包含 `openid`）、`config_json`（必填） |
+| `config_json` | 严格 JSON，只接受 `issuer`、`allowedGroups`、`allowedAlgorithms`、`tokenAuthMethod`，拒绝未知字段 |
+| `issuer` | 必填 HTTPS URL，不能带 query/fragment；发现文档从 `<issuer>/.well-known/openid-configuration` 读取，并验证发现结果中的 issuer 与登记值**精确相等** |
+| `allowedGroups` | 可选字符串数组；非空时 ID Token（必要时 UserInfo）的组声明必须命中才允许准入。组只作准入，不映射 Nebula 角色或管理权限 |
+| `allowedAlgorithms` | 可选；默认 `RS256`、`ES256`，只允许 `RS256/RS384/RS512/ES256/ES384/ES512`，拒绝 `none`、HMAC 或未登记算法 |
+| `tokenAuthMethod` | 可选，默认 `client_secret_basic`，只允许 `client_secret_basic` / `client_secret_post` |
+
+运行时系统开关为 `login.oauth2.enabled`（总开关）和 `login.oauth2.provider.oidc.enabled`（默认 `false`，由 PostgreSQL/MySQL 初始化 SQL 种子提供）。`GET /api/auth/get-auth-config` 的 `oidcEnabled` 只在真实企业上下文、总开关与 OIDC 开关同时开启、注册器存在 `oidc` provider，且该企业存在完整启用的 OIDC 配置时为 `true`；平台作用域、空上下文和缺少企业配置均为 `false`。同一布尔由 `AuthInitDto`/`AuthInitResp` 与 `/api/frontend/init` 的 `loginConfig`（`FrontendLoginConfigResp`）下发，SDK 登录配置类型同步声明该字段；它只是 Web 企业 OIDC 入口开关，不代表平台 OIDC 或匿名 Provider 发现能力。
+
+企业 GitHub/微信 Web 登录使用同一目标企业的 `auth_tenant_oauth2_provider` 配置（`provider_id=github`/`wechat`，`channel=WEB`）。`AuthInitDto`/`AuthInitResp` 与 `/api/frontend/init` 的 `loginConfig` 下发 `enterpriseGithubEnabled` 与 `enterpriseWechatWebEnabled`（SDK 类型同步）：仅在真实非平台企业上下文、`login.oauth2.enabled` 开启、对应 provider 系统开关与注册器可用且企业自有 `WEB` 配置完整时为 `true`；配置缺失或停用不回退平台配置，平台作用域始终为 `false`。Web 登录页按这两个布尔值展示独立的「企业 GitHub」「企业微信扫码」入口，并以 `scope=ENTERPRISE` 发起 prepare；原有平台 GitHub/微信按钮继续使用 `PLATFORM`。这两个字段只控制入口可见性，不包含任何凭据；当前只有自动化测试，真实 OAuth 提供商、隔离端到端与浏览器验收尚未完成。
+
+协议适配器由 `nebula-auth-oauth2-provider-oidc` 自动配置装配（`OidcOAuth2AutoConfiguration`）。授权请求使用 PKCE 和一次性 nonce；回调只接受登记回调地址与 `state` 中的配置 ID/版本/客户端/回跳；`id_token` 校验签发方、受众、时效、nonce、签名算法与 JWKS（含一次密钥轮换刷新），配置了 UserInfo 时还要求 UserInfo 主体与已验证明的 ID Token 主体一致。不保存 Provider access token 作 Nebula 会话。首次企业内登录沿用企业 OAuth 的显式邀请/`selfRegistrationAllowed` 策略，不按邮箱域赋权。
+
+登录 API：`POST /api/auth/oidc/redirect/prepare`（`scope=ENTERPRISE`、可选 `tenantCode`、`redirectAfterLogin`）、`GET /api/auth/oidc/status`（`loginId` 与独立 `X-OAuth2-Poll-Token`）、`POST /api/auth/oidc/callback`（`code`、`state`）、`GET /api/auth/oidc/callback`（IdP 302 后转到前端 `/login/oidc-callback?loginId=...&error=...`）。这三个 OIDC 路径已在 `AuthProperties` 固定匿名名单与 `TenantContextFilter` 中登记，以便未登录时完成授权和轮询；回调与状态仍严格校验一次性票据和 poll token。
+
+**未验收边界**：当前证据是协议适配器、配置解析、登录编排、Controller 与 Web 组件的模拟/单元测试；没有真实 HTTP mock IdP、隔离 PostgreSQL/Redis 端到端 OIDC 登录或真实 IdP 验收。组同步、Provider 令牌存储、角色映射和 SAML 均未实现。
+
 ---
 
 ## 4. 动态登录参数（参数中心 `login.*` / `auth.login.*`）
@@ -437,6 +460,7 @@ else:
 | `login.oauth2.default-org-id` | 自助注册建号绑定的默认组织 ID（组织须已存在，否则建号失败，并以「主组织」写入）；留空则不绑定组织。键名说明同上 |
 | `login.oauth2.provider.github.enabled` | 是否启用 GitHub 登录 |
 | `login.oauth2.provider.wechat.enabled` | 是否启用微信登录（小程序 + 扫码共用） |
+| `login.oauth2.provider.oidc.enabled` | 是否启用企业 OIDC 登录（默认 `false`；仍要求目标企业存在完整启用的 OIDC 配置） |
 
 说明：
 

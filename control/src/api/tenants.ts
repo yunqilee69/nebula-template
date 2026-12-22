@@ -27,11 +27,6 @@ export interface TenantProfilePayload {
 export interface CreateTenantPayload extends TenantProfilePayload {
   code: string;
   subdomain?: string;
-  adminUsername?: string;
-  adminPassword?: string;
-  adminNickname?: string;
-  adminEmail?: string;
-  adminPhone?: string;
 }
 
 export interface UpdateTenantPayload extends Partial<TenantProfilePayload> {

@@ -264,6 +264,25 @@ describe('createNebulaRouter backend menus', () => {
     expect(screen.queryByRole('menuitem', { name: /登录/ })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['/reports?tab=mine#chart', '/reports?tab=mine#chart'],
+    ['//other.example/reports', '/'],
+    ['/login/tenant-selection#selectionTicket=secret', '/'],
+    ['/\\other.example/reports', '/'],
+  ])('replaces a legacy login URL with only the safe destination (%s)', async (redirect, expected) => {
+    const previousLength = window.history.length;
+    window.history.pushState({}, '', `/login/unified?redirect=${encodeURIComponent(redirect)}&ticket=unused#ignored`);
+    const router = createNebulaRouter({ routes: [] });
+    renderWithAnonymousAuth(router);
+
+    expect(await screen.findByText('暂无可用登录方式')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/login');
+    expect(new URLSearchParams(window.location.search).get('redirect')).toBe(expected);
+    expect(window.location.search).not.toContain('ticket=unused');
+    expect(window.location.hash).toBe('');
+    expect(window.history.length).toBe(previousLength + 1);
+  });
+
   it('renders the built-in GitHub callback route as an unauthenticated full page', async () => {
     window.history.pushState({}, '', '/login/github-callback?error=expired_state');
 

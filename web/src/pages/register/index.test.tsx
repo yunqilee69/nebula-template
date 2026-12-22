@@ -72,13 +72,13 @@ function renderRegisterPage(overrides: { authService?: AuthService; onRegisterSu
 }
 
 describe('RegisterPage', () => {
-  it('registers linked platform identity and requires verified optional contact codes', async () => {
+  it('registers a global identity in single-tenant mode and requires verified optional contact codes', async () => {
     const user = userEvent.setup();
     const register = vi.fn().mockResolvedValue('user-1');
     const sendPersonPhoneCode = vi.fn().mockResolvedValue(undefined);
     const sendPersonEmailCode = vi.fn().mockResolvedValue(undefined);
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue({ ...defaultConfig, tenantEnabled: true }),
+      getAuthConfig: vi.fn().mockResolvedValue(defaultConfig),
       register,
       sendPersonPhoneCode,
       sendPersonEmailCode,
@@ -86,13 +86,10 @@ describe('RegisterPage', () => {
 
     renderRegisterPage({ authService });
 
-    await user.type(await screen.findByLabelText('用户名'), 'tenant-alice');
-    await user.type(screen.getByLabelText('密码'), 'tenant-password');
-    await user.type(screen.getByLabelText('确认密码'), 'tenant-password');
-    await user.type(screen.getByLabelText('个人身份用户名'), 'alice');
-    await user.type(screen.getByLabelText('个人身份显示名称'), 'Alice');
-    await user.type(screen.getByLabelText('个人身份密码'), 'platform-password');
-    await user.type(screen.getByLabelText('确认个人身份密码'), 'platform-password');
+    await user.type(await screen.findByLabelText('全局用户名'), 'alice');
+    await user.type(screen.getByLabelText('全局显示名称'), 'Alice');
+    await user.type(screen.getByLabelText('全局密码'), 'platform-password');
+    await user.type(screen.getByLabelText('确认全局密码'), 'platform-password');
     await user.type(screen.getByLabelText('个人手机号'), '13800000000');
     await user.click(screen.getByRole('button', { name: '发送个人手机验证码' }));
     await waitFor(() => expect(sendPersonPhoneCode).toHaveBeenCalledWith({
@@ -115,8 +112,6 @@ describe('RegisterPage', () => {
     await user.click(screen.getByRole('button', { name: /注\s*册/ }));
 
     await waitFor(() => expect(register).toHaveBeenCalledWith({
-      username: 'tenant-alice',
-      password: 'tenant-password',
       platformUsername: 'alice',
       platformDisplayName: 'Alice',
       platformPassword: 'platform-password',
@@ -128,15 +123,16 @@ describe('RegisterPage', () => {
   });
 
   it.each([
-    ['shorter than the tenant minimum', 'short'],
-    ['longer than the tenant maximum', 'platform-password-over-limit'],
-  ])('does not apply tenant password bounds to a platform password %s', async (_description, platformPassword) => {
+    ['shorter than the legacy tenant minimum', 'short'],
+    ['longer than the legacy tenant maximum', 'platform-password-over-limit'],
+  ])('does not apply legacy tenant password bounds to a global password %s', async (_description, platformPassword) => {
     const user = userEvent.setup();
     const register = vi.fn().mockResolvedValue('user-1');
     const authService = createMockAuthService({
       getAuthConfig: vi.fn().mockResolvedValue({
         ...defaultConfig,
         tenantEnabled: true,
+        lockedTenantCode: 'acme',
         usernamePasswordMinLength: 8,
         usernamePasswordMaxLength: 12,
       }),
@@ -145,18 +141,13 @@ describe('RegisterPage', () => {
 
     renderRegisterPage({ authService });
 
-    await user.type(await screen.findByLabelText('用户名'), 'tenant-alice');
-    await user.type(screen.getByLabelText('密码'), 'tenant-pass');
-    await user.type(screen.getByLabelText('确认密码'), 'tenant-pass');
-    await user.type(screen.getByLabelText('个人身份用户名'), 'alice');
-    await user.type(screen.getByLabelText('个人身份显示名称'), 'Alice');
-    await user.type(screen.getByLabelText('个人身份密码'), platformPassword);
-    await user.type(screen.getByLabelText('确认个人身份密码'), platformPassword);
+    await user.type(await screen.findByLabelText('全局用户名'), 'alice');
+    await user.type(screen.getByLabelText('全局显示名称'), 'Alice');
+    await user.type(screen.getByLabelText('全局密码'), platformPassword);
+    await user.type(screen.getByLabelText('确认全局密码'), platformPassword);
     await user.click(screen.getByRole('button', { name: /注\s*册/ }));
 
     await waitFor(() => expect(register).toHaveBeenCalledWith(expect.objectContaining({
-      username: 'tenant-alice',
-      password: 'tenant-pass',
       platformUsername: 'alice',
       platformDisplayName: 'Alice',
       platformPassword,
@@ -207,19 +198,36 @@ describe('RegisterPage', () => {
     expect(screen.queryByText(/internal host/i)).not.toBeInTheDocument();
   });
 
-  it('lets the user replace an unknown tenant code before registering', async () => {
+  it('requires and validates a target company before showing the form on the bare host', async () => {
     const user = userEvent.setup();
+    const register = vi.fn().mockResolvedValue('member-1');
+    const sendPersonEmailCode = vi.fn().mockResolvedValue(undefined);
     const getAuthConfig = vi.fn()
-      .mockRejectedValueOnce(new NebulaBusinessError('auth.19002', '租户不存在'))
-      .mockResolvedValueOnce(defaultConfig);
+      .mockResolvedValueOnce({ ...defaultConfig, tenantEnabled: true })
+      .mockResolvedValueOnce({ ...defaultConfig, tenantEnabled: true });
 
     try {
-      renderRegisterPage({ authService: createMockAuthService({ getAuthConfig }) });
+      renderRegisterPage({ authService: createMockAuthService({ getAuthConfig, register, sendPersonEmailCode }) });
 
-      await user.type(await screen.findByLabelText('企业代码'), 'acme');
+      const tenantCodeInput = await screen.findByLabelText('企业代码');
+      expect(screen.queryByLabelText('全局用户名')).not.toBeInTheDocument();
+      await user.type(tenantCodeInput, 'acme');
       await user.click(screen.getByRole('button', { name: '进入企业' }));
 
-      expect(await screen.findByLabelText('用户名')).toBeInTheDocument();
+      expect(await screen.findByLabelText('全局用户名')).toBeInTheDocument();
+      expect(getAuthConfig).toHaveBeenLastCalledWith('acme');
+      await user.type(screen.getByLabelText('全局用户名'), 'alice');
+      await user.type(screen.getByLabelText('全局显示名称'), 'Alice');
+      await user.type(screen.getByLabelText('全局密码'), 'person-secret');
+      await user.type(screen.getByLabelText('确认全局密码'), 'person-secret');
+      await user.type(screen.getByLabelText('个人邮箱'), 'alice@example.com');
+      await user.click(screen.getByRole('button', { name: '发送个人邮箱验证码' }));
+      expect(sendPersonEmailCode).toHaveBeenCalledWith({
+        tenantCode: 'acme', email: 'alice@example.com', purpose: 'REGISTER_CONTACT',
+      });
+      await user.type(screen.getByLabelText('个人邮箱验证码'), '654321');
+      await user.click(screen.getByRole('button', { name: /注\s*册/ }));
+      await waitFor(() => expect(register).toHaveBeenCalledWith(expect.objectContaining({ tenantCode: 'acme' })));
     } finally {
       clearTenantCode();
     }
@@ -233,7 +241,7 @@ describe('RegisterPage', () => {
     expect(screen.queryByLabelText('企业代码')).not.toBeInTheDocument();
   });
 
-  it('validates confirm password mismatch', async () => {
+  it('validates global password confirmation mismatch', async () => {
     const user = userEvent.setup();
     const authService = createMockAuthService({
       getAuthConfig: vi.fn().mockResolvedValue(defaultConfig),
@@ -242,20 +250,21 @@ describe('RegisterPage', () => {
     renderRegisterPage({ authService });
 
     await waitFor(() => {
-      expect(screen.getByLabelText('用户名')).toBeInTheDocument();
+      expect(screen.getByLabelText('全局用户名')).toBeInTheDocument();
     });
 
-    await user.type(screen.getByLabelText('用户名'), 'newuser');
-    await user.type(screen.getByLabelText('密码'), 'password123');
-    await user.type(screen.getByLabelText('确认密码'), 'different456');
+    await user.type(screen.getByLabelText('全局用户名'), 'newuser');
+    await user.type(screen.getByLabelText('全局显示名称'), 'New User');
+    await user.type(screen.getByLabelText('全局密码'), 'password123');
+    await user.type(screen.getByLabelText('确认全局密码'), 'different456');
     await user.click(screen.getByRole('button', { name: /注\s*册/ }));
 
     await waitFor(() => {
-      expect(screen.getByText(/两次密码不一致/i)).toBeInTheDocument();
+      expect(screen.getByText('两次个人身份密码不一致')).toBeInTheDocument();
     });
   });
 
-  it('calls authService.register without confirmPassword and onRegisterSuccess after success', async () => {
+  it('calls authService.register with global credentials and onRegisterSuccess after success', async () => {
     const user = userEvent.setup();
     const authService = createMockAuthService({
       getAuthConfig: vi.fn().mockResolvedValue(defaultConfig),
@@ -266,25 +275,27 @@ describe('RegisterPage', () => {
     renderRegisterPage({ authService, onRegisterSuccess });
 
     await waitFor(() => {
-      expect(screen.getByLabelText('用户名')).toBeInTheDocument();
+      expect(screen.getByLabelText('全局用户名')).toBeInTheDocument();
     });
 
-    await user.type(screen.getByLabelText('用户名'), 'newuser');
-    await user.type(screen.getByLabelText('密码'), 'password123');
-    await user.type(screen.getByLabelText('确认密码'), 'password123');
+    await user.type(screen.getByLabelText('全局用户名'), 'newuser');
+    await user.type(screen.getByLabelText('全局显示名称'), 'New User');
+    await user.type(screen.getByLabelText('全局密码'), 'password123');
+    await user.type(screen.getByLabelText('确认全局密码'), 'password123');
     await user.click(screen.getByRole('button', { name: /注\s*册/ }));
 
     await waitFor(() => {
       expect(authService.register).toHaveBeenCalledWith({
-        username: 'newuser',
-        password: 'password123',
+        platformUsername: 'newuser',
+        platformDisplayName: 'New User',
+        platformPassword: 'password123',
       });
     });
 
     expect(onRegisterSuccess).toHaveBeenCalled();
   });
 
-  it('validates password minimum length from config', async () => {
+  it('requires the global display name in addition to the username and password', async () => {
     const user = userEvent.setup();
     const authService = createMockAuthService({
       getAuthConfig: vi.fn().mockResolvedValue({
@@ -295,16 +306,14 @@ describe('RegisterPage', () => {
 
     renderRegisterPage({ authService });
 
-    await waitFor(() => {
-      expect(screen.getByLabelText('用户名')).toBeInTheDocument();
-    });
-
-    await user.type(screen.getByLabelText('用户名'), 'newuser');
-    await user.type(screen.getByLabelText('密码'), 'abc');
+    await screen.findByLabelText('全局用户名');
+    await user.type(screen.getByLabelText('全局用户名'), 'newuser');
+    await user.type(screen.getByLabelText('全局密码'), 'password123');
+    await user.type(screen.getByLabelText('确认全局密码'), 'password123');
     await user.click(screen.getByRole('button', { name: /注\s*册/ }));
 
     await waitFor(() => {
-      expect(screen.getByText(/密码长度不能少于/i)).toBeInTheDocument();
+      expect(screen.getByText('请输入个人身份显示名称')).toBeInTheDocument();
     });
   });
 
@@ -316,7 +325,7 @@ describe('RegisterPage', () => {
     renderRegisterPage({ authService });
 
     await waitFor(() => {
-      expect(screen.getByLabelText('用户名')).toBeInTheDocument();
+      expect(screen.getByLabelText('全局用户名')).toBeInTheDocument();
     });
 
     const loginLink = screen.getByRole('link', { name: /立即登录/ });
@@ -343,12 +352,13 @@ describe('RegisterPage', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByLabelText('用户名')).toBeInTheDocument();
+      expect(screen.getByLabelText('全局用户名')).toBeInTheDocument();
     });
 
-    await user.type(screen.getByLabelText('用户名'), 'newuser');
-    await user.type(screen.getByLabelText('密码'), 'password123');
-    await user.type(screen.getByLabelText('确认密码'), 'password123');
+    await user.type(screen.getByLabelText('全局用户名'), 'newuser');
+    await user.type(screen.getByLabelText('全局显示名称'), 'New User');
+    await user.type(screen.getByLabelText('全局密码'), 'password123');
+    await user.type(screen.getByLabelText('确认全局密码'), 'password123');
     await user.click(screen.getByRole('button', { name: /注\s*册/ }));
 
     expect(await screen.findByText('Login Route')).toBeInTheDocument();

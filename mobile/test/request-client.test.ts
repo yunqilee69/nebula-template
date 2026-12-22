@@ -74,6 +74,7 @@ test('RequestClientTest.testSingleFlightRefresh', async () => {
 
 test('RequestClientTest.testRefreshFailedClearsSession', async () => {
   let unauthorizedCount = 0;
+  let unauthorizedToken: string | null | undefined;
   const transport: HttpTransport = {
     async request(): Promise<HttpResponse> {
       throw createHttpError(401, 'expired');
@@ -83,13 +84,127 @@ test('RequestClientTest.testRefreshFailedClearsSession', async () => {
     transport,
     getAccessToken: () => 'old',
     refreshAccessToken: async () => null,
-    onUnauthorized: () => {
+    onUnauthorized: (_error, rejectedAccessToken) => {
       unauthorizedCount += 1;
+      unauthorizedToken = rejectedAccessToken;
     },
   });
 
   await assert.rejects(() => client.request({ method: 'GET', url: '/api/a' }));
   assert.equal(unauthorizedCount, 1);
+  assert.equal(unauthorizedToken, 'old');
+});
+
+test('RequestClientTest.unauthorized callback receives the token used by the failed request', async () => {
+  let accessToken = 'old-session';
+  let rejectedToken: string | null | undefined;
+  const client = createRequestClient({
+    transport: {
+      async request(): Promise<HttpResponse> { throw createHttpError(401, 'expired'); },
+    },
+    getAccessToken: () => accessToken,
+    refreshAccessToken: async () => null,
+    onUnauthorized: (_error, token) => { rejectedToken = token; },
+  });
+
+  await assert.rejects(() => client.request({ method: 'GET', url: '/api/business' }));
+  assert.equal(rejectedToken, 'old-session');
+  assert.equal(accessToken, 'old-session');
+});
+
+test('RequestClientTest.stale 401 does not refresh or retry with a newer session', async () => {
+  let accessToken = 'old-session';
+  let rejectRequest: ((error: Error) => void) | undefined;
+  let signalRequest: (() => void) | undefined;
+  const requestStarted = new Promise<void>((resolve) => { signalRequest = resolve; });
+  let transportCalls = 0;
+  let refreshes = 0;
+  let rejectedToken: string | null | undefined;
+  const client = createRequestClient({
+    transport: {
+      request(): Promise<HttpResponse> {
+        transportCalls += 1;
+        if (transportCalls > 1) {
+          return Promise.resolve({ status: 200, data: { code: '0', data: 'retry' }, headers: {} });
+        }
+        return new Promise((_resolve, reject) => {
+          rejectRequest = reject;
+          signalRequest?.();
+        });
+      },
+    },
+    getAccessToken: () => accessToken,
+    refreshAccessToken: async () => { refreshes += 1; return 'unexpected'; },
+    onUnauthorized: (_error, token) => { rejectedToken = token; },
+  });
+  const pending = client.request({ method: 'GET', url: '/api/business' });
+  await requestStarted;
+  accessToken = 'new-session';
+  rejectRequest?.(createHttpError(401, 'expired'));
+
+  await assert.rejects(() => pending);
+  assert.equal(refreshes, 0);
+  assert.equal(rejectedToken, undefined, 'stale 401 must not trigger an unauthorized handler for a newer session');
+  assert.equal(accessToken, 'new-session');
+});
+
+test('RequestClientTest.refresh callback is bound to the token rejected by the request', async () => {
+  let accessToken = 'old-session';
+  let reads = 0;
+  let callbackToken: string | null | undefined;
+  let refreshNetworkCalls = 0;
+  const client = createRequestClient({
+    transport: {
+      async request(): Promise<HttpResponse> { throw createHttpError(401, 'expired'); },
+    },
+    getAccessToken: () => {
+      reads += 1;
+      if (reads === 2) {
+        const rejectedToken = accessToken;
+        accessToken = 'new-session';
+        return rejectedToken;
+      }
+      return accessToken;
+    },
+    refreshAccessToken: async (rejectedToken) => {
+      callbackToken = rejectedToken;
+      if (accessToken !== rejectedToken) return null;
+      refreshNetworkCalls += 1;
+      return 'refreshed-token';
+    },
+  });
+
+  await assert.rejects(() => client.request({ method: 'GET', url: '/api/business' }));
+  assert.equal(callbackToken, 'old-session');
+  assert.equal(refreshNetworkCalls, 0);
+  assert.equal(accessToken, 'new-session');
+});
+
+test('RequestClientTest.failed refresh does not notify unauthorized after session replacement', async () => {
+  let accessToken = 'old-session';
+  let finishRefresh: ((token: null) => void) | undefined;
+  let signalRefresh: (() => void) | undefined;
+  const refreshStarted = new Promise<void>((resolve) => { signalRefresh = resolve; });
+  let unauthorizedCount = 0;
+  const client = createRequestClient({
+    transport: {
+      async request(): Promise<HttpResponse> { throw createHttpError(401, 'expired'); },
+    },
+    getAccessToken: () => accessToken,
+    refreshAccessToken: () => new Promise<null>((resolve) => {
+      finishRefresh = resolve;
+      signalRefresh?.();
+    }),
+    onUnauthorized: () => { unauthorizedCount += 1; },
+  });
+  const pending = client.request({ method: 'GET', url: '/api/business' });
+  await refreshStarted;
+  accessToken = 'new-session';
+  finishRefresh?.(null);
+
+  await assert.rejects(() => pending);
+  assert.equal(unauthorizedCount, 0);
+  assert.equal(accessToken, 'new-session');
 });
 
 test('RequestClientTest.testRefreshNotRecursive', async () => {

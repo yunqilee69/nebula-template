@@ -53,16 +53,17 @@ export function InviteMemberModal({ tenant, open, onClose }: InviteMemberModalPr
   };
 
   const entryUrl = tenant ? buildTenantEntryUrl(tenant.code) : null;
+  const bootstrap = tenant?.provisionStatus === 'WAITING_BOOTSTRAP';
   const inviteUrl = entryUrl && invitationToken
     ? `${entryUrl.replace(/\/$/, '')}/invitations/accept?token=${encodeURIComponent(invitationToken)}`
     : '';
 
   return (
     <Modal
-      title={`邀请成员${tenant ? ` · ${tenant.name}` : ''}`}
+      title={`${bootstrap ? '首管邀请' : '邀请成员'}${tenant ? ` · ${tenant.name}` : ''}`}
       open={open}
       confirmLoading={submitting}
-      okText={invitationToken ? '关闭' : '生成邀请'}
+      okText={invitationToken ? '关闭' : bootstrap ? '生成首管邀请' : '生成邀请'}
       onOk={() => {
         if (invitationToken) {
           close();
@@ -77,7 +78,7 @@ export function InviteMemberModal({ tenant, open, onClose }: InviteMemberModalPr
         <Alert
           type="success"
           showIcon
-          title="邀请已生成"
+          title={bootstrap ? '首管邀请已生成' : '邀请已生成'}
           description={(
             <Space direction="vertical" style={{ width: '100%' }} size={8}>
               <Typography.Text>令牌 7 天内有效，仅在本次展示，请通过可信渠道交付给受邀人：</Typography.Text>
@@ -100,9 +101,13 @@ export function InviteMemberModal({ tenant, open, onClose }: InviteMemberModalPr
           )}
         />
       ) : (
-        <Form form={form} layout="vertical">
-          <Form.Item label="受邀人" required>
-            <Typography.Text type="secondary">至少填写邮箱或手机号其中一项。</Typography.Text>
+          <Form form={form} layout="vertical">
+            <Form.Item label="受邀人" required>
+              <Typography.Text type="secondary">
+                {bootstrap
+                  ? '首管邀请会自动授予 ADMIN 角色和 ROOT 组织。受邀人必须已拥有全局账号，且填写的邮箱或手机号已在其个人资料中验证；接受邀请后企业才会激活。至少填写邮箱或手机号其中一项。'
+                  : '至少填写邮箱或手机号其中一项。'}
+              </Typography.Text>
           </Form.Item>
           <Form.Item name="email" label="邮箱" rules={[{ type: 'email', message: '邮箱格式不正确' }]}>
             <Input placeholder="member@acme.com" />

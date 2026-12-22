@@ -599,31 +599,31 @@ nebula:
       secret-key: ${AUTH_TOKEN_SECRET_KEY:default-secret-key}  # 环境变量优先
     oauth2:
       enabled: ${AUTH_OAUTH2_ENABLED:true}
-      register-allowed: ${AUTH_OAUTH2_REGISTER_ALLOWED:true}
-      providers:
-        wechat:
-          enabled: ${NEBULA_AUTH_WECHAT_ENABLED:false}
-          mini:
-            app-id: ${NEBULA_AUTH_WECHAT_MINI_APP_ID:}
-            app-secret: ${NEBULA_AUTH_WECHAT_MINI_APP_SECRET:}   # 生产环境必须通过环境变量注入
-          web:
-            app-id: ${NEBULA_AUTH_WECHAT_WEB_APP_ID:}
-            app-secret: ${NEBULA_AUTH_WECHAT_WEB_APP_SECRET:}
-            redirect-uri: ${NEBULA_AUTH_WECHAT_WEB_REDIRECT_URI:}
-            frontend-callback-uri: ${NEBULA_AUTH_WECHAT_WEB_FRONTEND_CALLBACK_URI:/login/wechat-callback}
+```
+
+OAuth2 的认证客户端配置不由这段部署 YAML 定义为可继承默认值，而存于有明确所有者的 Provider 配置：平台使用 `TenantScopes.PLATFORM`（scope ID `0`）；企业严格按 `(owner/tenant, provider, channel)` 读取本企业配置。找不到、停用、配置 ID/owner 不匹配即拒绝，不回退 YAML、平台、默认租户或其他企业。租户 OAuth `selfRegistrationAllowed` 默认 `false`，仅作用于该企业首次 OAuth 入驻；更新请求省略该字段保留原值。OAuth client secret 按其持久化 OAuth 配置的安全机制保护，勿与 `sys_param` SMTP/通知凭据混淆。
+
+配置分层：`nebula.person.*` 是全局 person 身份及密码策略，独立于企业的登录方式开关；租户登录策略只允许决定本企业可用的登录方法，不能改变 `auth_person` 密码或凭证状态。`SeedAdminBootstrapRunner` 从系统环境读取 `NEBULA_AUTH_BOOTSTRAP_SUPERADMIN_PASSWORD` 和 `NEBULA_AUTH_BOOTSTRAP_ADMIN_PASSWORD`；值须为 16–72 位可打印非空格 ASCII，至少含字母、数字和符号，两个值必须不同。仅用于受控初始化，明文禁止写入仓库、数据库、参数表或日志。代码接线不代表真实空库引导已验收。
+
+```yaml
+nebula:
+  person:
+    # 全局 person 策略；这些是实际属性名，不使用 password 子对象
+    usernameMinLength: 3
+    usernameMaxLength: 32
+    passwordMinLength: 8
+    passwordMaxLength: 20
+  crypto:
+    keys:
+      - id: "1"
+        # 对称加密密钥（Base64 编码的 32 字节），推荐用环境变量注入，默认空串表示未配置
+        secret: ${NEBULA_CRYPTO_KEY_1:}
 
 spring:
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/nebula}
     username: ${DB_USERNAME:nebula}
     password: ${DB_PASSWORD:nebula}  # 生产环境必须通过环境变量覆盖
-
-nebula:
-  crypto:
-    keys:
-      - id: "1"
-        # 对称加密密钥（Base64 编码的 32 字节），推荐用环境变量注入，默认空串表示未配置
-        secret: ${NEBULA_CRYPTO_KEY_1:}
 ```
 
 ### 6.2 禁止硬编码敏感值
@@ -640,7 +640,7 @@ private String secretKey = "${AUTH_TOKEN_SECRET_KEY:default-dev-key}";
 
 配置文件**自身**的加密（如把 `spring.datasource.password` 写成 `ENC(...)`）本项目**未集成**任何方案：仓库里没有 Jasypt 之类的依赖，也没有对应的解密装配，照抄 `ENC(...)` 写法不会生效。生产环境的敏感配置一律走环境变量（§6.1）。
 
-**数据库里存放的敏感数据是另一层问题**：运行期凭据（SMTP 授权码、初始密码等）以业务数据形式落在 `sys_param` 里，会进备份、进缓存、进 Binlog，环境变量解决不了。这一层由 `nebula-base-crypto` 承担——逐行声明 `is_encrypted`，读写自动加解密，而密钥走 `nebula.crypto.keys` 配置（推荐环境变量注入，也可直接写值，见 §9.4）。
+**数据库里存放的敏感数据是另一层问题**：运行期业务凭据（如 SMTP 授权码）如依法由 `sys_param` 保存，会进备份、进缓存、进 Binlog，环境变量解决不了。这一层由 `nebula-base-crypto` 承担——逐行声明 `is_encrypted`，写入自动加密，读取解密，密钥走 `nebula.crypto.keys`（推荐环境变量注入，也可直接写值，见 §9.4）。初始密码不是 `sys_param` 内容；全局账号密码在 `auth_person.password_hash` 中 BCrypt 单向哈希。Bootstrap 变量和 OAuth 所有权按上文执行，详见[全局账号规范](./12-global-identity.md)。
 
 两层不可互相替代：配置文件加密解决"配置源码里不能有明文"，落库加密解决"数据库与备份里不能有明文"。
 

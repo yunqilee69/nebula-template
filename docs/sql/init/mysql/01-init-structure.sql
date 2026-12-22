@@ -4,7 +4,7 @@
 -- Purpose: Initialize all module table structures (MySQL)
 -- Usage: mysql -u root -p nebula < 01-init-structure.sql
 -- Notes:
---   1. Target database: MySQL 8.0+.
+--   1. Target database: MySQL 8.0.19+ (see also 02-init-data.sql).
 --   2. Execute this script before 02-init-data.sql.
 --   3. SQL sections are grouped by module for easier future maintenance.
 --   4. This script assumes the target database already exists.
@@ -77,6 +77,8 @@ CREATE TABLE IF NOT EXISTS auth_person (
     email_verified_at DATETIME DEFAULT NULL COMMENT '邮箱验证时间',
     phone_verified_at DATETIME DEFAULT NULL COMMENT '手机号验证时间',
     password_hash VARCHAR(100) COMMENT '密码哈希',
+    credentials_activated TINYINT(1) NOT NULL DEFAULT 0 COMMENT '全局凭证是否已激活，独立于账号状态',
+    credentials_version BIGINT NOT NULL DEFAULT 0 COMMENT '全局凭证版本，用于判定会话是否仍有效',
     status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE' COMMENT '状态：ACTIVE/DISABLED/LOCKED',
     platform_admin TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否平台管理员',
     last_login_time DATETIME COMMENT '最后登录时间',
@@ -94,7 +96,7 @@ CREATE TABLE IF NOT EXISTS auth_person_user (
     tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
     user_id CHAR(32) NOT NULL COMMENT '租户用户ID',
     link_status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE' COMMENT '关联状态：PENDING/ACTIVE/REVOKED',
-    link_source VARCHAR(20) NOT NULL COMMENT '关联来源：INVITE/FIRST_LOGIN/BIND_EXISTING/ADMIN',
+    link_source VARCHAR(20) NOT NULL COMMENT '关联来源：INVITE/FIRST_LOGIN/BIND_EXISTING/ADMIN/OAUTH2/CLAIM/TENANT_BOOTSTRAP',
     verified_at DATETIME COMMENT '确认时间',
     revoked_at DATETIME COMMENT '撤销时间',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -128,6 +130,7 @@ CREATE TABLE IF NOT EXISTS auth_tenant_oauth2_provider (
     provider_id CHAR(32) NOT NULL COMMENT '提供商ID',
     channel VARCHAR(20) NOT NULL COMMENT '渠道：WEB/MINI/APP',
     enabled TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
+    self_registration_allowed TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否允许企业 OAuth2 自助注册',
     client_id VARCHAR(200) COMMENT 'Client ID',
     client_secret_cipher TEXT COMMENT 'Client Secret 密文（只写不读）',
     redirect_uri VARCHAR(500) COMMENT '回调地址',
@@ -207,10 +210,11 @@ CREATE TABLE IF NOT EXISTS auth_tenant_template_apply (
 
 CREATE TABLE IF NOT EXISTS auth_external_identity (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    namespace_type VARCHAR(32) NOT NULL COMMENT '命名空间类型',
-    namespace_id VARCHAR(255) NOT NULL COMMENT '命名空间标识',
-    external_subject VARCHAR(255) NOT NULL COMMENT '外部主体',
-    person_id CHAR(32) DEFAULT NULL COMMENT '关联平台账号',
+    namespace_type VARCHAR(32) COLLATE utf8mb4_0900_bin NOT NULL CHECK (namespace_type <> '') COMMENT '命名空间类型',
+    namespace_id VARCHAR(255) COLLATE utf8mb4_0900_bin NOT NULL CHECK (namespace_id <> '') COMMENT '命名空间标识',
+    external_subject VARCHAR(255) COLLATE utf8mb4_0900_bin NOT NULL CHECK (external_subject <> '') COMMENT '外部主体',
+    person_id CHAR(32) NOT NULL COMMENT '关联全局账号',
+    revoked_at DATETIME DEFAULT NULL COMMENT '撤销时间；撤销时保留身份键和关联账号',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_external_identity (namespace_type, namespace_id, external_subject)
@@ -223,8 +227,6 @@ CREATE TABLE IF NOT EXISTS auth_user (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
     tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
     employee_no VARCHAR(50) COMMENT '工号，租户内唯一',
-    username VARCHAR(50) NOT NULL COMMENT '用户名，唯一',
-    password VARCHAR(100) NOT NULL COMMENT '密码',
     nickname VARCHAR(50) COMMENT '昵称',
     avatar VARCHAR(500) COMMENT '头像URL',
     email VARCHAR(50) COMMENT '邮箱',
@@ -234,7 +236,6 @@ CREATE TABLE IF NOT EXISTS auth_user (
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
-    UNIQUE KEY uk_user_username (tenant_id, username),
     UNIQUE KEY uk_user_phone (tenant_id, phone),
     UNIQUE KEY uk_user_email (tenant_id, email),
     UNIQUE KEY uk_user_employee_no (tenant_id, employee_no),
@@ -424,15 +425,16 @@ CREATE TABLE IF NOT EXISTS auth_data_scope (
 CREATE TABLE IF NOT EXISTS auth_oauth2_account (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
     tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
-    provider_config_id CHAR(32) NULL COMMENT '租户 OAuth2 配置 ID',
-    namespace_type VARCHAR(32) NULL COMMENT 'WECHAT_APP/WECHAT_OPEN_PLATFORM/OIDC_ISSUER/GITHUB',
-    namespace_id VARCHAR(255) NULL COMMENT 'appId/开放平台账号/issuer',
-    external_subject VARCHAR(255) NULL COMMENT 'openid/unionid/sub/GitHub user id',
+    provider_config_id CHAR(32) NOT NULL CHECK (provider_config_id <> '') COMMENT '租户 OAuth2 配置 ID',
+    namespace_type VARCHAR(32) COLLATE utf8mb4_0900_bin NOT NULL CHECK (namespace_type <> '') COMMENT '外部身份命名空间类型',
+    namespace_id VARCHAR(255) COLLATE utf8mb4_0900_bin NOT NULL CHECK (namespace_id <> '') COMMENT 'appId/issuer/可信来源',
+    external_subject VARCHAR(255) COLLATE utf8mb4_0900_bin NOT NULL CHECK (external_subject <> '') COMMENT 'openid/sub/GitHub user id，按原值精确比较',
     user_id CHAR(32) NOT NULL COMMENT '用户ID',
     provider_id VARCHAR(50) NOT NULL COMMENT '提供商ID',
-    provider_user_id VARCHAR(100) NOT NULL COMMENT '提供商用户ID',
+    provider_user_id VARCHAR(100) COMMENT '旧版提供商用户ID，新绑定仅写 external_subject',
     provider_attributes TEXT COMMENT '提供商返回的用户属性(JSON)',
     linked_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '绑定时间',
+    revoked_at DATETIME DEFAULT NULL COMMENT '撤销时间；撤销时保留身份键和关联用户',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),

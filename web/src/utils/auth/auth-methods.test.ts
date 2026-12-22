@@ -56,15 +56,39 @@ describe('getBuiltInLoginMethods', () => {
     expect(result).not.toContain('github');
   });
 
-  it('includes platform account login only in tenant mode', () => {
+  it('keeps the same password and email methods in tenant mode', () => {
     const config: Partial<AuthInitResp> = {
       usernameEnabled: true,
       emailEnabled: true,
       tenantEnabled: true,
     };
 
-    expect(getBuiltInLoginMethods(config)).toEqual(['password', 'email', 'person']);
+    expect(getBuiltInLoginMethods(config)).toEqual(['password', 'email']);
     expect(getBuiltInLoginMethods({ ...config, tenantEnabled: false })).toEqual(['password', 'email']);
+  });
+
+  it('includes enterprise OIDC only when the enterprise auth config advertises it', () => {
+    expect(getBuiltInLoginMethods({ usernameEnabled: true, oidcEnabled: true })).toEqual(['password', 'oidc']);
+    expect(getBuiltInLoginMethods({ usernameEnabled: true, oidcEnabled: false })).toEqual(['password']);
+  });
+
+  it('keeps enterprise GitHub and WeChat entries separate from platform providers', () => {
+    const enterpriseConfig: Partial<AuthInitResp> = {
+      usernameEnabled: true,
+      githubEnabled: true,
+      enterpriseGithubEnabled: true,
+      enterpriseWechatWebEnabled: true,
+    };
+
+    expect(getBuiltInLoginMethods(enterpriseConfig)).toEqual([
+      'password', 'github', 'enterprise-github', 'enterprise-wechat',
+    ]);
+    expect(getBuiltInLoginMethods({
+      usernameEnabled: true,
+      githubEnabled: false,
+      enterpriseGithubEnabled: false,
+      enterpriseWechatWebEnabled: false,
+    })).toEqual(['password']);
   });
 
   it('handles empty partial config with all flags undefined (treated as false)', () => {

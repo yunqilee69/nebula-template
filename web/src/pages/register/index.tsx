@@ -6,10 +6,9 @@ import type { AuthInitResp, RegisterReq } from '@/types/auth';
 import { AuthShell } from '@/layouts/auth-shell';
 import { TenantCodeGate } from '@/components/tenant-code-gate';
 import { isTenantResolutionError } from '@/utils/tenant/tenant-error';
-import { resolveTenantHost, saveTenantCode } from '@/utils/tenant/tenant-host';
+import { getTenantCode, resolveTenantHost, saveTenantCode } from '@/utils/tenant/tenant-host';
 
 interface RegisterFormValues extends RegisterReq {
-  confirmPassword: string;
   confirmPlatformPassword?: string;
 }
 
@@ -19,6 +18,7 @@ export function RegisterPage() {
   const loginBadge = useNebulaLoginBadge();
   const navigate = useNavigate();
   const [config, setConfig] = useState<AuthInitResp | null>(null);
+  const [targetTenantCode, setTargetTenantCode] = useState<string>();
   const [configLoading, setConfigLoading] = useState(true);
   const [configError, setConfigError] = useState<string | null>(null);
   const [tenantError, setTenantError] = useState<string | null>(null);
@@ -51,11 +51,18 @@ export function RegisterPage() {
 
     let cancelled = false;
     setTenantError(null);
-    loginBadge.authService
-      .getAuthConfig()
+    const tenantCode = resolveTenantHost().tenantCode ? undefined : getTenantCode();
+    const authService = loginBadge.authService;
+    const request = tenantCode ? authService.getAuthConfig(tenantCode) : authService.getAuthConfig();
+    request
       .then((resp) => {
         if (!cancelled) {
+          const target = resp.lockedTenantCode ?? tenantCode;
           setConfig(resp);
+          setTargetTenantCode(target);
+          if (resp.tenantEnabled && !target) {
+            setTenantError('请先选择要注册的企业。');
+          }
           setConfigLoading(false);
         }
       })
@@ -136,10 +143,10 @@ export function RegisterPage() {
     );
   }
 
-  const handleSubmit = async ({ confirmPassword: _confirmPassword, confirmPlatformPassword: _confirmPlatformPassword, ...values }: RegisterFormValues) => {
+  const handleSubmit = async ({ confirmPlatformPassword: _confirmPlatformPassword, ...values }: RegisterFormValues) => {
     setSubmitting(true);
     try {
-      await loginBadge.authService?.register(values);
+      await loginBadge.authService?.register({ ...values, tenantCode: targetTenantCode });
       if (loginBadge.onRegisterSuccess) {
         await loginBadge.onRegisterSuccess();
         return;
@@ -169,9 +176,9 @@ export function RegisterPage() {
     setCodeError(null);
     try {
       if (channel === 'phone') {
-        await sendPhone?.({ phone: value, purpose: 'REGISTER_CONTACT' });
+        await sendPhone?.({ tenantCode: targetTenantCode, phone: value, purpose: 'REGISTER_CONTACT' });
       } else {
-        await sendEmail?.({ email: value, purpose: 'REGISTER_CONTACT' });
+        await sendEmail?.({ tenantCode: targetTenantCode, email: value, purpose: 'REGISTER_CONTACT' });
       }
       setCountdown(config?.phoneSendIntervalSeconds ?? 60);
     } catch {
@@ -185,107 +192,67 @@ export function RegisterPage() {
     <AuthShell>
       <Form<RegisterFormValues> form={form} layout="vertical" onFinish={handleSubmit}>
         {codeError ? <Alert type="error" showIcon title={codeError} /> : null}
-        <Form.Item label="用户名" name="username" rules={[{ required: true, message: '请输入用户名' }]}>
-          <Input />
+        <Typography.Title level={5}>创建全局账号</Typography.Title>
+        <Typography.Text type="secondary">该账号用于登录，并关联到当前企业成员。</Typography.Text>
+        <Form.Item label="全局用户名" name="platformUsername" rules={[{ required: true, message: '请输入个人身份用户名' }]}>
+          <Input autoComplete="username" />
+        </Form.Item>
+        <Form.Item label="全局显示名称" name="platformDisplayName" rules={[{ required: true, message: '请输入个人身份显示名称' }]}>
+          <Input autoComplete="name" />
         </Form.Item>
         <Form.Item
-          label="密码"
-          name="password"
+          label="全局密码"
+          name="platformPassword"
           rules={[
-            { required: true, message: '请输入密码' },
-            ...(config?.usernamePasswordMinLength
-              ? [{ min: config.usernamePasswordMinLength, message: `密码长度不能少于${config.usernamePasswordMinLength}位` }]
-              : []),
-            ...(config?.usernamePasswordMaxLength
-              ? [{ max: config.usernamePasswordMaxLength, message: `密码长度不能超过${config.usernamePasswordMaxLength}位` }]
-              : []),
+            { required: true, message: '请输入个人身份密码' },
           ]}
         >
-          <Input.Password />
+          <Input.Password autoComplete="new-password" />
         </Form.Item>
-        {config?.tenantEnabled ? (
-          <>
-            <Typography.Title level={5}>普通身份账号</Typography.Title>
-            <Typography.Text type="secondary">注册后可使用此身份在统一登录入口进入已关联企业。</Typography.Text>
-            <Form.Item label="个人身份用户名" name="platformUsername" rules={[{ required: true, message: '请输入个人身份用户名' }]}>
-              <Input autoComplete="username" />
-            </Form.Item>
-            <Form.Item label="个人身份显示名称" name="platformDisplayName" rules={[{ required: true, message: '请输入个人身份显示名称' }]}>
-              <Input autoComplete="name" />
-            </Form.Item>
-            <Form.Item
-              label="个人身份密码"
-              name="platformPassword"
-              rules={[
-                { required: true, message: '请输入个人身份密码' },
-              ]}
-            >
-              <Input.Password autoComplete="new-password" />
-            </Form.Item>
-            <Form.Item
-              label="确认个人身份密码"
-              name="confirmPlatformPassword"
-              dependencies={['platformPassword']}
-              rules={[
-                { required: true, message: '请再次输入个人身份密码' },
-                ({ getFieldValue }) => ({
-                  validator(_, value) {
-                    if (!value || getFieldValue('platformPassword') === value) return Promise.resolve();
-                    return Promise.reject(new Error('两次个人身份密码不一致'));
-                  },
-                }),
-              ]}
-            >
-              <Input.Password autoComplete="new-password" />
-            </Form.Item>
-            <Typography.Title level={5}>个人联系方式（可选）</Typography.Title>
-            <Typography.Text type="secondary">填写联系方式时，需通过验证码验证后才会关联到普通身份。</Typography.Text>
-            <ContactCodeField
-              form={form}
-              field="personalPhone"
-              codeField="personalPhoneCode"
-              label="个人手机号"
-              codeLabel="个人手机验证码"
-              placeholder="仅填写个人手机号"
-              sending={sendingPhoneCode}
-              countdown={phoneCountdown}
-              buttonLabel="发送个人手机验证码"
-              onSend={() => handleSendContactCode('phone')}
-              rules={[{ pattern: /^\+?[\d\s()-]{6,20}$/, message: '请输入有效手机号' }]}
-            />
-            <ContactCodeField
-              form={form}
-              field="personalEmail"
-              codeField="personalEmailCode"
-              label="个人邮箱"
-              codeLabel="个人邮箱验证码"
-              placeholder="仅填写个人邮箱"
-              sending={sendingEmailCode}
-              countdown={emailCountdown}
-              buttonLabel="发送个人邮箱验证码"
-              onSend={() => handleSendContactCode('email')}
-              rules={[{ type: 'email', message: '请输入有效邮箱' }]}
-            />
-          </>
-        ) : null}
         <Form.Item
-          label="确认密码"
-          name="confirmPassword"
-          dependencies={["password"]}
+          label="确认全局密码"
+          name="confirmPlatformPassword"
+          dependencies={['platformPassword']}
           rules={[
-            { required: true, message: '请再次输入密码' },
+            { required: true, message: '请再次输入个人身份密码' },
             ({ getFieldValue }) => ({
               validator(_, value) {
-                if (!value || getFieldValue('password') === value) {
-                  return Promise.resolve();
-                }
-                return Promise.reject(new Error('两次密码不一致'));
+                if (!value || getFieldValue('platformPassword') === value) return Promise.resolve();
+                return Promise.reject(new Error('两次个人身份密码不一致'));
               },
             }),
           ]}
         >
-          <Input.Password />
+          <Input.Password autoComplete="new-password" />
         </Form.Item>
+        <Typography.Title level={5}>个人联系方式（可选）</Typography.Title>
+        <Typography.Text type="secondary">填写联系方式时，需通过验证码验证后才会关联到全局账号。</Typography.Text>
+        <ContactCodeField
+          form={form}
+          field="personalPhone"
+          codeField="personalPhoneCode"
+          label="个人手机号"
+          codeLabel="个人手机验证码"
+          placeholder="仅填写个人手机号"
+          sending={sendingPhoneCode}
+          countdown={phoneCountdown}
+          buttonLabel="发送个人手机验证码"
+          onSend={() => handleSendContactCode('phone')}
+          rules={[{ pattern: /^\+?[\d\s()-]{6,20}$/, message: '请输入有效手机号' }]}
+        />
+        <ContactCodeField
+          form={form}
+          field="personalEmail"
+          codeField="personalEmailCode"
+          label="个人邮箱"
+          codeLabel="个人邮箱验证码"
+          placeholder="仅填写个人邮箱"
+          sending={sendingEmailCode}
+          countdown={emailCountdown}
+          buttonLabel="发送个人邮箱验证码"
+          onSend={() => handleSendContactCode('email')}
+          rules={[{ type: 'email', message: '请输入有效邮箱' }]}
+        />
         <Form.Item>
           <Button type="primary" htmlType="submit" loading={submitting} block>
             注册

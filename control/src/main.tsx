@@ -6,7 +6,7 @@ import dayjs from 'dayjs';
 import 'dayjs/locale/zh-cn';
 import { ControlApp } from './app';
 import { AuthProvider } from './auth/auth-context';
-import { capturePlatformHandoffFromLocation } from './lib/platform-handoff';
+import { discardLegacyPlatformHandoffFragment } from './lib/platform-handoff';
 import './styles.css';
 
 dayjs.locale('zh-cn');
@@ -16,7 +16,7 @@ if (!container) {
   throw new Error('Root container not found');
 }
 
-capturePlatformHandoffFromLocation();
+discardLegacyPlatformHandoffFragment();
 
 createRoot(container).render(
   <StrictMode>

@@ -9,6 +9,17 @@ import type {
   TenantDomainSummary,
   TenantSummary,
 } from '@/types/auth';
+import { isAuthTokenSnapshotCurrent, type AuthTokenSnapshot } from '@/utils/auth/token-session';
+
+export type PersonContactChannel = 'email' | 'phone';
+
+function contactRequestSession(session: AuthTokenSnapshot) {
+  return {
+    // A code request or credential change must not be replayed with a different token.
+    _nebulaSkipAuthRefresh: true,
+    _nebulaIsCurrentSession: () => isAuthTokenSnapshotCurrent(session),
+  };
+}
 
 /**
  * 平台账号自助接口。
@@ -24,7 +35,38 @@ export const personService = {
     }),
   updateProfile: (data: { displayName: string }) =>
     request<PersonSummary>({ method: 'PUT', url: '/api/auth/account/person/profile', data }),
-  changePassword: (data: { oldPassword: string; newPassword: string }) =>
+  rename: (data: { username: string }) =>
+    request<PersonSummary>({ method: 'PUT', url: '/api/auth/account/person/username', data }),
+  sendContactCode: (channel: PersonContactChannel, contact: string, session: AuthTokenSnapshot) =>
+    request<void>({
+      method: 'POST', url: `/api/auth/account/person/contacts/${channel}/code`, data: { contact },
+      ...contactRequestSession(session),
+    }),
+  updateContact: (channel: PersonContactChannel, data: { contact: string; code: string }, session: AuthTokenSnapshot) =>
+    request<PersonSummary>({
+      method: 'PUT', url: `/api/auth/account/person/contacts/${channel}`, data,
+      ...contactRequestSession(session),
+    }),
+  removeContact: (channel: PersonContactChannel, session: AuthTokenSnapshot) =>
+    request<PersonSummary>({
+      method: 'DELETE', url: `/api/auth/account/person/contacts/${channel}`,
+      ...contactRequestSession(session),
+    }),
+  associateTicket: (data: { username: string; password: string }, session: AuthTokenSnapshot) =>
+    request<{ ticket: string }>({
+      method: 'POST',
+      url: '/api/auth/account/person/claim/associate/ticket',
+      data,
+      ...contactRequestSession(session),
+    }),
+  associateComplete: (ticket: string, session: AuthTokenSnapshot) =>
+    request<void>({
+      method: 'POST',
+      url: '/api/auth/account/person/claim/associate/complete',
+      data: { ticket },
+      ...contactRequestSession(session),
+    }),
+  changePassword: (data: { oldPassword?: string; newPassword: string }) =>
     request<void>({ method: 'PUT', url: '/api/auth/account/person/password', data }),
   tenants: () => request<PersonTenant[]>({ method: 'GET', url: '/api/auth/account/person/tenants' }),
   switchableTenants: () => request<PersonTenant[]>({ method: 'GET', url: '/api/auth/my/tenants' }),

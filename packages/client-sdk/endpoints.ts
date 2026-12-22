@@ -8,14 +8,17 @@
 export const AUTH_ENDPOINTS = {
   register: '/api/auth/register',
   login: '/api/auth/login',
+  unifiedLogin: '/api/auth/unified-login',
+  continueTenantSelection: '/api/auth/tenant-selection/continue',
   refresh: '/api/auth/refresh',
   getAuthConfig: '/api/auth/get-auth-config',
+  resolveTenantLoginEntry: '/api/auth/tenant-login-entry',
   currentUser: '/api/auth/current-user',
   logout: '/api/auth/logout',
-  sendPhoneCode: '/api/auth/send-phone-code',
-  phoneLogin: '/api/auth/phone-login',
-  sendEmailCode: '/api/auth/send-email-code',
-  emailLogin: '/api/auth/email-login',
+  sendPhoneCode: '/api/auth/person/send-phone-code',
+  phoneLogin: '/api/auth/person/phone-login',
+  sendEmailCode: '/api/auth/person/send-email-code',
+  emailLogin: '/api/auth/person/email-login',
   forgotPasswordSendCode: '/api/auth/forgot-password/send-code',
   forgotPasswordVerifyCode: '/api/auth/forgot-password/verify-code',
   forgotPasswordChange: '/api/auth/forgot-password/change',
@@ -33,6 +36,7 @@ export const AUTH_ENDPOINTS = {
   personLinks: '/api/auth/account/person/links',
   personLink: (id: string) => `/api/auth/account/person/links/${encodeURIComponent(id)}`,
   personLogoutAll: '/api/auth/account/person/logout-all',
+  acceptInvitationForPerson: '/api/auth/invitations/accept-for-person',
 } as const;
 
 /** 启动引导与版本检查端点。 */
@@ -99,6 +103,8 @@ export const NOTIFY_ENDPOINTS = {
  */
 export const ANONYMOUS_ENDPOINTS: readonly string[] = [
   AUTH_ENDPOINTS.login,
+  AUTH_ENDPOINTS.unifiedLogin,
+  AUTH_ENDPOINTS.continueTenantSelection,
   AUTH_ENDPOINTS.phoneLogin,
   AUTH_ENDPOINTS.emailLogin,
   AUTH_ENDPOINTS.sendPhoneCode,
@@ -109,6 +115,7 @@ export const ANONYMOUS_ENDPOINTS: readonly string[] = [
   AUTH_ENDPOINTS.forgotPasswordVerifyCode,
   AUTH_ENDPOINTS.forgotPasswordChange,
   AUTH_ENDPOINTS.getAuthConfig,
+  AUTH_ENDPOINTS.resolveTenantLoginEntry,
   AUTH_ENDPOINTS.tenantBindingComplete,
   FRONTEND_ENDPOINTS.init,
   FRONTEND_ENDPOINTS.appReleaseCheck,

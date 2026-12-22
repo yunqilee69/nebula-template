@@ -1,6 +1,7 @@
 import { request } from '@/request/request';
 import { applyI18nOverridesFromInit } from '@/i18n/overrides';
 import { cacheUploadPolicyFromInit } from '@/stores/upload-policy-store';
+import { getAccountOnlyPerson, setAccountOnlyPassword } from '@/api/account-only';
 import type {
   AuthInitResp,
   FrontendInitResp,
@@ -10,6 +11,7 @@ import type {
   PhoneLoginReq,
   EmailLoginReq,
   ForgotPasswordChangeReq,
+  ForgotPasswordChangeResp,
   ForgotPasswordSendCodeReq,
   ForgotPasswordVerifyCodeReq,
   ForgotPasswordVerifyCodeResp,
@@ -34,17 +36,26 @@ import type {
   SendPersonEmailCodeReq,
   PersonPhoneLoginReq,
   PersonEmailLoginReq,
+  TenantInvitation,
+  PersonSummary,
+  TenantLoginEntryResp,
 } from '@/types/auth';
 
 export interface AuthService {
+  /** Opt-in for embedded hosts: login uses the global result contract and person OTP. */
+  unifiedCredentials?: true;
   getInit: () => Promise<FrontendInitResp>;
-  getAuthConfig: () => Promise<AuthInitResp>;
+  getAuthConfig: (tenantCode?: string) => Promise<AuthInitResp>;
+  resolveTenantLoginEntry?: (tenantCode: string) => Promise<TenantLoginEntryResp>;
   login: (data: LoginReq) => Promise<LoginResp>;
   personLogin: (data: LoginReq) => Promise<LoginResp>;
   phoneLogin: (data: PhoneLoginReq) => Promise<LoginResp>;
   emailLogin: (data: EmailLoginReq) => Promise<LoginResp>;
   unifiedLogin?: (data: UnifiedLoginReq) => Promise<LoginResp>;
   continueTenantSelection?: (data: ContinueTenantSelectionReq) => Promise<LoginResp>;
+  acceptInvitationForPerson?: (accountAccessToken: string, token: string) => Promise<TenantInvitation>;
+  getAccountOnlyPerson?: (accountAccessToken: string) => Promise<PersonSummary>;
+  setAccountOnlyPassword?: (accountAccessToken: string, data: { oldPassword?: string; newPassword: string }) => Promise<void>;
   personPhoneLogin?: (data: PersonPhoneLoginReq) => Promise<LoginResp>;
   personEmailLogin?: (data: PersonEmailLoginReq) => Promise<LoginResp>;
   register: (data: RegisterReq) => Promise<string>;
@@ -54,20 +65,48 @@ export interface AuthService {
   sendEmailCode: (data: SendEmailCodeReq) => Promise<void>;
   sendForgotPasswordCode: (data: ForgotPasswordSendCodeReq) => Promise<void>;
   verifyForgotPasswordCode: (data: ForgotPasswordVerifyCodeReq) => Promise<ForgotPasswordVerifyCodeResp>;
-  changeForgottenPassword: (data: ForgotPasswordChangeReq) => Promise<LoginResp>;
+  changeForgottenPassword: (data: ForgotPasswordChangeReq) => Promise<ForgotPasswordChangeResp>;
   refreshToken: (data: RefreshTokenReq) => Promise<LoginResp>;
   logout: () => Promise<void>;
   getCurrentUser: () => Promise<CurrentUserResp>;
   prepareGitHubRedirect: (data: GitHubRedirectPrepareReq) => Promise<GitHubRedirectPrepareResp>;
-  getGitHubLoginStatus: (loginId: string) => Promise<GitHubLoginStatusResp>;
+  getGitHubLoginStatus: (loginId: string, pollToken?: string) => Promise<GitHubLoginStatusResp>;
+  prepareOidcRedirect?: (data: GitHubRedirectPrepareReq) => Promise<GitHubRedirectPrepareResp>;
+  getOidcLoginStatus?: (loginId: string, pollToken?: string) => Promise<GitHubLoginStatusResp>;
   completeGitHubRedirectCallback: (data: GitHubCallbackReq) => Promise<GitHubCallbackResp>;
   prepareWechatWebRedirect: (data: WechatWebPrepareReq) => Promise<WechatWebPrepareResp>;
-  getWechatWebLoginStatus: (loginId: string) => Promise<WechatWebStatusResp>;
+  getWechatWebLoginStatus: (loginId: string, pollToken?: string) => Promise<WechatWebStatusResp>;
   completeWechatWebCallback: (data: WechatWebCallbackReq) => Promise<WechatWebCallbackResp>;
   claimWechatWebToken: (data: WechatWebClaimTokenReq) => Promise<LoginResp>;
 }
 
+async function acceptInvitationForPerson(accountAccessToken: string, token: string): Promise<TenantInvitation> {
+  try {
+    // Keep restricted credentials out of the business request client's tenant, token and refresh hooks.
+    const response = await fetch(`${window.location.origin}/api/auth/invitations/accept-for-person`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accountAccessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token }),
+      credentials: 'omit',
+      redirect: 'error',
+      mode: 'same-origin',
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (response.ok) {
+      const result = await response.json() as { code?: unknown; data?: TenantInvitation } | null;
+      if ((result?.code === '0' || result?.code === 0) && result.data?.status === 'ACCEPTED') return result.data;
+    }
+  } catch {
+    // Never propagate transport details or backend text that could include credentials.
+  }
+  throw new Error('接受企业邀请失败');
+}
+
 export const authService: AuthService = {
+  unifiedCredentials: true,
+  acceptInvitationForPerson,
+  getAccountOnlyPerson,
+  setAccountOnlyPassword,
   getInit: async () => {
     const resp = await request<FrontendInitResp>({
       method: 'GET',
@@ -83,16 +122,30 @@ export const authService: AuthService = {
     return resp;
   },
 
-  getAuthConfig: async () => {
-    const resp = await authService.getInit();
-    return resp.loginConfig ?? {};
-  },
+  getAuthConfig: (tenantCode) =>
+    request<AuthInitResp>({
+      method: 'GET',
+      url: '/api/auth/get-auth-config',
+      params: tenantCode ? { tenantCode } : undefined,
+      _nebulaAnonymous: true,
+      _nebulaSilent: true,
+    }),
+
+  resolveTenantLoginEntry: (tenantCode) =>
+    request<TenantLoginEntryResp>({
+      method: 'GET',
+      url: '/api/auth/tenant-login-entry',
+      params: { tenantCode },
+      _nebulaAnonymous: true,
+      _nebulaSilent: true,
+    }),
 
   login: (data: LoginReq) =>
     request<LoginResp>({
       method: 'POST',
       url: '/api/auth/login',
-      data,
+      data: { username: data.username, password: data.password, ...(data.tenantCode ? { tenantCode: data.tenantCode } : {}) },
+      _nebulaAnonymous: true,
     }),
 
   personLogin: (data: LoginReq) =>
@@ -140,7 +193,6 @@ export const authService: AuthService = {
       url: '/api/auth/person/phone-login',
       data,
       _nebulaAnonymous: true,
-      _nebulaKeepTenantCode: true,
       _nebulaSkipAuthRefresh: true,
     }),
 
@@ -150,7 +202,6 @@ export const authService: AuthService = {
       url: '/api/auth/person/email-login',
       data,
       _nebulaAnonymous: true,
-      _nebulaKeepTenantCode: true,
       _nebulaSkipAuthRefresh: true,
     }),
 
@@ -160,17 +211,15 @@ export const authService: AuthService = {
       url: '/api/auth/register',
       data,
       _nebulaAnonymous: true,
-      _nebulaKeepTenantCode: true,
       _nebulaSkipAuthRefresh: true,
     }),
 
   sendPersonPhoneCode: (data: SendPersonPhoneCodeReq) =>
-      request<void>({
+    request<void>({
       method: 'POST',
       url: '/api/auth/person/send-phone-code',
       data,
       _nebulaAnonymous: true,
-      _nebulaKeepTenantCode: true,
       _nebulaSkipAuthRefresh: true,
     }),
 
@@ -180,7 +229,6 @@ export const authService: AuthService = {
       url: '/api/auth/person/send-email-code',
       data,
       _nebulaAnonymous: true,
-      _nebulaKeepTenantCode: true,
       _nebulaSkipAuthRefresh: true,
     }),
 
@@ -203,6 +251,8 @@ export const authService: AuthService = {
       method: 'POST',
       url: '/api/auth/forgot-password/send-code',
       data,
+      _nebulaAnonymous: true,
+      _nebulaSkipAuthRefresh: true,
     }),
 
   verifyForgotPasswordCode: (data: ForgotPasswordVerifyCodeReq) =>
@@ -210,13 +260,17 @@ export const authService: AuthService = {
       method: 'POST',
       url: '/api/auth/forgot-password/verify-code',
       data,
+      _nebulaAnonymous: true,
+      _nebulaSkipAuthRefresh: true,
     }),
 
   changeForgottenPassword: (data: ForgotPasswordChangeReq) =>
-    request<LoginResp>({
+    request<ForgotPasswordChangeResp>({
       method: 'POST',
       url: '/api/auth/forgot-password/change',
       data,
+      _nebulaAnonymous: true,
+      _nebulaSkipAuthRefresh: true,
     }),
 
   refreshToken: (data: RefreshTokenReq) =>
@@ -244,13 +298,33 @@ export const authService: AuthService = {
       method: 'POST',
       url: '/api/auth/github/redirect/prepare',
       data,
+      _nebulaAnonymous: true,
     }),
 
-  getGitHubLoginStatus: (loginId: string) =>
+  getGitHubLoginStatus: (loginId: string, pollToken?: string) =>
     request<GitHubLoginStatusResp>({
       method: 'GET',
       url: '/api/auth/github/status',
       params: { loginId },
+      ...(pollToken ? { headers: { 'X-OAuth2-Poll-Token': pollToken } } : {}),
+      _nebulaAnonymous: true,
+    }),
+
+  prepareOidcRedirect: (data: GitHubRedirectPrepareReq) =>
+    request<GitHubRedirectPrepareResp>({
+      method: 'POST',
+      url: '/api/auth/oidc/redirect/prepare',
+      data,
+      _nebulaAnonymous: true,
+    }),
+
+  getOidcLoginStatus: (loginId: string, pollToken?: string) =>
+    request<GitHubLoginStatusResp>({
+      method: 'GET',
+      url: '/api/auth/oidc/status',
+      params: { loginId },
+      ...(pollToken ? { headers: { 'X-OAuth2-Poll-Token': pollToken } } : {}),
+      _nebulaAnonymous: true,
     }),
 
   completeGitHubRedirectCallback: (data: GitHubCallbackReq) =>
@@ -258,6 +332,7 @@ export const authService: AuthService = {
       method: 'POST',
       url: '/api/auth/github/redirect/callback',
       data,
+      _nebulaAnonymous: true,
     }),
 
   prepareWechatWebRedirect: (data: WechatWebPrepareReq) =>
@@ -265,13 +340,16 @@ export const authService: AuthService = {
       method: 'POST',
       url: '/api/auth/wechat/web/redirect/prepare',
       data,
+      _nebulaAnonymous: true,
     }),
 
-  getWechatWebLoginStatus: (loginId: string) =>
+  getWechatWebLoginStatus: (loginId: string, pollToken?: string) =>
     request<WechatWebStatusResp>({
       method: 'GET',
       url: '/api/auth/wechat/web/status',
       params: { loginId },
+      ...(pollToken ? { headers: { 'X-OAuth2-Poll-Token': pollToken } } : {}),
+      _nebulaAnonymous: true,
     }),
 
   completeWechatWebCallback: (data: WechatWebCallbackReq) =>
@@ -279,6 +357,7 @@ export const authService: AuthService = {
       method: 'POST',
       url: '/api/auth/wechat/web/callback',
       data,
+      _nebulaAnonymous: true,
     }),
 
   claimWechatWebToken: (data: WechatWebClaimTokenReq) =>
@@ -286,5 +365,6 @@ export const authService: AuthService = {
       method: 'POST',
       url: '/api/auth/wechat/web/redirect/callback',
       data,
+      _nebulaAnonymous: true,
     }),
 };
