@@ -24,6 +24,13 @@ tags: [nebula, notify, usage]
 | `NOTIFY_SEND` | 发送通知、测试邮件 |
 | `NOTIFY_RECORD_VIEW` | 发送记录查询 |
 | `NOTIFY_RECORD_DELETE` | 发送记录批量删除 |
+| `NOTIFY_DELIVERY_TARGET_MANAGE` | 投递目标配置管理 |
+| `NOTIFY_DISPATCH_QUERY` | 投递批次、人员、消息、设备及 UNKNOWN review 查询；review claim / escalate |
+| `NOTIFY_DISPATCH_CANCEL` | 取消投递批次 |
+| `NOTIFY_DISPATCH_RETRY` | 从已终结投递批次创建新 retry dispatch（同时要求 `NOTIFY_SEND`） |
+| `NOTIFY_DISPATCH_UNKNOWN_RECONCILE` | UNKNOWN review 人工核对与 resolve |
+| `NOTIFY_DISPATCH_PII_VIEW` | 查看解密后的投递内容、地址与敏感证据引用 |
+| `NOTIFY_RECIPIENT_SELECT` | 使用 Auth 选人方案解析批次收件人 |
 
 ### 接口权限（`NotifyApiCodes`，登记在 `auth_api`，无界面控件）
 
@@ -31,6 +38,7 @@ tags: [nebula, notify, usage]
 | --- | --- |
 | `NOTIFY_PUSH_DEVICE_QUERY` | 管理端设备分页 |
 | `NOTIFY_PUSH_TEST` | 管理端测试推送 |
+| `NOTIFY_DISPATCH_PROVIDER_QUERY` | 对支持查询的 provider 发起 UNKNOWN 投递结果查询 |
 
 ---
 
@@ -139,6 +147,24 @@ tags: [nebula, notify, usage]
 
 **权限码**：`NOTIFY_SEND`
 
+现有 `/api/notify/send`、`INotifyService.sendNotify` 与 Notify Feign 保持立即发送的旧请求/响应合同（`List<NotifySendResultDto>`）；新投递 API 不改变旧入口。新流程使用 `POST /api/notify/dispatches` 创建立即或计划 dispatch，需 `NOTIFY_SEND + NOTIFY_RECIPIENT_SELECT`；未指定 `scheduledAt` 为立即发送，指定时按租户时区校验并持久化计划。
+
+## 4.1 投递批次、历史与运维处置
+
+**接口组**：`POST /api/notify/dispatches/page`、`POST /api/notify/dispatch-recipients/page`、`POST /api/notify/dispatch-records/page`、`POST /api/notify/dispatch-push-details/page`；`POST /api/notify/dispatch-cancellations`、`POST /api/notify/dispatch-retries`；`POST /api/notify/dispatch-unknown-reviews/{page,detail,claim,escalate,provider-query,resolve}`。字段、状态机、CAS 和冲突合同以[投递设计](./delivery-design)为准。
+
+- `NOTIFY_DISPATCH_QUERY` 授权批次和明细历史查询，以及 UNKNOWN review 的 list/detail/claim/escalate；其不含 PII 解密权限。
+- `NOTIFY_DISPATCH_CANCEL` 单独授权批次取消。取消只对未开启任何 side-effect gate 的工作生效；已开 gate 的批次返回 `notify.22056`。
+- retry 创建全新 dispatch、queue 和 attempt lineage，需同时拥有 `NOTIFY_DISPATCH_RETRY + NOTIFY_SEND`；UNKNOWN 只有确认未送达，或操作者显式接受重复风险并填写理由，才能新建 retry。它不隐含 provider query 或 reconciliation 权限。
+- `NOTIFY_DISPATCH_PROVIDER_QUERY` 是接口权限，仅对 provider capability 为 `QUERYABLE` 时允许查询；不支持返回 `notify.22067`。
+- `NOTIFY_DISPATCH_UNKNOWN_RECONCILE` 授权人工 resolve，`CONFIRMED_DELIVERED/CONFIRMED_NOT_DELIVERED` 必须提交证据引用、证据 hash 和理由；只更新 effective outcome，不改 raw UNKNOWN 事实。
+- `NOTIFY_DISPATCH_PII_VIEW` 是独立权限，用于解密投递内容、email、URL 和敏感证据引用，必须单独授权并审计。
+- 停用租户可查询和核对既有 UNKNOWN，但不得创建 retry dispatch。
+
+新 dispatch 的 legacy 字段仅兼容一次性用户/channel 输入；其余新增接口均为新 DTO / ApiResult envelope，不得改变原 `/send` 响应类型。历史分页、取消、retry 和 UNKNOWN review 均按 dispatch parent 链验证租户，越权与不存在统一按 not-found 处理。
+
+**权限码**：创建 `NOTIFY_SEND + NOTIFY_RECIPIENT_SELECT`；查询与 review list/detail/claim/escalate `NOTIFY_DISPATCH_QUERY`；provider query `NOTIFY_DISPATCH_PROVIDER_QUERY`；人工核对 `NOTIFY_DISPATCH_UNKNOWN_RECONCILE`；取消 `NOTIFY_DISPATCH_CANCEL`；retry `NOTIFY_DISPATCH_RETRY + NOTIFY_SEND`；PII 解密 `NOTIFY_DISPATCH_PII_VIEW`；投递目标 CRUD `NOTIFY_DELIVERY_TARGET_MANAGE`。
+
 ---
 
 ## 5. 发送记录查询
@@ -165,8 +191,9 @@ tags: [nebula, notify, usage]
 
 **能清理历史记录**
 
-- 管理端支持**按 ID 列表批量删除**发送记录（`DELETE /api/notify/records/batch`），用于清理积压的投递日志。
-- 删除范围只有「记录本身 + 该记录下的逐设备推送明细」（`sys_notify_push_record_detail`，明细只按 `record_id` 关联、没有外键，必须同步清理否则留下孤儿行）。
+- 管理端支持按 ID 列表批量删除**未关联投递批次的 legacy 发送记录**（`dispatch_id IS NULL AND dispatch_recipient_id IS NULL`），用于清理积压日志。
+- 删除范围为这些 legacy 记录及其逐设备推送明细（`sys_notify_push_record_detail`）；关联投递批次的记录不可由旧接口删除，整批候选必须在同一事务锁定并条件删除，行数不一致则整体回滚。
+- linked record 通过旧批量删除接口时拒绝并返回 `notify.22059`；完整批次保留/清理只能走独立 retention policy，以整批原子归档或清理并写审计 tombstone。
 - **已投递的站内信不随记录删除**：站内信是接收人收件箱里的消息，记录只是排障日志，删记录不该把用户的消息一起拿走（此时站内信的 `record_id` 指向已删除记录，属预期）。
 - 接口返回**实际删除条数**而非提交条数：勾选后记录可能已被其他管理员删掉，回执按提交数报会骗人。
 

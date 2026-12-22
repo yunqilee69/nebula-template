@@ -287,7 +287,7 @@ curl -X POST "http://{host}/api/notify/records/page" \
 
 排查「用户说没收到通知」时，先看是 `SUPPRESSED`（用户自己关了该类别或该渠道）还是 `FAILED`（真的发失败）。
 
-清理历史记录用批量删除（需要 `NOTIFY_RECORD_DELETE`，返回实际删除条数）：
+清理未关联投递批次的 legacy 历史记录用批量删除（需要 `NOTIFY_RECORD_DELETE`，返回实际删除条数）；linked record 不属于此旧接口的删除范围：
 
 ```bash
 curl -X DELETE "http://{host}/api/notify/records/batch" \
@@ -296,7 +296,30 @@ curl -X DELETE "http://{host}/api/notify/records/batch" \
   -d '{ "ids": ["0196dbe0a6f17000a0000000000a0001", "0196dbe0a6f17000a0000000000a0002"] }'
 ```
 
-删除只清记录与逐设备推送明细，已投递的站内信仍在接收人的收件箱里。
+删除只清未关联记录与逐设备推送明细，已投递的站内信仍在接收人的收件箱里。若本批请求含关联 dispatch 的记录，旧接口拒绝删除并返回 `notify.22059`；批次历史只能由 retention policy 整批归档/清理。
+
+### 3.1 新投递设计入口（规划合同，待实现）
+
+下列能力目前是[投递设计](./delivery-design)中的接口合同，不是当前可直接调用的已实现 API；部署前请以实际 OpenAPI 为准。既有 `/api/notify/send` 和 `/api/notify/records/page` 示例仍适用于 legacy 发送与记录，不会被新接口替换。
+
+规划中的新流程为：配置投递目标 → `POST /api/notify/dispatches` 创建立即或计划投递 → 使用 `/dispatches/page` 及 recipient/record/PUSH detail 分页查看历史 → 在 gate 尚未开启时通过 `POST /api/notify/dispatch-cancellations` 取消；终态失败可用 `POST /api/notify/dispatch-retries` 创建新 dispatch。计划时间按租户 IANA 时区解析，DST gap/overlap 拒绝。
+
+创建请求示意（设计字段，不保证当前服务可接受）：
+
+```json
+{
+  "templateCode": "ORDER_PAID",
+  "templateParams": { "orderNo": "A-1001" },
+  "channelTypes": ["SITE", "EMAIL"],
+  "deliveryTargetOverrides": [{ "type": "DELIVERY_TARGET", "id": "target-id" }],
+  "scheduledAt": "2026-12-23T09:30:00",
+  "idempotencyKey": "order-paid-A-1001"
+}
+```
+
+API/页面必须分开展示 `queueStatus`（worker 是否已收敛）与 `deliveryStatus`（投递有效结论）。`queueStatus=SUCCESS` 只表示 worker 正常完成处理，不等于消息送达；raw attempt UNKNOWN 需要通过 UNKNOWN review/provider query 或人工证据核对，普通 retry 不得重放 UNKNOWN。
+
+主要权限：创建需 `NOTIFY_SEND + NOTIFY_RECIPIENT_SELECT`；历史和 review 查询需 `NOTIFY_DISPATCH_QUERY`；取消需 `NOTIFY_DISPATCH_CANCEL`；retry 需 `NOTIFY_DISPATCH_RETRY + NOTIFY_SEND`；provider query 需 `NOTIFY_DISPATCH_PROVIDER_QUERY`；人工 resolve 需 `NOTIFY_DISPATCH_UNKNOWN_RECONCILE`。解密正文、email、URL 另需 `NOTIFY_DISPATCH_PII_VIEW`。完整权限与冲突语义见[业务功能](./business-capabilities)和[投递设计](./delivery-design)。
 
 ---
 

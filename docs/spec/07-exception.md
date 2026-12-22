@@ -97,7 +97,56 @@ public interface IErrorInfo {
 | 权限 | `13000-13999` | `auth.13001` |
 | OAuth2 账户 | `14000-14999` | `auth.14001` |
 | OAuth2 客户端 | `15000-15999` | `auth.15001` |
+| recipient scheme（选人方案） | `16000-16999` | `auth.16006` |
 | 菜单（部分常量与 OAuth2 错误共用数字段区间） | `17000-17999` | `auth.17001` |
+
+**Auth recipient scheme 子模块（16006-16011）**：选人方案错误码按以下固定 key 登记。实现新增或调整任何一条时，必须在 `AuthErrorInfo`、`i18n/auth/messages_zh_CN.properties` 和 `i18n/auth/messages_en_US.properties` 同步；中英文文件的 key 集合必须完全一致，不能只补中文或只补英文。properties 的 key 与 API、日志中的错误码均为完整 `auth.160xx` 字符串；表中枚举常量名仅作命名约定。
+
+| 完整错误码 / properties key | 建议枚举常量 | 中文词条语义 | English message meaning |
+|---|---|---|---|
+| `auth.16006` | `RECIPIENT_SCHEME_NOT_AVAILABLE` | 选人方案不存在或已停用 | Recipient scheme does not exist or is disabled |
+| `auth.16007` | `RECIPIENT_SCHEME_RULE_INVALID` | 选人方案规则不存在、停用、非法或跨租户 | Recipient scheme rule is missing, disabled, invalid, or belongs to another tenant |
+| `auth.16008` | `RECIPIENT_SCOPE_DENIED` | 选人范围超出当前操作者权限 | Recipient scope is denied for the current actor |
+| `auth.16009` | `RECIPIENT_SCHEME_RULE_LIMIT_EXCEEDED` | 选人方案规则数超出上限 | Recipient scheme rule limit exceeded |
+| `auth.16010` | `RECIPIENT_RESULT_LIMIT_EXCEEDED` | 选人结果数超出上限 | Recipient result limit exceeded |
+| `auth.16011` | `RECIPIENT_SCHEME_VERSION_CONFLICT` | 选人方案版本冲突 | Recipient scheme version conflict |
+
+同一错误码 key 在两种语言文件中必须各有一条，例如 `auth.16006=选人方案不存在或已停用` 与 `auth.16006=Recipient scheme does not exist or is disabled`，分别写入中文和英文 properties；占位符集合也必须一致。选人解析必须 fail-closed：规则不存在、停用、非法、跨租户或超出 scope 时整体失败，不返回部分名单。
+
+**Notify 投递设计错误码 registry（22050-22066）**：以下区间预留给投递目标、投递批次生命周期、幂等、worker 和计划时间等设计错误。当前只登记规范级 registry，不代表这些错误码已经在实现中可用；实现每个错误码时必须同步 `NotifyErrorInfo`、`i18n/notify/messages_zh_CN.properties`、`i18n/notify/messages_en_US.properties` 与契约测试，并运行 `scripts/i18n-check.sh`。未实现的码不得由业务代码临时拼接或提前返回。
+
+| 完整错误码 / properties key | 建议枚举常量 | 设计错误语义（中文） | English message meaning |
+|---|---|---|---|
+| `notify.22050` | `DELIVERY_TARGET_NOT_FOUND` | 投递目标不存在 | Delivery target does not exist |
+| `notify.22051` | `DELIVERY_TARGET_INVALID` | 投递目标配置不合法 | Delivery target configuration is invalid |
+| `notify.22052` | `DELIVERY_TARGET_IN_USE` | 投递目标仍被引用，不能删除 | Delivery target is still in use and cannot be deleted |
+| `notify.22053` | `DISPATCH_IDEMPOTENCY_CONFLICT` | 幂等键已被不同请求占用 | Idempotency key conflicts with another request |
+| `notify.22054` | `DISPATCH_NOT_FOUND` | 投递批次不存在 | Dispatch does not exist |
+| `notify.22055` | `DISPATCH_STATE_CONFLICT` | 投递状态不允许当前操作 | Dispatch state does not allow this operation |
+| `notify.22056` | `DISPATCH_CANCEL_TOO_LATE` | 投递已进入不可取消阶段 | Dispatch cancellation is too late |
+| `notify.22057` | `DISPATCH_RETRY_NOT_ALLOWED` | 当前投递不允许重试 | Dispatch retry is not allowed |
+| `notify.22058` | `DISPATCH_WORKER_UNAVAILABLE` | 投递 worker 不可用 | Dispatch worker is unavailable |
+| `notify.22059` | `RECORD_LINKED_TO_DISPATCH` | 发送记录已关联投递批次，不能按旧接口删除 | Record is linked to a dispatch and cannot be deleted by the legacy API |
+| `notify.22060` | `DELIVERY_TARGET_REQUIRED` | 投递目标不能为空 | Delivery target is required |
+| `notify.22061` | `DELIVERY_TARGET_LIMIT_EXCEEDED` | 投递目标数量超出上限 | Delivery target limit exceeded |
+| `notify.22062` | `DISPATCH_RECIPIENT_LIMIT_EXCEEDED` | 投递人员数量超出上限 | Dispatch recipient limit exceeded |
+| `notify.22063` | `DISPATCH_CHANNEL_LIMIT_EXCEEDED` | 投递渠道数量超出上限 | Dispatch channel count exceeds the limit |
+| `notify.22064` | `DISPATCH_DEVICE_ATTEMPT_LIMIT_EXCEEDED` | PUSH 设备投递尝试数超出上限 | PUSH device attempt count exceeds the limit |
+| `notify.22065` | `DISPATCH_CONFIG_VERSION_CONFLICT` | 投递配置版本发生变化 | Dispatch configuration version conflict |
+| `notify.22066` | `DISPATCH_INVALID_SCHEDULE_TIME` | 计划投递时间无效 | Dispatch schedule time is invalid |
+
+**Notify UNKNOWN reconciliation 错误码 registry（22067-22072）**：此区间用于 UNKNOWN review/provider query 与人工核对合同。当前为规范级 registry，不表示这些错误码已在实现中可用；实现每个错误码时必须同步 `NotifyErrorInfo`、`i18n/notify/messages_zh_CN.properties`、`i18n/notify/messages_en_US.properties` 和契约测试，并运行 `scripts/i18n-check.sh`。
+
+| 完整错误码 / properties key | 建议枚举常量 | 设计错误语义（中文） | English message meaning |
+|---|---|---|---|
+| `notify.22067` | `UNKNOWN_PROVIDER_QUERY_UNSUPPORTED` | 当前 provider 不支持查询投递结果 | Provider does not support delivery-status queries |
+| `notify.22068` | `UNKNOWN_REVIEW_ALREADY_RESOLVED` | UNKNOWN review 已有 DELIVERED/NOT_DELIVERED 有效结论，不能重复核对 | UNKNOWN review already has a confirmed delivery outcome and cannot be resolved again |
+| `notify.22069` | `UNKNOWN_REVIEW_VERSION_CONFLICT` | expected reviewVersion 或 resolutionVersion 已变化 | Expected reviewVersion or resolutionVersion has changed |
+| `notify.22070` | `UNKNOWN_REVIEW_EVIDENCE_REQUIRED` | 人工确认送达或未送达必须提供证据引用与 hash | Evidence reference and hash are required to manually confirm delivery or non-delivery |
+| `notify.22071` | `UNKNOWN_REVIEW_CONCURRENCY_CONFLICT` | UNKNOWN review 被其他处置者占用或同源重试已并发创建 | UNKNOWN review is claimed by another operator or a retry for the same source was created concurrently |
+| `notify.22072` | `UNKNOWN_REVIEW_INVALID_CONCLUSION` | UNKNOWN resolve 请求的结论值不在允许集合内 | UNKNOWN resolve conclusion is not one of the allowed values |
+
+Registry 的 key、数字段和中英文语义是配对契约；实现时不得复用已有错误码表达不同语义，也不得只新增枚举而遗漏中英文词条。
 
 ### 2.2 错误码枚举定义
 

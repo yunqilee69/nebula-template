@@ -483,6 +483,8 @@ public ApiResult<PageResp<UserResp>> pageUsers(@Valid @RequestBody UserPageReq r
 }
 ```
 
+`PageResp` 的字段契约是 `data`（当前页数据列表）和 `total`（符合查询条件的总记录数）。`PageResp.of(data, total)` 的第一个参数必须是列表，第二个参数必须是 `IPage#getTotal()`；不得把列表包装成 `list`，也不得把总数放到 `data` 外层。分页响应不重复返回 `pageNum`、`pageSize`，客户端应使用请求中的分页参数与 `data`/`total` 计算页数。
+
 **PageResp 结构**：
 
 ```json
@@ -490,16 +492,27 @@ public ApiResult<PageResp<UserResp>> pageUsers(@Valid @RequestBody UserPageReq r
     "code": "0",
     "message": "success",
     "data": {
-        "total": 100,
-        "pageNum": 1,
-        "pageSize": 20,
-        "list": [
+        "data": [
             { "id": 1, "username": "admin" },
             { "id": 2, "username": "user" }
-        ]
+        ],
+        "total": 100
     }
 }
 ```
+
+**分页排序与稳定性**：
+
+- `orderName` 只能取接口声明的排序字段白名单，`orderType` 只能是 `asc` 或 `desc`；未提供合法排序时使用接口定义的默认排序，禁止把原始参数直接拼接进 SQL。
+- 每个分页查询必须有显式、可复现的 `ORDER BY`。当主排序字段值相同，必须追加唯一且不可变的主键 `id` 作为 tie-break；主排序为 `asc` 时使用 `id ASC`，主排序为 `desc` 时使用 `id DESC`。禁止依赖数据库未声明的自然返回顺序。
+- 主排序字段和 tie-break 的方向必须在所有页保持一致；同一请求条件、排序和数据快照下，翻页不得因为 tie-break 缺失而重复或遗漏记录。数据在翻页期间发生新增、删除或更新时，不承诺跨页快照一致性；需要一致遍历时应使用业务游标/快照方案，而不是扩大 `pageSize`。
+
+**时间范围与边界**：
+
+- 请求中的时间范围统一采用左闭右开 `[start, end)`：`start` 包含，`end` 不包含；只传 `start` 表示 `>= start`，只传 `end` 表示 `< end`。禁止将同一 `end` 同时按 `<=` 和 `<` 处理。
+- 请求字段使用 `LocalDateTime`，不要求携带 offset；由接口所属租户的 IANA `ZoneId` 将其解释为本地墙上时间，DST gap/overlap 一律拒绝并要求调用方改选无歧义时间。服务端将解析后的时间转换为 UTC instant 再查询；数据库时间按现有时间字段契约保存，不能用应用节点本地时钟拼接边界。
+- `start == end` 表示空区间并返回空页（`data: []`、`total: 0`）；`start > end` 属于参数错误，应在进入查询前拒绝。日期筛选如“某天”必须使用次日零点作为排他 `end`，不得用 `23:59:59` 人工凑包含边界。
+- 排序字段为时间时，同样必须追加 `id` tie-break；毫秒精度不足以区分的记录不得依赖时间字段单独排序。
 
 ---
 

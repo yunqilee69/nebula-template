@@ -14,8 +14,9 @@ tags: [nebula, notify, guide]
 
 - 通知模板管理（模板 + 自定义字段 + 逐渠道内容变体）
 - 渠道目标管理（群机器人 webhook 端点）
-- 通知发送（按模板渲染并向多通道、多用户扇出）
-- 发送记录查询（每次投递一条，可区分成功 / 失败 / 被偏好抑制）
+- 通知发送（旧 `/api/notify/send` 按模板渲染并向多通道、多用户扇出）
+- 新投递设计能力（投递目标、立即/计划 dispatch、取消与安全 retry、批次/人员/消息/设备历史及 UNKNOWN review；见[投递设计](./delivery-design)，尚属设计合同，不表示已实现）
+- legacy 发送记录查询（旧记录接口保留兼容；新批次历史使用 dispatch 分页 API，队列 worker 状态与投递有效结论分开）
 - 公告管理（定向、置顶、弹窗、已读）
 - 站内信（当前用户收件箱、未读数、已读/未读）
 - 用户通知订阅偏好（按类别 × 渠道的开关）
@@ -187,8 +188,10 @@ nebula:
 
 ## 11. 推荐阅读入口
 
-- [业务功能](./business-capabilities)：能力边界与权限码
-- [使用方式](./usage-guide)：建模板、发通知、查记录的可复用步骤
+- [业务功能](./business-capabilities)：已实现旧接口能力、规划中的投递 API 与权限边界
+- [投递设计](./delivery-design)：投递目标、立即/计划发送、取消、retry、历史分页与 UNKNOWN review 的设计合同
+- [投递领域语言](./domain-language)：raw/effective/worker 状态及其它领域术语
+- [使用方式](./usage-guide)：旧接口示例与新投递流程入口
 - [模板语法与变量](./template-reference)：Thymeleaf 语法、内置变量、HTML 与迁移
 - [配置说明](./configuration)：`nebula.notify.*`、`nebula.template.*` 与凭据注入
 - [设计与实现](./design-and-implementation)：偏好判定优先级、推送扇出
