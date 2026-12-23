@@ -1,4 +1,4 @@
-import { Avatar, Button, Drawer, Dropdown, Radio, Space, Typography, theme as antdTheme } from 'antd';
+import { Button, Drawer, Dropdown, Radio, Space, Typography, theme as antdTheme } from 'antd';
 import type { MenuProps } from 'antd';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -7,10 +7,10 @@ import type { NebulaLocale } from '@/i18n/types';
 import { useNebulaLoginBadge } from '@/providers/login-badge-provider';
 import { clearAuthTokens } from '@/utils/auth/token-session';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
-import { useStoragePreviewUrl } from '@/hooks/use-storage-preview-url';
 import { useNebulaTheme } from '@/hooks/use-nebula-theme';
 import { useAuthStore } from '@/stores/auth-store';
 import type { NebulaThemeMode } from '@/stores/theme-store';
+import { NeImage } from '@/components/ne-image';
 import { hasPermission } from '@/utils/permissions';
 
 interface HeaderUserMenuProps {
@@ -25,8 +25,15 @@ const useStyles = createStyles(({ token }) => ({
     paddingInline: token.paddingXS,
     borderRadius: token.borderRadiusLG,
   },
-  avatar: {
+  avatarFallback: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+    height: '100%',
     background: token.colorPrimary,
+    color: token.colorTextLightSolid,
+    fontSize: token.fontSize,
   },
   displayName: {
     maxWidth: 128,
@@ -54,7 +61,6 @@ export function HeaderUserMenu({ compact = false, onOpenProfile, onOpenEnterpris
     // 企业设置并入高级配置页：入口权限跟高级配置菜单走
     && hasPermission(permissions, 'MENU:GENERAL_CONFIG:Allow', { roles });
   const displayName = user?.name || user?.username || t('layout.headerUser.anonymous');
-  const avatarPreviewUrl = useStoragePreviewUrl(user?.avatarPreview ?? user?.avatar);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [draftMode, setDraftMode] = useState<NebulaThemeMode>(mode);
   const [draftLocale, setDraftLocale] = useState<NebulaLocale>(locale);
@@ -132,9 +138,15 @@ export function HeaderUserMenu({ compact = false, onOpenProfile, onOpenEnterpris
           className={styles.trigger}
         >
           <Space size={token.marginXS} align="center">
-            <Avatar src={avatarPreviewUrl} alt={displayName} size={32} className={styles.avatar}>
-              {getAvatarFallback(displayName)}
-            </Avatar>
+            <NeImage
+              src={user?.avatarPreview ?? user?.avatar}
+              alt={displayName}
+              width={32}
+              height={32}
+              shape="circle"
+              preview={false}
+              placeholder={<span className={styles.avatarFallback}>{getAvatarFallback(displayName)}</span>}
+            />
             {!compact && (
               <Typography.Text strong ellipsis className={styles.displayName} style={{ verticalAlign: 'middle' }}>
                 {displayName}

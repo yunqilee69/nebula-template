@@ -71,7 +71,7 @@ describe('TenantBrandLogo', () => {
     fireEvent.error(image);
 
     const fallback = getByRole('img', { name: 'Acme' });
-    expect(fallback.tagName.toLowerCase()).toBe('svg');
+    expect(fallback.querySelector('svg')).toBeInTheDocument();
     expect(document.querySelector('img')).not.toBeInTheDocument();
     expect(mockedRequest).not.toHaveBeenCalled();
   });

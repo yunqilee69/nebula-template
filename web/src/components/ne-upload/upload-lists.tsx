@@ -1,10 +1,10 @@
 import { DeleteOutlined, FileOutlined } from '@ant-design/icons';
-import { Button, Image, Progress, Typography } from 'antd';
+import { Button, Progress, Typography } from 'antd';
 import { createStyles } from 'antd-style';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { useStoragePreviewUrl } from '@/hooks/use-storage-preview-url';
+import { StorageImage } from '@/components/ne-image/storage-image';
 import type { NeUploadFile } from './types';
 
 const useFileListStyles = createStyles(({ token }) => ({
@@ -74,24 +74,6 @@ const useImageListStyles = createStyles(({ token }, props: ImageListStyleProps) 
     },
   };
 });
-
-const useImagePreviewStyles = createStyles(({ token }, props: { readonly fit: 'cover' | 'contain' }) => ({
-  thumbnail: {
-    display: 'block',
-    width: '100%',
-    height: '100%',
-    // 圆形头像需要铺满裁切；矩形资源位（Logo / 背景图）用 contain，避免把标识裁掉
-    objectFit: props.fit,
-  },
-  placeholder: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: '100%',
-    height: '100%',
-    color: token.colorTextTertiary,
-  },
-}));
 
 const useErrorStateStyles = createStyles(({ token }) => ({
   row: {
@@ -214,41 +196,18 @@ function UploadImagePreview({
   readonly placeholder?: ReactNode;
   readonly onPreviewError?: (file: NeUploadFile) => boolean | Promise<boolean>;
 }) {
-  const { styles } = useImagePreviewStyles({ fit });
   // 本地对象 URL 优先：上传完成但未绑定的图片还没有服务端地址，只有它可预览
   const localObjectUrl = useLocalObjectUrl(file.originFileObj);
-  const storagePreviewUrl = useStoragePreviewUrl(file.url);
-  const previewUrl = localObjectUrl ?? storagePreviewUrl;
-  const previewKey = `${file.uid}:${previewUrl ?? ''}`;
-  const [failedPreviewKey, setFailedPreviewKey] = useState<string>();
-
-  useEffect(() => {
-    setFailedPreviewKey((current) => current && current !== previewKey ? undefined : current);
-  }, [previewKey]);
-
-  const alt = imageAlt ?? file.name;
-  const showPlaceholder = !previewUrl || failedPreviewKey === previewKey;
-
-  if (showPlaceholder) {
-    return (
-      <div className={styles.placeholder} role="img" aria-label={imageAlt ?? `文件占位: ${file.name}`}>
-        {placeholder ?? <FileOutlined aria-hidden="true" />}
-      </div>
-    );
-  }
-
   return (
-    <Image
-      src={previewUrl}
-      alt={alt}
+    <StorageImage
+      src={file.url}
+      localSrc={localObjectUrl}
+      alt={imageAlt ?? file.name}
+      placeholderLabel={imageAlt ?? `文件占位: ${file.name}`}
       preview={preview}
-      className={styles.thumbnail}
-      onError={() => {
-        void (async () => {
-          const refreshed = await onPreviewError?.(file);
-          if (refreshed !== true) setFailedPreviewKey(previewKey);
-        })();
-      }}
+      fit={fit}
+      placeholder={placeholder}
+      onLoadError={() => onPreviewError?.(file) ?? false}
     />
   );
 }

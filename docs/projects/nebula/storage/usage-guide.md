@@ -186,7 +186,10 @@ nebula:
 | 组件 | 场景 |
 | --- | --- |
 | `NeUpload` | 合同、文档、压缩包等普通附件 |
-| `NeImageUpload` | 头像、Logo、封面、图片列表 |
+| `NeImageUpload` | 头像、Logo、封面、图片列表的上传与删除 |
+| `NeImage` | 只读展示已有图片（头像、Logo、详情图、图集）：只接收 `string \| string[]` 地址，不需要构造 `NeUploadFile` 的 uid/name/status |
+
+展示已有图片用 `NeImage`，需要上传 / 替换 / 删除时用 `NeImageUpload`；两者共用同一套存储地址解析与失败兜底（外部地址直接渲染，受保护的下载地址按需换成 blob）。
 
 组件只把文件传到临时区。页面保存时提交新文件的 `taskId` 和待删除的正式 `fileId`，不提交文件字节，也不提交 `sourceId`。
 

@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
 import NebulaLogoSvg from '@/assets/brand/nebula-logo.svg?react';
-import { useStoragePreviewUrl } from '@/hooks/use-storage-preview-url';
+import { NeImage } from '@/components/ne-image';
 
 interface TenantBrandLogoProps {
   src?: string;
@@ -23,38 +22,21 @@ function isPublicBrandAssetUrl(value: string | undefined): boolean {
   }
 }
 
-/** 租户品牌图片：普通/公开地址直接渲染，存储下载地址按需解析预览地址。 */
+/** 租户品牌图片：展示交给 `NeImage`，公开地址直接渲染，存储下载地址按需解析。 */
 export function TenantBrandLogo({ src, alt, height = 26, className, resolveStorage = true }: TenantBrandLogoProps) {
-  const previewUrl = useStoragePreviewUrl(
-    resolveStorage && !isPublicBrandAssetUrl(src) ? src : undefined,
-  );
-  const resolvedSrc = previewUrl ?? src;
-  const [failedSrc, setFailedSrc] = useState<string>();
-
-  useEffect(() => {
-    setFailedSrc((current) => current === resolvedSrc ? current : undefined);
-  }, [resolvedSrc]);
-
-  if (!resolvedSrc) return null;
-
-  if (failedSrc === resolvedSrc) {
-    return (
-      <NebulaLogoSvg
-        role="img"
-        aria-label={alt}
-        className={className}
-        style={{ height, width: height, maxWidth: height * 6, objectFit: 'contain' }}
-      />
-    );
-  }
+  if (!src?.trim()) return null;
 
   return (
-    <img
-      src={resolvedSrc}
+    <NeImage
+      src={src}
       alt={alt}
+      width={height * 6}
+      height={height}
+      fit="contain"
+      preview={false}
+      resolveStorage={resolveStorage && !isPublicBrandAssetUrl(src)}
       className={className}
-      style={{ height, width: 'auto', maxWidth: height * 6, objectFit: 'contain' }}
-      onError={() => setFailedSrc(resolvedSrc)}
+      placeholder={<NebulaLogoSvg aria-hidden="true" style={{ height, width: height }} />}
     />
   );
 }
