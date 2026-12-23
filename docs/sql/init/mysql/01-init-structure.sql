@@ -97,6 +97,7 @@ CREATE TABLE IF NOT EXISTS auth_person_user (
     user_id CHAR(32) NOT NULL COMMENT '租户用户ID',
     link_status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE' COMMENT '关联状态：PENDING/ACTIVE/REVOKED',
     link_source VARCHAR(20) NOT NULL COMMENT '关联来源：INVITE/FIRST_LOGIN/BIND_EXISTING/ADMIN/OAUTH2/CLAIM/TENANT_BOOTSTRAP',
+    bootstrap_invitation_id CHAR(32) NULL COMMENT '受控租户首管邀请 ID',
     verified_at DATETIME COMMENT '确认时间',
     revoked_at DATETIME COMMENT '撤销时间',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -584,7 +585,10 @@ CREATE TABLE IF NOT EXISTS sys_notify_template_variant (
     template_id VARCHAR(64) NOT NULL COMMENT '通知模板ID',
     channel_type VARCHAR(32) NOT NULL COMMENT '渠道类型',
     subject_template VARCHAR(255) COMMENT '标题模板',
-    content_template TEXT NOT NULL COMMENT '内容模板',
+    content_template TEXT NULL COMMENT '内容模板；旧 TEXT v1 模板使用此列',
+    message_type VARCHAR(32) DEFAULT NULL COMMENT '标准消息类型；空值兼容旧 TEXT v1',
+    schema_version INT NOT NULL DEFAULT 1 COMMENT '标准消息 schema 版本',
+    payload_template TEXT COMMENT '平台中立结构化 payload 模板',
     html_content_template TEXT COMMENT 'HTML 内容模板（仅邮件渠道）',
     is_enabled TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否启用',
     remark VARCHAR(500) COMMENT '备注',
@@ -606,6 +610,8 @@ CREATE TABLE IF NOT EXISTS sys_notify_channel_target (
     config_json TEXT COMMENT '渠道扩展配置',
     remark VARCHAR(500) COMMENT '备注',
     sign_secret_cipher VARCHAR(1024) NULL COMMENT '加签密钥密文（enc: 前缀）',
+    channel_integration_id CHAR(32) DEFAULT NULL COMMENT '内部 Channel 集成映射ID',
+    channel_endpoint_id CHAR(32) DEFAULT NULL COMMENT '内部 Channel 端点映射ID',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
@@ -623,6 +629,9 @@ CREATE TABLE IF NOT EXISTS sys_notify_record (
     category_code VARCHAR(32) DEFAULT NULL COMMENT '通知类别 code，历史记录为空',
     subject_text VARCHAR(255) COMMENT '标题文本',
     content_text TEXT NOT NULL COMMENT '内容文本',
+    message_type VARCHAR(32) DEFAULT NULL COMMENT '标准消息类型',
+    schema_version INT DEFAULT NULL COMMENT '标准消息 schema 版本',
+    payload_snapshot_json TEXT COMMENT '平台中立结构化 payload 快照',
     receiver VARCHAR(255) NOT NULL COMMENT '接收人',
     send_status VARCHAR(20) COMMENT '发送状态：SUCCESS/FAILED/SUPPRESSED（SUPPRESSED=被用户偏好抑制未投递）',
     fail_reason VARCHAR(500) COMMENT '失败原因',
@@ -1080,6 +1089,32 @@ CREATE TABLE IF NOT EXISTS storage_upload_part (
     KEY idx_storage_upload_part_task (tenant_id, task_id),
     KEY idx_storage_upload_part_status (tenant_id, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='存储上传分片表';
+
+CREATE TABLE IF NOT EXISTS storage_content_lock (
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    file_hash CHAR(64) NOT NULL COMMENT '规范化内容SHA-256',
+    file_size BIGINT NOT NULL COMMENT '规范化内容字节数',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (tenant_id, file_hash, file_size)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='内容寻址协调锁';
+
+CREATE TABLE IF NOT EXISTS storage_content_cleanup (
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    storage_key_hash CHAR(64) NOT NULL COMMENT '对象键SHA-256',
+    storage_key VARCHAR(500) NOT NULL COMMENT '对象键',
+    file_hash CHAR(64) NOT NULL COMMENT '规范化内容SHA-256',
+    file_size BIGINT NOT NULL COMMENT '规范化内容字节数',
+    storage_provider VARCHAR(32) NOT NULL COMMENT '存储Provider',
+    storage_bucket VARCHAR(100) DEFAULT NULL COMMENT '存储Bucket',
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT '清理状态',
+    lease_until DATETIME DEFAULT NULL COMMENT '工作租约截止时间',
+    attempt_count INT NOT NULL DEFAULT 0 COMMENT '尝试次数',
+    last_error VARCHAR(1000) DEFAULT NULL COMMENT '最近错误',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (tenant_id, storage_key_hash),
+    KEY idx_storage_content_cleanup_state (tenant_id, status, lease_until)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='正式内容持久化清理任务';
 
 CREATE TABLE IF NOT EXISTS storage_file (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',

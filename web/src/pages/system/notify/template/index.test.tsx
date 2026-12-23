@@ -159,6 +159,7 @@ function createService(overrides: Partial<NotifyTemplateService> = {}): NotifyTe
     updateNotifyTemplate: vi.fn().mockResolvedValue('template-custom'),
     deleteNotifyTemplate: vi.fn().mockResolvedValue(undefined),
     pageNotifyChannelTargets: vi.fn().mockResolvedValue({ data: [], total: 0 }),
+    listNotifyChannelTargetSchemas: vi.fn().mockResolvedValue([]),
     listNotifyCategories: vi.fn().mockResolvedValue(notifyCategories),
     sendNotify: vi.fn().mockResolvedValue([]),
     ...overrides,

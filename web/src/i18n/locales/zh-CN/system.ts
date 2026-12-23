@@ -85,6 +85,7 @@ export const system: NebulaSystemMessages = {
       actions: {
         revealValue: '显示值',
         hideValue: '隐藏值',
+        resetOverride: '恢复平台默认',
       },
       inputs: {
         value: '参数值',
@@ -167,6 +168,7 @@ export const system: NebulaSystemMessages = {
         resetTitle: '恢复平台默认？',
         resetConfirm: '恢复',
         deleteTitle: '确定删除该参数吗？',
+        resetOverrideTitle: '确定撤销本租户覆盖并恢复最新平台值吗？',
       },
     },
     notify: {

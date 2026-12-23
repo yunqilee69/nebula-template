@@ -68,6 +68,7 @@ function createNotifyService(overrides: Partial<NotifyService> = {}): NotifyServ
     deleteNotifyChannelTarget: vi.fn(),
     getNotifyChannelTarget: vi.fn(),
     pageNotifyChannelTargets: vi.fn(),
+    listNotifyChannelTargetSchemas: vi.fn().mockResolvedValue([]),
     createNotifyCategory: vi.fn(),
     updateNotifyCategory: vi.fn(),
     deleteNotifyCategory: vi.fn(),

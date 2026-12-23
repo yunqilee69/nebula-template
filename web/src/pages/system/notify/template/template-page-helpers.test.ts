@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
   SYSTEM_TEMPLATE_VARIABLE_GROUPS,
   SYSTEM_TEMPLATE_VARIABLES,
+  isCanonicalAttachmentFileId,
+  isSupportedCanonicalSchemaField,
   buildNotifyTemplatePageReq,
   createDefaultVariants,
   extractCustomTemplateVariables,
   extractCustomTemplateVariablesFromVariants,
   htmlTemplateVariableUsage,
+  isCanonicalPayloadSupported,
+  canonicalPayloadFromFields,
   isValidTemplateFieldCode,
   mergeVariantsWithDefaults,
   textTemplateVariableUsage,
@@ -159,6 +163,92 @@ describe('notify template category', () => {
   });
 });
 
+describe('canonical typed payload helpers', () => {
+  const textSchema = {
+    messageType: 'TEXT' as const,
+    version: 1,
+    displayName: '文本',
+    fields: [
+      { name: 'text', component: 'textarea', required: true, maxLength: 100, label: '文本', valueType: 'string', segmentType: 'TEXT' },
+      { name: 'mentions', component: 'mention-list', required: false, maxLength: 20, label: '提及成员', valueType: 'segments', segmentType: 'MENTION' },
+    ],
+    richTextBlocks: [],
+    textSegments: ['TEXT', 'MENTION'],
+    maxTextLength: 100,
+    maxBlockCount: 0,
+    attachmentsSupported: false,
+  };
+
+  it('encodes mentions as ordered segments without mixing a top-level text body', () => {
+    expect(canonicalPayloadFromFields('TEXT', { text: 'Hi ', mentions: ['OPEN_ID:ou_a'] })).toEqual({
+      segments: [
+        { type: 'TEXT', text: 'Hi ' },
+        { type: 'MENTION', mentionIdType: 'OPEN_ID', mentionId: 'ou_a', displayName: 'ou_a' },
+      ],
+    });
+  });
+
+  it('rejects mixed text body shapes and provider-native keys', () => {
+    expect(isCanonicalPayloadSupported('TEXT', JSON.stringify({ text: 'Hi', segments: [{ type: 'TEXT', text: 'Hi' }] }), textSchema)).toBe(false);
+    expect(isCanonicalPayloadSupported('TEXT', JSON.stringify({ msg_type: 'text', content: 'Hi' }), textSchema)).toBe(false);
+  });
+
+  it('validates required schema fields and text length', () => {
+    expect(isCanonicalPayloadSupported('TEXT', JSON.stringify({ text: 'ok' }), textSchema)).toBe(true);
+    expect(isCanonicalPayloadSupported('TEXT', JSON.stringify({ text: 'x'.repeat(101) }), textSchema)).toBe(false);
+    expect(isCanonicalPayloadSupported('TEXT', JSON.stringify({ segments: [{ type: 'MENTION', mentionIdType: 'OPEN_ID', mentionId: 'ou_a', displayName: 'A' }] }), textSchema)).toBe(false);
+  });
+
+  it('converts one line per rich-text row into canonical TEXT blocks', () => {
+    expect(canonicalPayloadFromFields('RICH_TEXT', { blocks: 'first line\nsecond line' })).toEqual({
+      blocks: [
+        { type: 'TEXT', segments: [{ type: 'TEXT', text: 'first line' }] },
+        { type: 'TEXT', segments: [{ type: 'TEXT', text: 'second line' }] },
+      ],
+    });
+  });
+
+  it('maps attachment fields to canonical file IDs and accepts only attachment-enabled schemas', () => {
+    const attachmentSchema = {
+      ...textSchema,
+      fields: [
+        ...textSchema.fields,
+        { name: 'attachmentFileIds', component: 'attachment-list', required: false, maxLength: 2, label: '附件', valueType: 'string[]' },
+      ],
+      attachmentsSupported: true,
+    };
+    expect(isSupportedCanonicalSchemaField(attachmentSchema.fields[2], true)).toBe(true);
+    expect(canonicalPayloadFromFields('TEXT', { text: 'ok', attachmentFileIds: ['file-a', 'file-b'] })).toEqual({
+      text: 'ok',
+      attachmentFileIds: ['file-a', 'file-b'],
+    });
+    expect(isCanonicalPayloadSupported('TEXT', JSON.stringify({ text: 'ok', attachmentFileIds: ['file-a', 'file-b'] }), attachmentSchema)).toBe(true);
+    expect(isCanonicalPayloadSupported('TEXT', JSON.stringify({ text: 'ok', attachmentFileIds: ['https://example.test/a'] }), attachmentSchema)).toBe(false);
+    expect(isCanonicalPayloadSupported('TEXT', JSON.stringify({ text: 'ok', attachmentFileIds: ['file-a', 'file-a'] }), attachmentSchema)).toBe(false);
+    expect(isCanonicalPayloadSupported('TEXT', JSON.stringify({ text: 'ok', attachmentFileIds: ['file-a', 'file-b', 'file-c'] }), attachmentSchema)).toBe(false);
+    expect(isCanonicalPayloadSupported('TEXT', JSON.stringify({ text: 'ok', attachmentFileIds: [''] }), attachmentSchema)).toBe(false);
+    expect(canonicalPayloadFromFields('TEXT', { text: 'ok', attachmentFileIds: ['file-a', 'file-a'] })).toBeUndefined();
+    expect(canonicalPayloadFromFields('TEXT', { text: 'ok', attachmentFileIds: ['https://example.test/a'] })).toBeUndefined();
+    expect(canonicalPayloadFromFields('TEXT', { text: 'ok', attachmentFileIds: [' file-a'] })).toBeUndefined();
+    expect(canonicalPayloadFromFields('TEXT', { text: 'ok', attachmentFileIds: 'file-a\nfile-b' })).toMatchObject({ attachmentFileIds: ['file-a', 'file-b'] });
+  });
+
+  it('fails closed for undeclared or disabled attachment fields', () => {
+    const disabledSchema = {
+      ...textSchema,
+      fields: [{ ...textSchema.fields[0], name: 'attachmentFileIds', component: 'attachment-list', valueType: 'string[]' }],
+      attachmentsSupported: false,
+    };
+    expect(isSupportedCanonicalSchemaField(disabledSchema.fields[0], false)).toBe(false);
+    expect(isCanonicalPayloadSupported('TEXT', JSON.stringify({ text: 'ok', attachmentFileIds: ['file-a'] }), textSchema)).toBe(false);
+    expect(isCanonicalAttachmentFileId('https://example.test/a')).toBe(false);
+    expect(isCanonicalAttachmentFileId('file/a')).toBe(false);
+    expect(isCanonicalAttachmentFileId('task-123')).toBe(true);
+    expect(isCanonicalAttachmentFileId(' file-a')).toBe(false);
+    expect(isCanonicalAttachmentFileId('file-a')).toBe(true);
+  });
+});
+
 describe('notify template variants', () => {
   it('seeds one editable placeholder per channel, including PUSH', () => {
     const variants = createDefaultVariants();
@@ -211,6 +301,27 @@ describe('notify template variants', () => {
     expect(request.variants).toEqual([
       { channelType: 'EMAIL', contentTemplate: '订单已支付', enabled: true },
     ]);
+  });
+
+  it('serializes typed variants to canonical payloads and allows blank legacy content', () => {
+    const request = toCreateNotifyTemplateReq({
+      templateCode: 'WEBHOOK_ALERT',
+      templateName: 'Webhook alert',
+      variants: [{
+        channelType: 'WECOM_GROUP_WEBHOOK',
+        contentTemplate: '',
+        messageType: 'TEXT',
+        schemaVersion: 1,
+        payloadFields: { text: 'Approval complete' },
+        enabled: true,
+      }],
+    });
+    expect(request.variants?.[0]).toMatchObject({
+      contentTemplate: '',
+      messageType: 'TEXT',
+      schemaVersion: 1,
+      payloadTemplate: JSON.stringify({ text: 'Approval complete' }),
+    });
   });
 
   it('submits the HTML template for EMAIL and drops it for other channels', () => {

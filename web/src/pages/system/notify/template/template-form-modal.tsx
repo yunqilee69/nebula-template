@@ -3,8 +3,9 @@ import { Button, Card, Form, Input, Modal, Select, Switch, Tabs, Typography } fr
 import type { FormInstance } from 'antd';
 import { DictLabel } from '@/components/dict-select';
 import type { NotifyCategoryOption } from '../notify-category-options';
+import type { NotifyMessageSchemaDto, NotifySchemaFieldDto } from '@/types/notify';
 import type { NotifyTemplateFormState, NotifyTemplateFormValues } from './template-page-helpers';
-import { ALL_CHANNEL_TYPES, NOTIFY_CHANNEL_TYPE, createDefaultVariants, isValidTemplateFieldCode } from './template-page-helpers';
+import { ALL_CHANNEL_TYPES, CANONICAL_ATTACHMENT_FIELD, NOTIFY_CHANNEL_TYPE, canonicalPayloadFromFields, createDefaultVariants, isCanonicalAttachmentFileId, isSupportedCanonicalSchemaField, isValidTemplateFieldCode } from './template-page-helpers';
 import { BuiltinVariableHelp, TemplateUsageGuide, WeComWebhookHelp, FeishuWebhookHelp, DingTalkWebhookHelp } from './template-variable-panel';
 
 interface TemplateFormModalProps {
@@ -14,6 +15,10 @@ interface TemplateFormModalProps {
   readonly submitting: boolean;
   readonly detailLoading: boolean;
   readonly categoryOptions: readonly NotifyCategoryOption[];
+  /** Schemas are server-owned and may be scoped to a selected tenant target. */
+  readonly schemasByChannel?: Readonly<Record<string, readonly NotifyMessageSchemaDto[]>>;
+  readonly schemaLoading?: boolean;
+  readonly schemaErrors?: readonly string[];
   readonly onSubmit: () => void;
   readonly onCancel: () => void;
 }
@@ -36,14 +41,45 @@ function isWebhookChannel(channelType: string): boolean {
 function contentPlaceholder(channelType: string): string {
   switch (channelType) {
     case 'WECOM_GROUP_WEBHOOK':
-      return '{"msgtype":"text","text":{"content":"订单 [(${orderNo})] 已通过"}}';
-    case 'FEISHU_GROUP_WEBHOOK':
-      return '{"msg_type":"text","content":{"text":"订单 [(${orderNo})] 已通过"}}';
     case 'DINGTALK_GROUP_WEBHOOK':
-      return '{"msgtype":"text","text":{"content":"订单 [(${orderNo})] 已通过"}}';
+      return '传统文本模板仍可用；结构化消息请在下方选择受控消息类型。';
+    case 'FEISHU_GROUP_WEBHOOK':
+      return '传统文本模板仍可用；结构化消息请在下方选择受控消息类型。';
     default:
       return '例如：您好 [(${userName})]，订单 [(${orderNo})] 已于 [(${notify.currentDateTime})] 通过。';
   }
+}
+
+export function schemaComponent(field: NotifySchemaFieldDto) {
+  if (field.name === CANONICAL_ATTACHMENT_FIELD
+    && ['attachment-list', 'file-picker', 'file-list', 'file-id-list'].includes(field.component)
+    && ['string', 'string[]', 'strings', 'array', 'list', 'fileIds', 'file-ids', 'attachmentFileIds', 'attachments'].includes(field.valueType)) {
+    return (
+      <Select
+        mode="tags"
+        aria-label="附件文件 ID"
+        tokenSeparators={['\n']}
+        options={[]}
+        placeholder="输入已授权的文件 ID 后回车（不接受 URL）"
+        maxCount={field.maxLength > 0 ? field.maxLength : undefined}
+        onInputKeyDown={(event) => {
+          if (event.key !== 'Enter') return;
+          const input = event.currentTarget.value;
+          if (input && !isCanonicalAttachmentFileId(input)) event.preventDefault();
+        }}
+      />
+    );
+  }
+  if (field.component === 'textarea' && field.valueType === 'string') {
+    return <Input.TextArea rows={4} maxLength={field.maxLength > 0 ? field.maxLength : undefined} />;
+  }
+  if (field.component === 'mention-list' && field.valueType === 'segments' && field.segmentType === 'MENTION') {
+    return <Select mode="tags" tokenSeparators={[',']} options={[]} />;
+  }
+  if (field.component === 'rich-block-list' && field.valueType === 'blocks' && field.blockType === 'TEXT') {
+    return <Input.TextArea rows={6} maxLength={field.maxLength > 0 ? field.maxLength : undefined} placeholder="每行一个文本块；不支持未声明的 block 类型" />;
+  }
+  return null;
 }
 
 export function TemplateFormModal({
@@ -53,6 +89,9 @@ export function TemplateFormModal({
   submitting,
   detailLoading,
   categoryOptions,
+  schemasByChannel = {},
+  schemaLoading = false,
+  schemaErrors = [],
   onSubmit,
   onCancel,
 }: TemplateFormModalProps) {
@@ -221,22 +260,114 @@ export function TemplateFormModal({
                   >
                     <Input.TextArea rows={2} placeholder={'例如：订单 [(${orderNo})] 已通过'} />
                   </Form.Item>
+                  {isWebhookChannel(channelType) && (
+                    <Form.Item
+                      name={['variants', index, 'messageType']}
+                      label="受控消息类型"
+                      extra="只允许使用当前租户目标返回的 schema；不接受 provider-native JSON。"
+                    >
+                      <Select
+                        allowClear
+                        loading={schemaLoading}
+                        placeholder={schemaLoading ? '正在加载当前租户 schema' : '可选：选择受支持的消息类型'}
+                        options={(schemasByChannel[channelType] ?? []).map((schema) => ({
+                          value: `${schema.messageType}:${schema.version}`,
+                          label: `${schema.displayName} (v${schema.version})`,
+                        }))}
+                        value={(() => {
+                          const type = form.getFieldValue(['variants', index, 'messageType']) as string | undefined;
+                          const version = form.getFieldValue(['variants', index, 'schemaVersion']) as number | undefined;
+                          return type ? `${type}:${version ?? 1}` : undefined;
+                        })()}
+                        onChange={(key: string | undefined) => {
+                          const [messageType, versionText] = key?.split(':') ?? [];
+                          form.setFieldsValue({ variants: form.getFieldValue('variants').map((variant: NotifyTemplateFormValues['variants'][number], variantIndex: number) => variantIndex === index
+                            ? { ...variant, messageType: messageType as NotifyTemplateFormValues['variants'][number]['messageType'], schemaVersion: Number(versionText) || undefined, payloadFields: undefined, payloadTemplate: undefined }
+                            : variant) });
+                        }}
+                      />
+                    </Form.Item>
+                  )}
                   <Form.Item
                     name={['variants', index, 'contentTemplate']}
+                    dependencies={[
+                      ['variants', index, 'enabled'],
+                      ['variants', index, 'messageType'],
+                      ['variants', index, 'payloadFields'],
+                    ]}
                     label={<span className="flex items-center gap-2">内容模板 {channelType === 'WECOM_GROUP_WEBHOOK' && <WeComWebhookHelp />}{channelType === 'FEISHU_GROUP_WEBHOOK' && <FeishuWebhookHelp />}{channelType === 'DINGTALK_GROUP_WEBHOOK' && <DingTalkWebhookHelp />}</span>}
                     extra={isWebhookChannel(channelType)
-                      ? '内容会作为完整 JSON 发送；变量写在 JSON 字符串值中，双引号需要转义。'
+                      ? '传统文本消息使用此模板；受控消息请填写下方 schema 字段，二者可单独使用。'
                       : '支持自定义参数与内置变量；换行会按纯文本原样发送。'}
                     rules={[{
                       validator: async (_rule, value: string | undefined) => {
-                        if (form.getFieldValue(['variants', index, 'enabled']) && !value?.trim()) {
-                          throw new Error('启用后内容模板不能为空');
+                        const messageType = form.getFieldValue(['variants', index, 'messageType']) as NotifyTemplateFormValues['variants'][number]['messageType'];
+                         const payloadFields = form.getFieldValue(['variants', index, 'payloadFields']) as Readonly<Record<string, string | readonly string[]>> | undefined;
+                         const hasTypedPayload = Boolean(messageType && canonicalPayloadFromFields(messageType, payloadFields ?? {}));
+                         if (form.getFieldValue(['variants', index, 'enabled']) && !value?.trim() && !hasTypedPayload) {
+                          throw new Error('启用后至少需要填写文本内容或完整的受控消息');
                         }
                       },
                     }]}
                   >
                     <Input.TextArea rows={5} placeholder={contentPlaceholder(channelType)} />
                   </Form.Item>
+                  {isWebhookChannel(channelType) && (
+                    <Typography.Paragraph type="secondary">受控消息 schema 可通过渠道目标配置后加载；未加载时不会保存 provider JSON。</Typography.Paragraph>
+                  )}
+                  {isWebhookChannel(channelType) && (
+                    <Form.Item
+                      noStyle
+                      shouldUpdate={(prev, next) => prev.variants?.[index]?.messageType !== next.variants?.[index]?.messageType
+                        || prev.variants?.[index]?.schemaVersion !== next.variants?.[index]?.schemaVersion
+                         || prev.variants?.[index]?.payloadFields !== next.variants?.[index]?.payloadFields}
+                    >
+                      {({ getFieldValue }) => {
+                        const messageType = getFieldValue(['variants', index, 'messageType']) as string | undefined;
+                        const schemas = schemasByChannel[channelType] ?? [];
+                        const schemaVersion = Number(getFieldValue(['variants', index, 'schemaVersion']) ?? 1);
+                         const schema = schemas.find((item) => item.messageType === messageType && item.version === schemaVersion);
+                        if (!messageType) return null;
+                        if (!schema) return <Typography.Text type="danger">当前消息类型或版本不可用，已阻止保存。</Typography.Text>;
+                         if (schema.fields.some((field) => !isSupportedCanonicalSchemaField(field, schema.attachmentsSupported))) return <Typography.Text type="danger">当前 schema 含有不受支持的字段，已阻止保存。</Typography.Text>;
+                        return (
+                          <>
+                            <Form.Item name={['variants', index, 'schemaVersion']} hidden>
+                              <Input />
+                            </Form.Item>
+                            {schema.fields.map((field) => {
+                              const control = schemaComponent(field);
+                              if (!control) return <Typography.Text key={field.name} type="danger">字段 {field.name} 不受支持，已阻止保存。</Typography.Text>;
+                              return (
+                                <Form.Item
+                                  key={field.name}
+                                  name={['variants', index, 'payloadFields', field.name]}
+                                  label={field.label}
+                                  extra={field.helpText}
+                                  rules={[
+                                    { required: field.required, message: `${field.label}不能为空` },
+                                    ...(field.name === CANONICAL_ATTACHMENT_FIELD ? [{
+                                      validator: async (_rule: unknown, value: unknown) => {
+                                        if (value === undefined || value === null || value === '') return;
+                                        if (!Array.isArray(value)) throw new Error('附件必须按文件 ID 列表填写');
+                                        if (value.length > field.maxLength && field.maxLength > 0) throw new Error(`附件最多 ${field.maxLength} 个`);
+                                        if (value.some((id) => typeof id !== 'string' || !isCanonicalAttachmentFileId(id))) {
+                                          throw new Error('附件只接受正式文件 ID，不接受 URL 或上传任务 ID');
+                                        }
+                                        if (new Set(value).size !== value.length) throw new Error('附件文件 ID 不能重复');
+                                      },
+                                    }] : []),
+                                  ]}
+                                >
+                                  {control}
+                                </Form.Item>
+                              );
+                            })}
+                          </>
+                        );
+                      }}
+                    </Form.Item>
+                  )}
                   {channelType === 'EMAIL' && (
                     <Form.Item
                       name={['variants', index, 'htmlContentTemplate']}

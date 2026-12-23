@@ -126,13 +126,46 @@ export interface NotifyTemplateVariantDto {
   readonly templateId: string;
   readonly channelType: ChannelType;
   readonly subjectTemplate?: string;
-  readonly contentTemplate: string;
+  /** Legacy TEXT v1 content. Typed variants may leave it empty. */
+  readonly contentTemplate?: string;
+  readonly messageType?: ChannelMessageType;
+  readonly schemaVersion?: number;
+  /** Platform-neutral structured payload template. */
+  readonly payloadTemplate?: string;
+  /** UI-only controlled values assembled from the server-owned schema. */
+  readonly payloadFields?: Readonly<Record<string, string | readonly string[]>>;
   /** HTML 内容模板，仅邮件渠道使用；为空时只发纯文本 */
   readonly htmlContentTemplate?: string;
   readonly enabled: boolean;
   readonly remark?: string;
   readonly createTime?: string;
   readonly updateTime?: string;
+}
+
+export type ChannelMessageType = 'TEXT' | 'MARKDOWN' | 'RICH_TEXT';
+
+export interface NotifySchemaFieldDto {
+  readonly name: string;
+  readonly component: string;
+  readonly required: boolean;
+  readonly maxLength: number;
+  readonly label: string;
+  readonly helpText?: string;
+  readonly valueType: string;
+  readonly segmentType?: string;
+  readonly blockType?: string;
+}
+
+export interface NotifyMessageSchemaDto {
+  readonly messageType: ChannelMessageType;
+  readonly version: number;
+  readonly displayName: string;
+  readonly fields: readonly NotifySchemaFieldDto[];
+  readonly richTextBlocks: readonly string[];
+  readonly textSegments: readonly string[];
+  readonly maxTextLength: number;
+  readonly maxBlockCount: number;
+  readonly attachmentsSupported: boolean;
 }
 
 export interface NotifyTemplateDetailDto extends NotifyTemplateDto {
@@ -159,7 +192,11 @@ export interface NotifyTemplateFieldReq {
 export interface CreateNotifyTemplateVariantReq {
   readonly channelType: ChannelType;
   readonly subjectTemplate?: string;
-  readonly contentTemplate: string;
+  readonly contentTemplate?: string;
+  readonly messageType?: ChannelMessageType;
+  readonly schemaVersion?: number;
+  readonly payloadTemplate?: string;
+  readonly payloadFields?: Readonly<Record<string, string | readonly string[]>>;
   /** HTML 内容模板，仅邮件渠道支持 */
   readonly htmlContentTemplate?: string;
   readonly enabled?: boolean;
@@ -239,6 +276,9 @@ export interface NotifyRecordDto {
 
 export interface NotifyRecordDetailDto extends NotifyRecordDto {
   readonly contentText: string;
+  readonly messageType?: ChannelMessageType;
+  readonly schemaVersion?: number;
+  readonly payloadSnapshotJson?: string;
   readonly failReason?: string;
   readonly extJson?: string;
 }

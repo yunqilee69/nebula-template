@@ -77,15 +77,16 @@ export function ParamManagementPage({ service = defaultParamService }: { readonl
 
   const openEditModal = useCallback(
     async (record: SystemParamResp) => {
-      if (!record.id) return;
-      setFormState({ mode: 'update', paramId: record.id });
+      const paramId = record.id ?? (record.paramKey ? `key:${record.paramKey}` : undefined);
+      if (!paramId) return;
+      setFormState({ mode: 'update', paramId });
       setEditEncrypted(false);
       setEditConfigured(false);
       form.resetFields();
       setModalOpen(true);
       setDetailLoading(true);
       try {
-        const detail = await service.getParam(record.id);
+        const detail = record.id ? await service.getParam(record.id) : await service.getByKey(record.paramKey ?? '');
         setEditEncrypted(detail.encrypted === true);
         setEditConfigured(detail.configured === true);
         form.setFieldsValue(toParamFormValues(detail));
@@ -121,7 +122,11 @@ export function ParamManagementPage({ service = defaultParamService }: { readonl
           notice.success(translate(paramI18n.feedback.createSuccess));
           break;
         case 'update':
-          await service.updateParam(formState.paramId, toUpdateParamReq(values));
+          if (formState.paramId.startsWith('key:')) {
+            await service.saveOrUpdateByKey(formState.paramId.slice(4), { ...toUpdateParamReq(values), paramName: values.paramName });
+          } else {
+            await service.updateParam(formState.paramId, toUpdateParamReq(values));
+          }
           notice.success(translate(paramI18n.feedback.updateSuccess));
           break;
       }
@@ -131,6 +136,13 @@ export function ParamManagementPage({ service = defaultParamService }: { readonl
       setSubmitting(false);
     }
   }, [closeModal, form, formState, notice, service, translate]);
+
+  const resetOverride = useCallback(async (record: SystemParamResp) => {
+    if (!record.paramKey) return;
+    await service.resetOverride(record.paramKey);
+    notice.success(translate(paramI18n.feedback.resetSuccess));
+    await actionRef.current?.reload();
+  }, [notice, service, translate]);
 
   const removeParam = useCallback(
     async (record: SystemParamResp) => {
@@ -194,6 +206,7 @@ export function ParamManagementPage({ service = defaultParamService }: { readonl
     },
     { title: translate(paramI18n.columns.paramKey), dataIndex: 'paramKey', fixed: 'left', width: 220, sorter: true },
     { title: translate(paramI18n.columns.paramName), dataIndex: 'paramName', width: 180, sorter: true },
+    { title: translate(paramI18n.columns.source), dataIndex: 'source', width: 140, render: (_, record) => record.source ? <Tag>{record.source}</Tag> : '-' },
     {
       title: translate(paramI18n.columns.paramValue),
       key: 'paramValue',
@@ -220,7 +233,7 @@ export function ParamManagementPage({ service = defaultParamService }: { readonl
       title: translate(paramI18n.columns.actions),
       key: 'actions',
       fixed: 'right',
-      width: 180,
+      width: 300,
       valueType: 'option',
       search: false,
       render: (_, record) => [

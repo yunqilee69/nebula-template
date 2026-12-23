@@ -11,11 +11,15 @@ import { NotificationSendPanel } from '@/pages/system/notify/components/notifica
 import { toNotifyCategoryOptions } from '@/pages/system/notify/notify-category-options';
 import type { NotifyCategoryOption } from '@/pages/system/notify/notify-category-options';
 import { notifyService as defaultNotifyService } from '@/services/notify';
-import type { NotifyTemplateDetailResp, NotifyTemplateResp } from '@/types/notify';
+import type { NotifyChannelTargetResp, NotifyMessageSchemaDto, NotifyTemplateDetailResp, NotifyTemplateResp } from '@/types/notify';
+import { useAuthStore } from '@/stores/auth-store';
 import { TemplateDetailModal } from './template-detail-modal';
 import { TemplateFormModal } from './template-form-modal';
 import {
   buildNotifyTemplatePageReq,
+  canonicalPayloadFromFields,
+  isCanonicalPayloadSupported,
+  isSupportedCanonicalSchemaField,
   toCreateNotifyTemplateReq,
   toNotifyTemplateFormValues,
   toUpdateNotifyTemplateReq,
@@ -49,6 +53,10 @@ export function TemplateManagementPage({
   const [sendTemplateId, setSendTemplateId] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
   const [categoryOptions, setCategoryOptions] = useState<readonly NotifyCategoryOption[]>([]);
+  const [schemasByChannel, setSchemasByChannel] = useState<Readonly<Record<string, readonly NotifyMessageSchemaDto[]>>>({});
+  const [schemaLoading, setSchemaLoading] = useState(false);
+  const currentTenantId = useAuthStore((state) => state.user?.tenantId ?? '');
+  const [schemaErrors, setSchemaErrors] = useState<readonly string[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -64,6 +72,71 @@ export function TemplateManagementPage({
       cancelled = true;
     };
   }, [service]);
+
+  useEffect(() => {
+    let active = true;
+    setSchemaLoading(true);
+    setSchemasByChannel({});
+    setSchemaErrors([]);
+    (async () => {
+      const targets: NotifyChannelTargetResp[] = [];
+      let pageNum = 1;
+      let total = Number.POSITIVE_INFINITY;
+      while (targets.length < total) {
+        const page = await service.pageNotifyChannelTargets({ pageNum, pageSize: 100 });
+        targets.push(...page.data);
+        total = page.total;
+        if (page.data.length === 0) break;
+        pageNum += 1;
+      }
+      return targets;
+    })().then(async (allTargets) => {
+      if (!active) return;
+      const targets = allTargets.filter((target) => ['WECOM_GROUP_WEBHOOK', 'FEISHU_GROUP_WEBHOOK', 'DINGTALK_GROUP_WEBHOOK'].includes(target.channelType));
+      const results = await Promise.allSettled(targets.map(async (target) => ({
+        channelType: target.channelType,
+        targetId: target.id,
+        schemas: await service.listNotifyChannelTargetSchemas(target.id),
+      })));
+      if (!active) return;
+      const byChannel: Record<string, readonly NotifyMessageSchemaDto[]> = {};
+      const errors: string[] = [];
+      const targetsByChannel = new Map<string, number>();
+      results.forEach((result, index) => {
+        const target = targets[index];
+        if (!target) return;
+        if (result.status === 'fulfilled') {
+          byChannel[target.channelType] = [...(byChannel[target.channelType] ?? []), ...result.value.schemas];
+        } else {
+          errors.push(target.channelType);
+        }
+        targetsByChannel.set(target.channelType, (targetsByChannel.get(target.channelType) ?? 0) + 1);
+      });
+      // Require schema lookup to succeed for every target of a channel and only offer schemas common to all.
+      for (const [channelType, targetCount] of targetsByChannel) {
+        const successful = results.filter((result, index) => result.status === 'fulfilled' && targets[index]?.channelType === channelType).length;
+        if (successful !== targetCount) {
+          delete byChannel[channelType];
+          errors.push(channelType);
+          continue;
+        }
+        const schemasForTargets = results
+          .map((result, index) => result.status === 'fulfilled' && targets[index]?.channelType === channelType ? result.value.schemas : undefined)
+          .filter((value): value is readonly NotifyMessageSchemaDto[] => Boolean(value));
+        const first = schemasForTargets[0] ?? [];
+        byChannel[channelType] = first.filter((schema) => schemasForTargets.slice(1).every((schemas) => schemas.some((candidate) => candidate.messageType === schema.messageType && candidate.version === schema.version)));
+      }
+      setSchemasByChannel(byChannel);
+      setSchemaErrors([...new Set(errors)]);
+      setSchemaLoading(false);
+    }).catch((error: unknown) => {
+      if (!active) return;
+      setSchemaErrors(['*']);
+      setSchemaLoading(false);
+      if (error instanceof Error) notice.error('受控消息 schema 加载失败');
+    });
+    return () => { active = false; };
+  }, [currentTenantId, notice, service]);
 
   const requestTemplates = useCallback(
     (params: NotifyTemplateTableQuery & { readonly pageNum: number; readonly pageSize: number }) => (
@@ -135,6 +208,29 @@ export function TemplateManagementPage({
 
   const submitTemplate = useCallback(async () => {
     const values = await form.validateFields();
+    const typedVariants = values.variants.filter((variant) => variant.enabled && Boolean(variant.messageType));
+    if (typedVariants.some((variant) => schemaLoading || schemaErrors.includes('*') || schemaErrors.includes(variant.channelType))) {
+      notice.error('受控消息 schema 尚未可靠加载，已阻止保存');
+      return;
+    }
+    const unsupportedVariant = typedVariants.find((variant) => {
+      const schema = (schemasByChannel[variant.channelType] ?? []).find((candidate) =>
+        candidate.messageType === variant.messageType && candidate.version === (variant.schemaVersion ?? 1));
+      if (!schema) return true;
+      if (schema.fields.some((field) => !isSupportedCanonicalSchemaField(field, schema.attachmentsSupported))) return true;
+      const fields = variant.payloadFields ?? {};
+      if (Object.keys(fields).some((name) => !schema.fields.some((field) => field.name === name) && name !== 'attachmentFileIds')) return true;
+      const payload = canonicalPayloadFromFields(variant.messageType, fields);
+      const existingPayload = variant.payloadTemplate;
+      const effectivePayload = variant.payloadFields !== undefined
+        ? (payload ? JSON.stringify(payload) : undefined)
+        : existingPayload;
+      return !effectivePayload || !isCanonicalPayloadSupported(variant.messageType, effectivePayload, schema);
+    });
+    if (unsupportedVariant) {
+      notice.error('模板消息类型、字段或版本不受当前租户渠道 schema 支持，已阻止保存');
+      return;
+    }
     setSubmitting(true);
     try {
       switch (formState.mode) {
@@ -158,7 +254,7 @@ export function TemplateManagementPage({
     } finally {
       setSubmitting(false);
     }
-  }, [closeForm, form, formState, notice, service]);
+  }, [closeForm, form, formState, notice, schemaErrors, schemaLoading, schemasByChannel, service]);
 
   const removeTemplate = useCallback(async (record: NotifyTemplateResp) => {
     try {
@@ -210,6 +306,9 @@ export function TemplateManagementPage({
         submitting={submitting}
         detailLoading={detailLoading}
         categoryOptions={categoryOptions}
+        schemasByChannel={schemasByChannel}
+        schemaLoading={schemaLoading}
+        schemaErrors={schemaErrors}
         onSubmit={() => void submitTemplate()}
         onCancel={closeForm}
       />

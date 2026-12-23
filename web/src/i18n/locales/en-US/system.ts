@@ -85,6 +85,7 @@ export const system: NebulaSystemMessages = {
       actions: {
         revealValue: 'Reveal Value',
         hideValue: 'Hide Value',
+        resetOverride: 'Restore Platform Default',
       },
       inputs: {
         value: 'Parameter Value',
@@ -167,6 +168,7 @@ export const system: NebulaSystemMessages = {
         resetTitle: 'Restore the platform default?',
         resetConfirm: 'Restore',
         deleteTitle: 'Are you sure to delete this parameter?',
+        resetOverrideTitle: 'Remove this tenant override and restore the latest platform value?',
       },
     },
     notify: {

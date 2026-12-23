@@ -82,6 +82,14 @@ describe('paramService', () => {
     });
   });
 
+  describe('resetOverride', () => {
+    it('calls POST reset route with encoded param key', async () => {
+      mockedRequest.mockResolvedValue(true);
+      await paramService.resetOverride('feature.flag/a');
+      expect(mockedRequest).toHaveBeenCalledWith({ method: 'POST', url: '/api/param/key/feature.flag%2Fa/reset' });
+    });
+  });
+
   describe('getValueByKey', () => {
     it('calls GET /api/param/key/{paramKey}', async () => {
       mockedRequest.mockResolvedValue('Nebula Web');

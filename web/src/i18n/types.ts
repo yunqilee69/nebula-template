@@ -923,6 +923,7 @@ export interface NebulaParamMessages {
   actions: {
     revealValue: string;
     hideValue: string;
+    resetOverride: string;
   };
   inputs: {
     value: string;
@@ -1006,6 +1007,7 @@ export interface NebulaParamMessages {
     resetTitle: string;
     resetConfirm: string;
     deleteTitle: string;
+    resetOverrideTitle: string;
   };
 }
 

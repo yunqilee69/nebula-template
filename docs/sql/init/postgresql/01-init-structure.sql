@@ -137,6 +137,7 @@ CREATE TABLE IF NOT EXISTS auth_person_user (
     user_id CHAR(32) NOT NULL,
     link_status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
     link_source VARCHAR(20) NOT NULL,
+    bootstrap_invitation_id CHAR(32),
     verified_at TIMESTAMP,
     revoked_at TIMESTAMP,
     create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -155,6 +156,7 @@ COMMENT ON COLUMN auth_person_user.tenant_id IS '租户ID';
 COMMENT ON COLUMN auth_person_user.user_id IS '租户用户ID';
 COMMENT ON COLUMN auth_person_user.link_status IS '关联状态：PENDING/ACTIVE/REVOKED';
 COMMENT ON COLUMN auth_person_user.link_source IS '关联来源：INVITE/FIRST_LOGIN/BIND_EXISTING/ADMIN/OAUTH2/CLAIM/TENANT_BOOTSTRAP';
+COMMENT ON COLUMN auth_person_user.bootstrap_invitation_id IS '受控租户首管邀请 ID';
 COMMENT ON COLUMN auth_person_user.verified_at IS '确认时间';
 COMMENT ON COLUMN auth_person_user.revoked_at IS '撤销时间';
 COMMENT ON COLUMN auth_person_user.create_time IS '创建时间';
@@ -916,7 +918,10 @@ CREATE TABLE IF NOT EXISTS sys_notify_template_variant (
     template_id VARCHAR(64) NOT NULL,
     channel_type VARCHAR(32) NOT NULL,
     subject_template VARCHAR(255),
-    content_template TEXT NOT NULL,
+    content_template TEXT,
+    message_type VARCHAR(32),
+    schema_version INTEGER NOT NULL DEFAULT 1,
+    payload_template TEXT,
     html_content_template TEXT,
     is_enabled BOOLEAN NOT NULL DEFAULT FALSE,
     remark VARCHAR(500),
@@ -952,6 +957,8 @@ CREATE TABLE IF NOT EXISTS sys_notify_channel_target (
     config_json TEXT,
     remark VARCHAR(500),
     sign_secret_cipher VARCHAR(1024) DEFAULT NULL,
+    channel_integration_id CHAR(32) DEFAULT NULL,
+    channel_endpoint_id CHAR(32) DEFAULT NULL,
     create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -982,6 +989,9 @@ CREATE TABLE IF NOT EXISTS sys_notify_record (
     category_code VARCHAR(32),
     subject_text VARCHAR(255),
     content_text TEXT NOT NULL,
+    message_type VARCHAR(32),
+    schema_version INTEGER,
+    payload_snapshot_json TEXT,
     receiver VARCHAR(255) NOT NULL,
     send_status VARCHAR(20),
     fail_reason VARCHAR(500),
@@ -1661,6 +1671,35 @@ COMMENT ON COLUMN storage_upload_part.update_time IS '更新时间';
 
 
 COMMENT ON COLUMN storage_upload_part.tenant_id IS '租户ID';
+CREATE TABLE IF NOT EXISTS storage_content_lock (
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
+    file_hash CHAR(64) NOT NULL,
+    file_size BIGINT NOT NULL,
+    update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (tenant_id, file_hash, file_size)
+);
+COMMENT ON TABLE storage_content_lock IS '内容寻址协调锁';
+
+CREATE TABLE IF NOT EXISTS storage_content_cleanup (
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
+    storage_key_hash CHAR(64) NOT NULL,
+    storage_key VARCHAR(500) NOT NULL,
+    file_hash CHAR(64) NOT NULL,
+    file_size BIGINT NOT NULL,
+    storage_provider VARCHAR(32) NOT NULL,
+    storage_bucket VARCHAR(100),
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+    lease_until TIMESTAMP,
+    attempt_count INT NOT NULL DEFAULT 0,
+    last_error VARCHAR(1000),
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (tenant_id, storage_key_hash)
+);
+CREATE INDEX IF NOT EXISTS idx_storage_content_cleanup_state
+    ON storage_content_cleanup (tenant_id, status, lease_until);
+COMMENT ON TABLE storage_content_cleanup IS '正式内容持久化清理任务';
+
 CREATE TABLE IF NOT EXISTS storage_file (
     id CHAR(32) PRIMARY KEY,
     tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),

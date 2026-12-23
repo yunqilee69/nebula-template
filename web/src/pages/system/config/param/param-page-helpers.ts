@@ -23,6 +23,7 @@ export const paramI18n = {
     cancel: 'common.actions.cancel',
     revealValue: 'system.config.param.actions.revealValue',
     hideValue: 'system.config.param.actions.hideValue',
+    resetOverride: 'common.actions.reset',
   },
   inputs: {
     value: 'system.config.param.inputs.value',

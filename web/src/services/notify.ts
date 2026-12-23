@@ -15,6 +15,7 @@ import type {
   NotifyCategoryResp,
   NotifyChannelTargetPageReq,
   NotifyChannelTargetResp,
+  NotifyMessageSchemaDto,
   NotifyRecordDetailResp,
   NotifyRecordPageReq,
   NotifyRecordResp,
@@ -58,6 +59,7 @@ export interface NotifyService {
   readonly pageNotifyChannelTargets: (
     data: NotifyChannelTargetPageReq,
   ) => Promise<NebulaPageResp<NotifyChannelTargetResp>>;
+  readonly listNotifyChannelTargetSchemas: (targetId: string) => Promise<readonly NotifyMessageSchemaDto[]>;
   readonly createNotifyCategory: (data: CreateNotifyCategoryReq) => Promise<string>;
   readonly updateNotifyCategory: (id: string, data: UpdateNotifyCategoryReq) => Promise<string>;
   readonly deleteNotifyCategory: (id: string) => Promise<void>;
@@ -134,6 +136,8 @@ export const notifyService: NotifyService = {
       url: '/api/notify/channel-targets/page',
       data,
     }),
+  listNotifyChannelTargetSchemas: (targetId) =>
+    request<readonly NotifyMessageSchemaDto[]>({ method: 'GET', url: `/api/notify/channel-targets/${targetId}/schemas` }),
   createNotifyCategory: (data) =>
     request<string>({ method: 'POST', url: '/api/notify/categories', data }),
   updateNotifyCategory: (id, data) =>
