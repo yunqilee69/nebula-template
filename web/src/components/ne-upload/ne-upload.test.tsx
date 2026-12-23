@@ -675,6 +675,16 @@ describe('NeUpload', () => {
     expect(onChange).toHaveBeenLastCalledWith([
       expect.objectContaining({ fileId: 'file-img', url: 'https://oss.example.com/a.png?sig=1' }),
     ]);
+    expect(onChange.mock.lastCall?.[0]?.[0]).toEqual({
+      uid: 'file-img',
+      name: 'avatar.png',
+      size: undefined,
+      mimeType: 'image/png',
+      fileId: 'file-img',
+      url: 'https://oss.example.com/a.png?sig=1',
+      status: 'done',
+      percent: 100,
+    });
   });
 
   it('shows the placeholder after its one-time refreshed preview also returns 404', async () => {
@@ -692,7 +702,6 @@ describe('NeUpload', () => {
           name: 'missing.png',
           status: 'done',
           url: originalUrl,
-          thumbUrl: originalUrl,
         }]}
         placeholder={<span>图片不可用</span>}
       />,
@@ -736,7 +745,7 @@ describe('NeImageUpload', () => {
     renderWithApp(
       <NeImageUpload
         maxCount={1}
-        value={[{ uid: 'img-1', name: 'avatar.png', status: 'done', thumbUrl: '/avatar.png' }]}
+        value={[{ uid: 'img-1', name: 'avatar.png', status: 'done', url: '/avatar.png' }]}
       />,
     );
 
@@ -744,7 +753,7 @@ describe('NeImageUpload', () => {
     expect(screen.queryByLabelText('上传图片')).not.toBeInTheDocument();
   });
 
-  it('loads protected storage thumbnails through the authenticated request client', async () => {
+  it('loads protected storage image previews through the authenticated request client', async () => {
     const storageUrl = '/api/storage/download?fileId=avatar-file&filename=avatar.png';
     const avatarBlob = new Blob(['avatar'], { type: 'image/png' });
     vi.mocked(request).mockResolvedValue(avatarBlob);
@@ -753,7 +762,7 @@ describe('NeImageUpload', () => {
     renderWithApp(
       <NeImageUpload
         maxCount={1}
-        value={[{ uid: 'img-1', name: 'avatar.png', status: 'done', thumbUrl: storageUrl }]}
+        value={[{ uid: 'img-1', name: 'avatar.png', status: 'done', url: storageUrl }]}
       />,
     );
 
@@ -778,7 +787,7 @@ describe('NeImageUpload', () => {
 
     rerender(wrapInApp(
       <NeImageUpload
-        value={[{ uid: 'server-avatar', name: 'server-avatar.png', status: 'done', thumbUrl: '/server-avatar.png' }]}
+        value={[{ uid: 'server-avatar', name: 'server-avatar.png', status: 'done', url: '/server-avatar.png' }]}
         onChange={onChange}
       />,
     ));

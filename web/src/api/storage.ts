@@ -47,7 +47,7 @@ export interface StorageDownloadLocation {
   fileId?: string;
   /** 文件名，供列表页直接展示。 */
   fileName?: string;
-  /** 文件 MIME 类型；请求派生版本时为该派生内容的类型。 */
+  /** 文件 MIME 类型。 */
   fileMimeType?: string;
   /** 文件字节数。 */
   fileSize?: number;

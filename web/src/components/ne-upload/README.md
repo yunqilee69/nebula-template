@@ -27,21 +27,23 @@ Attachment rows and image thumbnails share the same state model:
 - `status: 'uploading'` renders a progress bar fed by the `onProgress` callback of `uploadRequest`. Without progress callbacks the bar stays indeterminate instead of pretending to be finished.
 - `status: 'error'` renders `errorMessage` as an alert so a failed upload is visible in place.
 
-Uploaded files keep the picked `File` in `originFileObj`. Until the backend binds them (`fileId` missing, no `url`/`thumbUrl` yet) the component previews them through `URL.createObjectURL(originFileObj)` and revokes that URL on removal or unmount — no download request is issued for a file the server does not own yet.
+Uploaded files keep the picked `File` in `originFileObj`. Until the backend binds them (`fileId` missing and no preview `url` yet) the component previews them through `URL.createObjectURL(originFileObj)` and revokes that URL on removal or unmount — no download request is issued for a file the server does not own yet.
 
 Removing an item only calls `deleteFile` when the item is a bound formal file (`fileId` present). Unbound upload tasks are cleared locally; the backend cleans their temporary files up on its own schedule.
 
-## Thumbnails
+## Image previews
 
-For image files the component points the thumbnail at the server's `thumb` derivation, which is far
-smaller than the original. It does so only when `listBySource` reports a `thumb` entry in the file's
-`variants` list — asking for a derivation the server never produced would make every thumbnail load
-the original image and log a fallback warning on each request. When image processing is disabled and
-no derivation exists, the thumbnail falls back to the original.
+Image previews use the file's regular storage download location. The component does not request or
+construct a server-side thumbnail/variant; `thumbnailSize` and `thumbnailHeight` only control the
+display frame, while `object-fit` controls how the original image is cropped or contained. The
+download-location response decides whether the browser uses a signed `DIRECT` URL or an authenticated
+`PROXY` blob request.
 
-Preview and download URLs carry a strong `ETag` and a private `Cache-Control`, so browsers revalidate
-instead of re-downloading. Attachments listed by name (download semantics) are served `no-store` and
-are never cached.
+Each preview hook instance resolves its storage URL independently; the component does not provide a
+page-wide request or blob cache. Multiple instances showing the same file can therefore each request
+`download-location`, and `PROXY` instances each fetch a blob and create their own `blob:` URL. A native
+`DIRECT` `<img>` load may reuse browser HTTP cache when the signed URL and response policy match, but
+that browser behavior does not deduplicate the location requests and signed URLs may differ.
 
 ## Supported Props
 

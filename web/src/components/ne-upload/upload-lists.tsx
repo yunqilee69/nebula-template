@@ -217,7 +217,7 @@ function UploadImagePreview({
   const { styles } = useImagePreviewStyles({ fit });
   // 本地对象 URL 优先：上传完成但未绑定的图片还没有服务端地址，只有它可预览
   const localObjectUrl = useLocalObjectUrl(file.originFileObj);
-  const storagePreviewUrl = useStoragePreviewUrl(file.thumbUrl ?? file.url);
+  const storagePreviewUrl = useStoragePreviewUrl(file.url);
   const previewUrl = localObjectUrl ?? storagePreviewUrl;
   const previewKey = `${file.uid}:${previewUrl ?? ''}`;
   const [failedPreviewKey, setFailedPreviewKey] = useState<string>();

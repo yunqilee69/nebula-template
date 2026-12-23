@@ -66,7 +66,6 @@ function mapLocationToUploadFile(location: StorageDownloadLocation, index: numbe
     mimeType: location.fileMimeType,
     fileId: location.fileId,
     url,
-    thumbUrl: url,
     status: 'done',
     percent: 100,
   };
@@ -306,7 +305,7 @@ function NeUploadView({
         const nextUrl = locations[0]?.url;
         if (!nextUrl) return false;
         applyUpdate((prev) => prev.map((item) => (
-          item.uid === file.uid ? { ...item, url: nextUrl, thumbUrl: nextUrl } : item
+          item.uid === file.uid ? { ...item, url: nextUrl } : item
         )));
         return true;
       } catch {

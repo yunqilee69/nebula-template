@@ -15,7 +15,6 @@ export interface NeUploadFile {
   taskId?: string;
   fileId?: string;
   url?: string;
-  thumbUrl?: string;
   hash?: string;
   errorMessage?: string;
   /**

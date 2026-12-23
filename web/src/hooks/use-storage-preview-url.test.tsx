@@ -73,6 +73,51 @@ describe('useStoragePreviewUrl', () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
+  it('resolves the same storage URL independently for separate hook instances', async () => {
+    vi.mocked(request)
+      .mockResolvedValueOnce([{ mode: 'DIRECT', url: 'https://oss.example.com/old-avatar.png?sig=1' }])
+      .mockResolvedValueOnce([{ mode: 'DIRECT', url: 'https://oss.example.com/old-avatar.png?sig=2' }]);
+    mockObjectUrls();
+
+    renderHook(() => [
+      useStoragePreviewUrl(oldStorageAvatarUrl),
+      useStoragePreviewUrl(oldStorageAvatarUrl),
+    ]);
+
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    expect(request).toHaveBeenNthCalledWith(1, {
+      url: '/api/storage/download-location',
+      method: 'GET',
+      params: { fileId: 'old-avatar' },
+    });
+    expect(request).toHaveBeenNthCalledWith(2, {
+      url: '/api/storage/download-location',
+      method: 'GET',
+      params: { fileId: 'old-avatar' },
+    });
+  });
+
+  it('does not share proxy blob requests or object URLs between hook instances', async () => {
+    const requestMock = vi.mocked(request);
+    requestMock
+      .mockResolvedValueOnce(proxyLocation(oldStorageAvatarUrl))
+      .mockResolvedValueOnce(proxyLocation(oldStorageAvatarUrl))
+      .mockResolvedValueOnce(new Blob(['first-avatar'], { type: 'image/png' }))
+      .mockResolvedValueOnce(new Blob(['second-avatar'], { type: 'image/png' }));
+    const { createObjectURL } = mockObjectUrls('blob:first-avatar', 'blob:second-avatar');
+
+    const { result } = renderHook(() => [
+      useStoragePreviewUrl(oldStorageAvatarUrl),
+      useStoragePreviewUrl(oldStorageAvatarUrl),
+    ]);
+
+    await waitFor(() => expect(result.current).toEqual(['blob:first-avatar', 'blob:second-avatar']));
+    expect(requestMock).toHaveBeenCalledTimes(4);
+    expect(requestMock.mock.calls.filter(([config]) => config.url === '/api/storage/download-location')).toHaveLength(2);
+    expect(requestMock.mock.calls.filter(([config]) => config.responseType === 'blob')).toHaveLength(2);
+    expect(createObjectURL).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps the previous protected blob preview while the next protected preview is loading', async () => {
     let resolveNewPreview: (value: Blob) => void = () => {};
     vi.mocked(request)
