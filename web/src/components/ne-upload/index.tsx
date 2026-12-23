@@ -12,6 +12,7 @@ import { useUploadPolicyStore } from '@/stores/upload-policy-store';
 import type { ListStorageFilesBySourceReq, UploadTaskDetailResp } from '../../types/storage';
 import type { NeImageUploadProps, NeUploadFile, NeUploadProps } from './types';
 import { FileUploadList, ImageUploadList } from './upload-lists';
+import { ImageCropDialog } from './image-crop-dialog';
 
 const defaultMaxCount = 1;
 
@@ -88,6 +89,7 @@ interface NeUploadViewProps extends NeUploadProps {
   thumbnailHeight?: number;
   placeholder?: ReactNode;
   preview?: boolean;
+  crop?: NeImageUploadProps['crop'];
 }
 
 function NeUploadView({
@@ -125,12 +127,14 @@ function NeUploadView({
   thumbnailSize = 96,
   thumbnailHeight,
   preview = false,
+  crop,
 }: NeUploadViewProps) {
   const { message } = App.useApp();
   const { styles, cx } = useStyles();
   const uploadPolicy = useUploadPolicyStore((state) => state.policy);
   const controlled = value !== undefined;
   const [internalFiles, setInternalFiles] = useState<NeUploadFile[]>(defaultValue ?? []);
+  const [pendingCropFile, setPendingCropFile] = useState<File | null>(null);
   const files = controlled ? value : internalFiles;
 
   const onChangeRef = useRef(onChange);
@@ -434,7 +438,8 @@ function NeUploadView({
     if (allowedFiles.includes(file)) {
       // accept 只是选择器提示（拖拽/改后缀可绕过），服务端才是权威；这里提前拦一次避免白传流量
       if (isExtensionAllowed(uploadPolicy.allowedExtensions, file.name)) {
-        void uploadOne(file);
+        if (variant === 'image' && crop) setPendingCropFile(file);
+        else void uploadOne(file);
       } else {
         void message.error(`该文件类型不允许上传（允许：${parseAllowedExtensions(uploadPolicy.allowedExtensions).join('、')}）`);
       }
@@ -448,9 +453,9 @@ function NeUploadView({
   const uploadAriaLabel = typeof uploadLabel === 'string' ? uploadLabel : defaultUploadText;
 
   const uploadButton = (
-    <Upload accept={effectiveAccept} disabled={disabled} showUploadList={false} beforeUpload={beforeUpload} multiple={maxCount > 1}>
+    <Upload accept={effectiveAccept} disabled={disabled || pendingCropFile !== null} showUploadList={false} beforeUpload={beforeUpload} multiple={!crop && maxCount > 1}>
       {canReplaceSingleFile || !atLimit ? (
-        <Button aria-label={uploadAriaLabel} icon={<PlusOutlined />} disabled={disabled}>
+        <Button aria-label={uploadAriaLabel} icon={<PlusOutlined />} disabled={disabled || pendingCropFile !== null}>
           {uploadLabel}
         </Button>
       ) : null}
@@ -496,6 +501,19 @@ function NeUploadView({
         </Typography.Text>
       ) : null}
       {helperText ? <Typography.Text type="secondary">{helperText}</Typography.Text> : null}
+      {variant === 'image' && crop ? (
+        <ImageCropDialog
+          file={pendingCropFile}
+          open={pendingCropFile !== null}
+          shape={crop.shape}
+          aspect={crop.aspect ?? 1}
+          onCancel={() => setPendingCropFile(null)}
+          onApply={(croppedFile) => {
+            setPendingCropFile(null);
+            void uploadOne(croppedFile);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -508,10 +526,11 @@ export function NeImageUpload({
   accept,
   maxCount = defaultMaxCount,
   preview = true,
+  crop,
   ...rest
 }: NeImageUploadProps) {
   // accept 不在这里兜底成 image/*：留给视图先按策略白名单推导，未配置白名单时才回退到 image/*
-  return <NeUploadView {...rest} accept={accept} maxCount={maxCount} preview={preview} variant="image" />;
+  return <NeUploadView {...rest} accept={accept} maxCount={maxCount} preview={preview} crop={crop} variant="image" />;
 }
 
 export type { NeImageUploadProps, NeUploadFile, NeUploadProps, NeUploadStatus } from './types';

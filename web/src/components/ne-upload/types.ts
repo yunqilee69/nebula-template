@@ -102,6 +102,11 @@ export interface NeUploadProps {
 export interface NeImageUploadProps extends Omit<NeUploadProps, 'accept'> {
   accept?: string;
   shape?: 'square' | 'circle';
+  /** 选择图片后先裁切；确认后仅上传裁切后的文件。 */
+  crop?: {
+    shape?: 'circle' | 'rect';
+    aspect?: number;
+  };
   thumbnailSize?: number;
   /** 缩略图框高度；默认等于 `thumbnailSize`（正方形）。宽幅资源位（登录页背景图）传它。 */
   thumbnailHeight?: number;

@@ -1,0 +1,27 @@
+.stage {
+  position: relative;
+  height: 420px;
+  max-height: min(62vh, 520px);
+  overflow: hidden;
+}
+
+.instructions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-bottom: 12px;
+}
+
+.zoomControl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 42px;
+  align-items: center;
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.zoomValue {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

@@ -71,6 +71,7 @@ Inherits all `NeUpload` props except `accept` (which defaults to `"image/*"`). A
 | --- | --- | --- |
 | `accept` | `string` | File-type filter for the image picker. Defaults to `"image/*"` (or the cached upload policy whitelist when present). |
 | `shape` | `'square' \| 'circle'` | Thumbnail border shape. Defaults to `"square"`. |
+| `crop` | `{ shape?: 'circle' \| 'rect'; aspect?: number }` | Enables one-at-a-time cropping (defaults to a 1:1 circle). Only confirmed crops are uploaded. JPEG keeps white corners for a circular crop; PNG and WebP support transparency. |
 | `thumbnailSize` | `number` | Thumbnail width and height in pixels. Defaults to `96`. |
 | `thumbnailHeight` | `number` | Thumbnail frame height in pixels. Defaults to `thumbnailSize`; use for wide slots such as login-page backgrounds. |
 | `placeholder` | `ReactNode` | Placeholder content when there is no preview (e.g. avatar initial). Defaults to a generic file icon. |
@@ -150,4 +151,21 @@ const removedFileIds = useRef<string[]>([]);
 import { NeImage } from '@/components/ne-image';
 
 <NeImage src={product.coverUrl} alt={product.name} width={320} height={180} />
+```
+
+### Circular avatar crop
+
+```tsx
+<NeImageUpload
+  maxCount={1}
+  shape="circle"
+  crop={{ shape: 'circle', aspect: 1 }}
+  uploadRequest={(file) => storageService.uploadSimpleFile(file)}
+/>
+```
+
+### Multiple images
+
+```tsx
+<NeImageUpload maxCount={9} uploadRequest={(file) => storageService.uploadSimpleFile(file)} />
 ```

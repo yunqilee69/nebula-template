@@ -7,6 +7,7 @@ import { HeaderUserMenu } from '@/layouts/components/header-user-menu';
 import { NebulaProvider } from '@/providers/nebula-provider';
 import { request } from '@/request/request';
 import { useAuthStore } from '@/stores/auth-store';
+import { mockCropCanvas } from '@/test/image-crop';
 import type { CurrentUser } from '@/types/auth';
 import type { LoginRecordResp, PageResp, ProfileResp } from '@/types/profile';
 import type { AvatarUploadOutcome } from './avatar-upload';
@@ -15,6 +16,8 @@ import { ProfileInfoPage } from './index';
 vi.mock('@/request/request', () => ({
   request: vi.fn(),
 }));
+
+vi.mock('react-easy-crop', async () => ({ default: (await import('@/test/image-crop')).MockCropper }));
 
 const originalCreateObjectURL = URL.createObjectURL;
 const originalRevokeObjectURL = URL.revokeObjectURL;
@@ -95,6 +98,7 @@ function renderProfileWithHeader(service: ProfileService, uploadAvatar: (file: F
 describe('ProfileInfoPage avatar previews', () => {
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     vi.clearAllMocks();
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: originalCreateObjectURL });
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: originalRevokeObjectURL });
@@ -120,7 +124,8 @@ describe('ProfileInfoPage avatar previews', () => {
       }
       return Promise.reject(new Error('download failed'));
     });
-    mockObjectUrls('blob:selected-avatar');
+    mockObjectUrls('blob:crop-source', 'blob:selected-avatar');
+    mockCropCanvas();
 
     renderProfileWithHeader(service, uploadAvatar);
 
@@ -131,6 +136,7 @@ describe('ProfileInfoPage avatar previews', () => {
 
     const file = new File(['avatar'], 'new-avatar.png', { type: 'image/png' });
     await user.upload(fileInput, file);
+    await user.click(await screen.findByRole('button', { name: '使用此头像' }));
 
     await waitFor(() => expect(service.updateProfile).toHaveBeenCalledWith({
       nickname: '云起',

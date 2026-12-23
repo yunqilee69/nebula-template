@@ -42,7 +42,7 @@ export const paramService: ParamService = {
   updateParam: (id, data) => request<string>({ method: 'PUT', url: `/api/param/${id}`, data }),
   deleteParam: (id) => request<void>({ method: 'DELETE', url: `/api/param/${id}` }),
   resetOverride: (paramKey) =>
-    request<boolean>({ method: 'POST', url: `/api/param/key/${paramKey}/reset` }),
+    request<boolean>({ method: 'POST', url: `/api/param/key/${encodeURIComponent(paramKey)}/reset` }),
   getValueByKey: (paramKey) => request<string>({ method: 'GET', url: `/api/param/key/${paramKey}` }),
   saveOrUpdateByKey: (paramKey, data) => request<string>({ method: 'PUT', url: `/api/param/key/${paramKey}`, data }),
   getByKey: (paramKey) => request<SystemParamDetailResp>({ method: 'GET', url: `/api/param/key/${paramKey}/detail` }),

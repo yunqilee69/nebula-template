@@ -124,6 +124,7 @@ export function BasicProfileCard({
               maxCount={1}
               replaceable
               shape="circle"
+              crop={{ shape: 'circle', aspect: 1 }}
               thumbnailSize={avatarFrameSize}
               // 头像没有"清空"能力：不渲染删除按钮，换图靠再次选择
               removable={() => false}

@@ -137,13 +137,6 @@ export function ParamManagementPage({ service = defaultParamService }: { readonl
     }
   }, [closeModal, form, formState, notice, service, translate]);
 
-  const resetOverride = useCallback(async (record: SystemParamResp) => {
-    if (!record.paramKey) return;
-    await service.resetOverride(record.paramKey);
-    notice.success(translate(paramI18n.feedback.resetSuccess));
-    await actionRef.current?.reload();
-  }, [notice, service, translate]);
-
   const removeParam = useCallback(
     async (record: SystemParamResp) => {
       if (!record.id) return;

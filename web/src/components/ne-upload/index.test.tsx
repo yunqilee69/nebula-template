@@ -6,8 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { request } from '@/request/request';
 import { DEFAULT_UPLOAD_POLICY, useUploadPolicyStore } from '@/stores/upload-policy-store';
+import { mockCropCanvas } from '@/test/image-crop';
 import { NeImageUpload, NeUpload } from './index';
 import type { NeUploadFile } from './types';
+
+vi.mock('react-easy-crop', async () => ({ default: (await import('@/test/image-crop')).MockCropper }));
 
 vi.mock('@/request/request', () => ({
   request: vi.fn(),
@@ -54,9 +57,65 @@ describe('NeImageUpload 上传态与交互', () => {
 
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     vi.clearAllMocks();
     useUploadPolicyStore.setState({ policy: DEFAULT_UPLOAD_POLICY, loaded: false });
     restoreObjectUrl();
+  });
+
+  it('启用圆形裁切时先打开裁切弹窗，裁切确认前不上传原图', async () => {
+    const { revokeObjectURL } = mockObjectUrl('blob:crop-source');
+    const uploadRequest = vi.fn();
+
+    renderWithApp(
+      <NeImageUpload crop={{ shape: 'circle', aspect: 1 }} uploadRequest={uploadRequest} />,
+    );
+
+    await userEvent.upload(getFileInput(), createImage('portrait.png'));
+
+    expect(await screen.findByRole('dialog', { name: '裁切头像' })).toBeInTheDocument();
+    expect(uploadRequest).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: /^取\s*消$/ }));
+    expect(screen.queryByRole('dialog', { name: '裁切头像' })).not.toBeInTheDocument();
+    expect(uploadRequest).not.toHaveBeenCalled();
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:crop-source');
+  });
+
+  it('上传圆形裁切后的 PNG，而不是原始图片', async () => {
+    mockObjectUrl('blob:crop-source');
+    const context = mockCropCanvas();
+    const uploadRequest = vi.fn().mockResolvedValue({ id: 'task-cropped', taskMode: 'simple', fileName: 'portrait.png', status: 'COMPLETED' });
+
+    const originalFile = createImage('portrait.png');
+    renderWithApp(<NeImageUpload crop={{ shape: 'circle', aspect: 1 }} uploadRequest={uploadRequest} />);
+    await userEvent.upload(getFileInput(), originalFile);
+    await screen.findByRole('dialog', { name: '裁切头像' });
+    await userEvent.click(screen.getByRole('button', { name: '使用此头像' }));
+
+    await waitFor(() => expect(uploadRequest).toHaveBeenCalledTimes(1));
+    const uploadedFile = uploadRequest.mock.calls[0][0] as File;
+    expect(uploadedFile).toBeInstanceOf(File);
+    expect(uploadedFile).not.toBe(originalFile);
+    expect(uploadedFile.type).toBe('image/png');
+    expect(uploadedFile.name).toBe('portrait.png');
+    expect(context.arc).toHaveBeenCalledTimes(1);
+    expect(context.clip).toHaveBeenCalledTimes(1);
+  });
+
+  it('裁切启用时一次只选择一张图片，完成或取消后才能再次选择', async () => {
+    mockObjectUrl('blob:first-crop');
+    const uploadRequest = vi.fn().mockResolvedValue({ id: 'task-first', taskMode: 'simple', fileName: 'first.png', status: 'COMPLETED' });
+    renderWithApp(<NeImageUpload maxCount={3} crop={{ shape: 'circle' }} uploadRequest={uploadRequest} />);
+
+    const input = getFileInput();
+    expect(input.multiple).toBe(false);
+    await userEvent.upload(input, [createImage('first.png'), createImage('second.png')]);
+
+    expect(await screen.findByRole('dialog', { name: '裁切头像' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '上传图片' })).toBeDisabled();
+    expect(uploadRequest).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: /^取\s*消$/ }));
+    expect(uploadRequest).not.toHaveBeenCalled();
   });
 
   it('图片上传中显示进度条与实时进度', async () => {

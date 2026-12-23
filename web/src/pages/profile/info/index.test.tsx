@@ -7,6 +7,7 @@ import type { ProfileService } from '@/api/profile';
 import { request } from '@/request/request';
 import { useAuthStore } from '@/stores/auth-store';
 import { useLocaleStore } from '@/stores/locale-store';
+import { mockCropCanvas } from '@/test/image-crop';
 import type { CurrentUser } from '@/types/auth';
 import type { LoginRecordResp, PageResp, ProfileResp } from '@/types/profile';
 import type { AvatarUploadOutcome } from './avatar-upload';
@@ -20,6 +21,12 @@ vi.mock('@/pages/login/wechat-redirect-navigation', () => ({
 vi.mock('@/request/request', () => ({
   request: vi.fn(),
 }));
+
+vi.mock('react-easy-crop', async () => ({ default: (await import('@/test/image-crop')).MockCropper }));
+
+async function confirmAvatarCrop(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: '使用此头像' }));
+}
 
 const originalCreateObjectURL = URL.createObjectURL;
 const originalRevokeObjectURL = URL.revokeObjectURL;
@@ -146,6 +153,7 @@ function renderPage(service = createService(), props: Partial<Parameters<typeof 
 describe('ProfileInfoPage', () => {
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     vi.clearAllMocks();
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: originalCreateObjectURL });
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: originalRevokeObjectURL });
@@ -260,7 +268,8 @@ describe('ProfileInfoPage', () => {
         resolveUpload = resolve;
       }),
     );
-    const { createObjectURL } = mockObjectUrl('blob:selected-avatar');
+    const { createObjectURL } = mockObjectUrls('blob:crop-source', 'blob:selected-avatar');
+    mockCropCanvas();
     renderPage(service, { uploadAvatar });
 
     const avatarButton = await screen.findByRole('button', { name: '上传头像' });
@@ -274,12 +283,16 @@ describe('ProfileInfoPage', () => {
 
     const file = new File(['avatar'], 'new-avatar.png', { type: 'image/png' });
     await user.upload(fileInput, file);
+    expect(uploadAvatar).not.toHaveBeenCalled();
+    await confirmAvatarCrop(user);
 
-    await waitFor(() => {
-      expect(uploadAvatar).toHaveBeenCalledWith(file, expect.any(Function));
-      expect(screen.getByAltText('头像')).toHaveAttribute('src', 'blob:selected-avatar');
-    });
-    expect(createObjectURL).toHaveBeenCalledWith(file);
+    await waitFor(() => expect(uploadAvatar).toHaveBeenCalledTimes(1));
+    const [cropped, onProgress] = uploadAvatar.mock.calls[0];
+    expect(cropped).not.toBe(file);
+    expect(cropped).toMatchObject({ name: file.name, type: 'image/png' });
+    expect(onProgress).toEqual(expect.any(Function));
+    expect(createObjectURL).toHaveBeenCalledWith(cropped);
+    expect(screen.getByAltText('头像')).toHaveAttribute('src', 'blob:selected-avatar');
 
     act(() => {
       resolveUpload({
@@ -326,7 +339,8 @@ describe('ProfileInfoPage', () => {
       taskId: 'task-avatar-1',
       previewUrl: 'blob:page-avatar',
     });
-    mockObjectUrl('blob:selected-avatar');
+    mockObjectUrls('blob:crop-source', 'blob:selected-avatar');
+    mockCropCanvas();
     renderPage(service, { uploadAvatar });
 
     const avatarButton = await screen.findByRole('button', { name: '上传头像' });
@@ -339,6 +353,7 @@ describe('ProfileInfoPage', () => {
     await user.upload(fileInput, file);
 
     // 保存失败：请求里只带 taskId，不产生任何绑定请求
+    await confirmAvatarCrop(user);
     await waitFor(() => {
       expect(service.updateProfile).toHaveBeenCalledWith({
         nickname: '云起',
@@ -387,13 +402,15 @@ describe('ProfileInfoPage', () => {
     });
     vi.mocked(request)
       .mockResolvedValueOnce([{ mode: 'PROXY', url: oldAvatarUrl }])
-      .mockResolvedValueOnce(new Blob(['old-avatar'], { type: 'image/png' }));
+      .mockResolvedValueOnce(new Blob(['old-avatar'], { type: 'image/png' }))
+      .mockRejectedValue(new Error('New avatar preview unavailable'));
     const uploadAvatar = vi.fn().mockResolvedValue({
       task: uploadedAvatarTask,
       taskId: 'task-avatar-1',
       previewUrl: 'blob:page-avatar',
     });
-    mockObjectUrls('blob:old-avatar-preview', 'blob:selected-avatar');
+    mockObjectUrls('blob:old-avatar-preview', 'blob:crop-source', 'blob:selected-avatar');
+    mockCropCanvas();
 
     renderPage(service, { uploadAvatar });
 
@@ -402,6 +419,7 @@ describe('ProfileInfoPage', () => {
     if (!(fileInput instanceof HTMLInputElement)) throw new Error('avatar file input was not rendered');
 
     await user.upload(fileInput, new File(['avatar'], 'new-avatar.png', { type: 'image/png' }));
+    await confirmAvatarCrop(user);
 
     // 换头像 = 删旧 + 加新：旧 fileId 必须随保存提交，否则旧记录永久残留
     await waitFor(() => {
@@ -434,7 +452,8 @@ describe('ProfileInfoPage', () => {
       taskId: 'task-avatar-1',
       previewUrl: 'blob:page-avatar',
     });
-    mockObjectUrls('blob:old-avatar-preview', 'blob:selected-avatar-preview', 'blob:new-avatar-preview');
+    mockObjectUrls('blob:old-avatar-preview', 'blob:crop-source', 'blob:selected-avatar-preview', 'blob:new-avatar-preview');
+    mockCropCanvas();
 
     renderPage(service, { uploadAvatar });
 
@@ -444,6 +463,7 @@ describe('ProfileInfoPage', () => {
 
     const file = new File(['avatar'], 'new-avatar.png', { type: 'image/png' });
     await user.upload(fileInput, file);
+    await confirmAvatarCrop(user);
 
     await waitFor(() => expect(request).toHaveBeenCalledWith({
       url: newAvatarUrl,
