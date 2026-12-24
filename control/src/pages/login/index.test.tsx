@@ -12,7 +12,7 @@ const handoffTicket = '0123456789abcdef'.repeat(4);
 const admin = {
   personId: 'person-1',
   sessionType: 'PLATFORM',
-  username: 'superadmin',
+  username: 'platformadmin',
   platformAdmin: true,
 };
 
@@ -40,7 +40,7 @@ function renderLogin() {
 }
 
 async function submitCredentials(username: string, password: string) {
-  fireEvent.change(await screen.findByPlaceholderText('superadmin'), { target: { value: username } });
+  fireEvent.change(await screen.findByPlaceholderText('platformadmin'), { target: { value: username } });
   fireEvent.change(screen.getByPlaceholderText('请输入密码'), { target: { value: password } });
   fireEvent.click(screen.getByRole('button', { name: '进入控制台' }));
 }
@@ -55,23 +55,23 @@ describe('LoginPage', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it('logs in a super admin with username and password', async () => {
+  it('logs in a platform admin with username and password', async () => {
     fetchMock
       .mockResolvedValueOnce(respond({ accessToken: 'access', refreshToken: 'refresh' }))
       .mockResolvedValueOnce(respond(admin));
 
     renderLogin();
-    await submitCredentials('superadmin', '123456');
+    await submitCredentials('platformadmin', '123456');
 
     expect(await screen.findByText('control home')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/auth/platform-login', expect.objectContaining({
       method: 'POST',
-      body: JSON.stringify({ username: 'superadmin', password: '123456' }),
+      body: JSON.stringify({ username: 'platformadmin', password: '123456' }),
     }));
     expect(localStorage.getItem('nebula-control.access-token')).toBe('access');
   });
 
-  it('rejects a non super admin and clears the local session', async () => {
+  it('rejects a non platform admin and clears the local session', async () => {
     fetchMock
       .mockResolvedValueOnce(respond({ accessToken: 'access', refreshToken: 'refresh' }))
       .mockResolvedValueOnce(respond({ ...admin, username: 'tenant-user', platformAdmin: false }))
@@ -80,7 +80,7 @@ describe('LoginPage', () => {
     renderLogin();
     await submitCredentials('tenant-user', '123456');
 
-    expect(await screen.findByText('该账号不是超级管理员，无权登录控制台。')).toBeInTheDocument();
+    expect(await screen.findByText('该账号不是平台管理员，无权登录控制台。')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/logout', expect.objectContaining({ method: 'POST' }));
     expect(localStorage.getItem('nebula-control.access-token')).toBeNull();
   });
@@ -97,7 +97,7 @@ describe('LoginPage', () => {
     renderLogin();
     await submitCredentials('business-user', '123456');
 
-    expect(await screen.findByText('该账号不是超级管理员，无权登录控制台。')).toBeInTheDocument();
+    expect(await screen.findByText('该账号不是平台管理员，无权登录控制台。')).toBeInTheDocument();
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       '/api/auth/platform-login',
       '/api/auth/current-user',
@@ -124,7 +124,7 @@ describe('LoginPage', () => {
     expect(localStorage.getItem('nebula-control.access-token')).toBeNull();
     expect(localStorage.getItem('nebula-control.refresh-token')).toBeNull();
 
-    await submitCredentials('superadmin', '123456');
+    await submitCredentials('platformadmin', '123456');
 
     expect(await screen.findByText('control home')).toBeInTheDocument();
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/auth/platform-login', '/api/auth/current-user']);

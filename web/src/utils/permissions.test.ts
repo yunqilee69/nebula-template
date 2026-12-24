@@ -34,7 +34,8 @@ describe('hasPermission', () => {
     expect(createPermissionCode('MENU', 'USER_MANAGEMENT')).toBe('MENU:USER_MANAGEMENT:Allow');
   });
 
-  it('支持超级角色', () => {
+  it('支持管理员角色', () => {
     expect(hasPermission([], 'system:user:delete', { roles: ['ADMIN'] })).toBe(true);
+    expect(hasPermission([], 'system:user:delete', { roles: ['SUPER_ADMIN'] })).toBe(false);
   });
 });

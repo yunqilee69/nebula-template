@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthProvider, isSuperAdmin, useAuth } from './auth-context';
+import { AuthProvider, isPlatformAdmin, useAuth } from './auth-context';
 import { saveTokens } from '@/lib/token';
 
 function SessionStatus() {
@@ -8,16 +8,16 @@ function SessionStatus() {
   return <span>{status}</span>;
 }
 
-describe('super admin check', () => {
+describe('platform admin check', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => vi.unstubAllGlobals());
 
   it('only accepts platform sessions with the platform admin flag', () => {
-    expect(isSuperAdmin(null)).toBe(false);
-    expect(isSuperAdmin({ id: 'p1', platformAdmin: false })).toBe(false);
-    expect(isSuperAdmin({ id: 'p1', platformAdmin: true })).toBe(false);
-    expect(isSuperAdmin({ personId: 'p1', sessionType: 'TENANT', platformAdmin: true })).toBe(false);
-    expect(isSuperAdmin({ personId: 'p1', sessionType: 'PLATFORM', platformAdmin: true })).toBe(true);
+    expect(isPlatformAdmin(null)).toBe(false);
+    expect(isPlatformAdmin({ id: 'p1', platformAdmin: false })).toBe(false);
+    expect(isPlatformAdmin({ id: 'p1', platformAdmin: true })).toBe(false);
+    expect(isPlatformAdmin({ personId: 'p1', sessionType: 'TENANT', platformAdmin: true })).toBe(false);
+    expect(isPlatformAdmin({ personId: 'p1', sessionType: 'PLATFORM', platformAdmin: true })).toBe(true);
   });
 
   it.each(['TENANT', 'ACCOUNT_ONLY'])('rejects a stored %s session during Control bootstrap', async (sessionType) => {

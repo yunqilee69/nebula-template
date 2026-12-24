@@ -4,7 +4,7 @@
 
 ## 身份、权限与持久化
 
-- `auth_person` 是跨企业身份主体，存全局唯一用户名、可空 `password_hash`、全局启停状态、与账号启停独立的 `credentials_activated`，以及经本系统验证的个人联系方式。未激活目录记录可供成员归属和展示用户名投影，但不能登录、找回、充当已激活账号或作为联系方式归属证明。
+- `auth_person` 是跨企业身份主体，存全局唯一用户名、可空 `password`、全局启停状态、与账号启停独立的 `credentials_activated`，以及经本系统验证的个人联系方式。未激活目录记录可供成员归属和展示用户名投影，但不能登录、找回、充当已激活账号或作为联系方式归属证明。
 - `auth_user` 只表示一个企业成员，保存成员资料、状态、角色/组织关系及租户工作联系方式。它不拥有全局用户名或密码。兼容 DTO 的 `username` 只能从当前企业有效关联投影；工作邮箱/手机不用于认证、找回、校验所有权、合并或自动关联。
 - `auth_person_user` 对 `(person_id, tenant_id)` 和 `(tenant_id, user_id)` 分别唯一。认领保留 `user_id`、企业、角色、组织及业务外键；冲突、已激活目标或另有关联不能自动覆盖、合并、转移或丢弃。
 - 平台外部身份键为 `(namespace_type, namespace_id, external_subject)`；企业键另含 `(tenant_id, provider_config_id)`。键非空、精确匹配。GitHub 使用可信 GitHub 来源和稳定 ID；微信使用 AppID + openid，不用 unionid 取代；OIDC 使用经过校验的 issuer + sub。昵称、登录名、邮箱/电话等第三方资料不构成匹配或联系方式验证。仅轮换同一身份命名空间的 secret 可保留绑定；AppID、issuer 或主体身份范围改变须显式处理，不得静默复用。
@@ -28,7 +28,10 @@
 
 - 全局凭证激活与 person 启停是独立状态。改名、首次设密、变更绑定和认领需近期全局验证或相应独立验证。个人验证码按身份、用途和目标隔离；添加联系方式先验证新值；找回只使用本系统已验证的个人联系方式。第三方声明和租户工作联系方式不能替代验证。不能移除最后一个可用全局凭证；企业 OAuth、已停用 Provider、未验证联系方式不计入。高风险变更按策略撤销依赖会话/票据。
 - 企业管理员仅管理本企业成员资料、角色/组织、邀请与企业登录策略，不得直接更改全局密码、用户名或个人联系方式。平台管理员也不能读取用户凭证或 OAuth secret。
-- 首次新库初始化的 `superadmin` 与默认企业首管分别是独立账号/成员目录记录，凭证未激活且不含默认密码。默认企业首管仅有一条固定 ID、固定默认企业/成员的 `ADMIN` 来源 `PENDING` 种子关联；只有部署侧 `SeedAdminBootstrapRunner` 收到首管部署秘密时，才可在同一事务中校验该精确关联及其仍未设密的固定 person，并将该关联认领为 `ACTIVE`、激活全局凭证。它不得新建/重绑关联，也不得改动 ACTIVE、REVOKED、非 ADMIN 来源或其他任何关联；这不是普通邀请、自助注册或新企业初始化的例外，其他关联仍须遵循受控邀请/认领。新企业不分发共享首管密码。runner 还读取 `NEBULA_AUTH_BOOTSTRAP_SUPERADMIN_PASSWORD`，分别验证两个秘密为 16–72 位可打印非空格 ASCII、至少含字母/数字/符号且彼此不同。变量值不得写入仓库、表或日志；此处仅说明代码接线，不表示真实空库启动和首管登录已验收。
+- 首次新库初始化两个管理员账号，均内置初始密码 `12345678`（`password` 仅存 BCrypt 哈希、`credentials_activated=true`），不提供环境变量注入或启动期凭证初始化：
+  - 默认企业管理员 `admin`：`auth_person.platform_admin=false`，通过唯一一条固定 ID、固定默认企业/成员的 `ADMIN` 来源 `ACTIVE` 种子关联绑定默认企业的 `auth_user` 并已写入 `verified_at`，只能登录默认企业数据平面。
+  - 平台管理员 `platformadmin`：`auth_person.platform_admin=true`，没有任何 `auth_user` / `auth_person_user` 关联，只能通过 `/api/auth/platform-login` 登录控制平面取得 `PLATFORM` 会话；在单租户模式下没有租户数据可见性，也不出现在租户用户列表中。
+  不存在新建/重绑其他种子关联、共享首管密码或首次登录绑定页等路径。部署后应尽快修改默认密码。新企业仍须遵循受控邀请/认领，其他关联不得隐式建立。
 - 认证与审计日志仅记录必要稳定 ID、作用域和结果；不记录密码、验证码、secret、state、selection ticket、授权码或第三方原始资料。
 
 ## 实现与验收边界

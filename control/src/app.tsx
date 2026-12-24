@@ -32,7 +32,7 @@ function ForbiddenPage() {
       <Result
         status="403"
         title="无权访问控制台"
-        subTitle="控制平面只允许超级管理员登录。请使用具备超级管理员身份的平台账号。"
+        subTitle="控制平面只允许平台管理员登录。请使用具备平台管理员身份的平台账号。"
         extra={(
           <Button
             type="primary"

@@ -19,6 +19,7 @@ SET NAMES utf8mb4;
 -- ----------------------------------------------------------------------------
 -- auth-core / built-in seed constants
 -- ----------------------------------------------------------------------------
+-- platform admin person id : 0194f3c8b6b77c0d91a7d9af9c7d0101（不绑定租户）
 -- admin user id      : 0194f3c8b6b77c0d91a7d9af9c7d0001
 -- admin person id    : 0194f3c8b6b77c0d91a7d9af9c7d0102
 -- admin person-user  : 0194f3c8b6b77c0d91a7d9af9c7d0103
@@ -35,9 +36,10 @@ SET NAMES utf8mb4;
 -- auth-core / tenant & platform account seed data
 -- default tenant id : 0194f3c8b6b77c0d91a7d9af9c7d0100
 -- platform scope id : 0（平台行，不是租户）
--- superadmin id     : 0194f3c8b6b77c0d91a7d9af9c7d0101
--- 控制平面平台管理员：只存在于 auth_person，不绑定默认租户 auth_user，也不持有租户角色。
--- 两个首管账号无初始密码，须通过部署侧安全初始化分别激活；重复执行不覆盖凭证。
+-- 内置账号 platformadmin：platform_admin=1，不绑定任何租户（没有 auth_user / auth_person_user 关联），
+-- 只能通过控制平面 /api/auth/platform-login 取得 PLATFORM 会话；单租户模式下没有租户数据可见性。
+-- 内置账号 admin：platform_admin=0，绑定默认租户的 ADMIN 成员（auth_user + auth_person_user）。
+-- 两个账号初始密码均为 12345678（password 列为 BCrypt 哈希）；重复执行不覆盖既有凭证。
 -- ----------------------------------------------------------------------------
 INSERT INTO auth_tenant (
     id, code, name, status, logo, contact_email, settings_json, create_time, update_time
@@ -52,11 +54,13 @@ AS new_values ON DUPLICATE KEY UPDATE
 SET @default_tenant_id = (SELECT id FROM auth_tenant WHERE code = 'default' LIMIT 1);
 
 INSERT INTO auth_person (
-    id, username, display_name, password_hash, credentials_activated, status, platform_admin,
+    id, username, display_name, password, credentials_activated, status, platform_admin,
     create_time, update_time
 ) VALUES
-    ('0194f3c8b6b77c0d91a7d9af9c7d0101', 'superadmin', 'Super Administrator', NULL, 0, 'ACTIVE', 1, NOW(), NOW()),
-    ('0194f3c8b6b77c0d91a7d9af9c7d0102', 'admin', 'Administrator', NULL, 0, 'ACTIVE', 0, NOW(), NOW())
+    ('0194f3c8b6b77c0d91a7d9af9c7d0101', 'platformadmin', 'Platform Administrator',
+     '$2a$10$qn2rd.nag3iM6Qr0cb9O5eq/g9pkBR1uJBzkKEYcEqBIL4nOurBOy', 1, 'ACTIVE', 1, NOW(), NOW()),
+    ('0194f3c8b6b77c0d91a7d9af9c7d0102', 'admin', 'Administrator',
+     '$2a$10$qn2rd.nag3iM6Qr0cb9O5eq/g9pkBR1uJBzkKEYcEqBIL4nOurBOy', 1, 'ACTIVE', 0, NOW(), NOW())
 ON DUPLICATE KEY UPDATE id = auth_person.id;
 
 
@@ -120,12 +124,12 @@ INSERT INTO auth_user (
 ) ON DUPLICATE KEY UPDATE id = auth_user.id;
 
 INSERT INTO auth_person_user (
-    id, person_id, tenant_id, user_id, link_status, link_source, create_time, update_time
+    id, person_id, tenant_id, user_id, link_status, link_source, verified_at, create_time, update_time
 ) VALUES (
     '0194f3c8b6b77c0d91a7d9af9c7d0103',
     '0194f3c8b6b77c0d91a7d9af9c7d0102', @default_tenant_id,
     '0194f3c8b6b77c0d91a7d9af9c7d0001',
-    'PENDING', 'ADMIN', NOW(), NOW()
+    'ACTIVE', 'ADMIN', NOW(), NOW(), NOW()
 ) ON DUPLICATE KEY UPDATE id = auth_person_user.id;
 
 -- ----------------------------------------------------------------------------
@@ -1292,7 +1296,7 @@ AS new_values ON DUPLICATE KEY UPDATE
 -- param / 租户集成参数
 -- ----------------------------------------------------------------------------
 -- 验证码通道、邮箱、存储后端都属于每个租户自己的配置，运行时只读当前租户的行。
--- 默认租户是超级管理员所在租户，平台级操作（创建租户、邀请成员）用默认租户的配置发送通知；
+-- 默认租户承接平台级通知配置，平台级操作（创建租户、邀请成员）使用默认租户的配置发送通知；平台管理员 platformadmin 不绑定该租户。
 -- 其他租户各自维护配置，不存在跨租户兜底。
 INSERT INTO sys_param (
     id, tenant_id,

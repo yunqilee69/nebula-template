@@ -16,18 +16,60 @@ import { ImageCropDialog } from './image-crop-dialog';
 
 const defaultMaxCount = 1;
 
-const useStyles = createStyles(({ token }) => ({
-  root: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: token.marginSM,
-  },
-  removalHint: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: token.marginXXS,
-  },
-}));
+const useStyles = createStyles(
+  ({ token }, props: { readonly triggerWidth: number; readonly triggerHeight: number }) => ({
+    root: {
+      display: 'flex',
+      flexDirection: 'column',
+      gap: token.marginSM,
+    },
+    removalHint: {
+      display: 'flex',
+      alignItems: 'center',
+      gap: token.marginXXS,
+    },
+    circularTrigger: {
+      '&.ant-btn.ant-btn-default': {
+        width: props.triggerWidth,
+        height: props.triggerHeight,
+        minWidth: props.triggerWidth,
+        padding: 0,
+        fontSize: token.fontSizeHeading2,
+        color: token.colorTextTertiary,
+        background: token.colorFillAlter,
+        borderColor: token.colorBorder,
+        borderStyle: 'dashed',
+      },
+      '&.ant-btn.ant-btn-default:not(:disabled):hover': {
+        color: token.colorPrimary,
+        borderColor: token.colorPrimary,
+        background: token.colorFillSecondary,
+      },
+    },
+    circularOverlay: {
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      width: props.triggerWidth,
+      height: props.triggerHeight,
+      padding: 0,
+      border: 'none',
+      borderRadius: '50%',
+      color: token.colorTextLightSolid,
+      background: token.colorBgMask,
+      fontSize: token.fontSizeHeading2,
+      cursor: 'pointer',
+      opacity: 0.72,
+      transition: `opacity ${token.motionDurationMid}`,
+      '&:hover, &:focus-visible': {
+        opacity: 1,
+      },
+      '&:disabled': {
+        cursor: 'not-allowed',
+      },
+    },
+  }),
+);
 
 function createLocalUid(file: File) {
   return `${file.name}-${file.size}-${file.lastModified}-${Math.random().toString(36).slice(2)}`;
@@ -130,7 +172,11 @@ function NeUploadView({
   crop,
 }: NeUploadViewProps) {
   const { message } = App.useApp();
-  const { styles, cx } = useStyles();
+  const circularUploadTrigger = variant === 'image' && shape === 'circle';
+  const { styles, cx } = useStyles({
+    triggerWidth: thumbnailSize,
+    triggerHeight: thumbnailHeight ?? thumbnailSize,
+  });
   const uploadPolicy = useUploadPolicyStore((state) => state.policy);
   const controlled = value !== undefined;
   const [internalFiles, setInternalFiles] = useState<NeUploadFile[]>(defaultValue ?? []);
@@ -452,15 +498,43 @@ function NeUploadView({
   const uploadLabel = uploadText ?? defaultUploadText;
   const uploadAriaLabel = typeof uploadLabel === 'string' ? uploadLabel : defaultUploadText;
 
-  const uploadButton = (
-    <Upload accept={effectiveAccept} disabled={disabled || pendingCropFile !== null} showUploadList={false} beforeUpload={beforeUpload} multiple={!crop && maxCount > 1}>
-      {canReplaceSingleFile || !atLimit ? (
-        <Button aria-label={uploadAriaLabel} icon={<PlusOutlined />} disabled={disabled || pendingCropFile !== null}>
-          {uploadLabel}
-        </Button>
-      ) : null}
+  const uploadDisabled = disabled || pendingCropFile !== null;
+  const renderUpload = (trigger: ReactNode) => (
+    <Upload
+      accept={effectiveAccept}
+      disabled={uploadDisabled}
+      showUploadList={false}
+      beforeUpload={beforeUpload}
+      multiple={!crop && maxCount > 1}
+    >
+      {trigger}
     </Upload>
   );
+  // 圆形单图已有内容时，把加号作为蒙层叠在头像上，整个头像就是换图入口
+  const overlayUpload = circularUploadTrigger && canReplaceSingleFile && visibleFiles.length === 1;
+  const uploadTrigger = overlayUpload ? (
+    <button
+      type="button"
+      aria-label={uploadAriaLabel}
+      title={uploadAriaLabel}
+      disabled={uploadDisabled}
+      className={styles.circularOverlay}
+    >
+      <PlusOutlined aria-hidden="true" />
+    </button>
+  ) : canReplaceSingleFile || !atLimit ? (
+    <Button
+      aria-label={uploadAriaLabel}
+      title={circularUploadTrigger ? uploadAriaLabel : undefined}
+      icon={<PlusOutlined />}
+      disabled={uploadDisabled}
+      shape={circularUploadTrigger ? 'circle' : 'default'}
+      className={circularUploadTrigger ? styles.circularTrigger : undefined}
+    >
+      {circularUploadTrigger ? null : uploadLabel}
+    </Button>
+  ) : null;
+  const uploadButton = renderUpload(uploadTrigger);
 
   return (
     <div className={cx(styles.root, className)} style={style}>
@@ -472,6 +546,7 @@ function NeUploadView({
           height={thumbnailHeight ?? thumbnailSize}
           preview={preview}
           uploadButton={uploadButton}
+          overlayUpload={overlayUpload}
           onRemove={removeFile}
           onRetry={retryFile}
           disabled={disabled}

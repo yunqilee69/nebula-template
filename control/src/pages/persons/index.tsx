@@ -64,7 +64,7 @@ export function PersonsPage() {
         <div>
           <Space size={6}>
             <Typography.Text strong>{person.displayName || person.username}</Typography.Text>
-            {person.platformAdmin ? <Tag color="blue">超级管理员</Tag> : null}
+            {person.platformAdmin ? <Tag color="blue">平台管理员</Tag> : null}
           </Space>
           <div><Typography.Text type="secondary">{person.username}</Typography.Text></div>
         </div>
@@ -256,7 +256,7 @@ export function PersonsPage() {
                 { key: 'username', label: '用户名', children: detail.username },
                 { key: 'displayName', label: '展示名', children: detail.displayName || '-' },
                 { key: 'status', label: '状态', children: personStatusMeta(detail.status).label },
-                { key: 'platformAdmin', label: '超级管理员', children: detail.platformAdmin ? '是' : '否' },
+                { key: 'platformAdmin', label: '平台管理员', children: detail.platformAdmin ? '是' : '否' },
                 { key: 'tenantCount', label: '关联企业', children: `${detail.tenantCount ?? 0} 家` },
                 {
                   key: 'lastLoginTime',

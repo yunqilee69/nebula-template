@@ -12,11 +12,11 @@ describe('authApi platform login', () => {
   it('posts platform credentials without control authorization', async () => {
     vi.mocked(request).mockResolvedValue({ accessToken: 'platform-access' });
 
-    await authApi.login({ username: 'superadmin', password: 'password' });
+    await authApi.login({ username: 'platformadmin', password: 'password' });
 
     expect(request).toHaveBeenCalledWith('/api/auth/platform-login', {
       method: 'POST',
-      body: { username: 'superadmin', password: 'password' },
+      body: { username: 'platformadmin', password: 'password' },
       auth: false,
     });
   });

@@ -4,7 +4,7 @@
 
 ### 1.1 密码存储
 
-全局账号密码只存于 `auth_person.password_hash`，使用 **BCrypt 单向哈希**；禁止明文或弱哈希。`auth_user` 不再拥有可登录密码。刷新、注册及登录示例须以 `auth_person` 为主体，不得照搬租户用户字段。
+全局账号密码只存于 `auth_person.password`，使用 **BCrypt 单向哈希**；禁止明文或弱哈希。`auth_user` 不再拥有可登录密码。刷新、注册及登录示例须以 `auth_person` 为主体，不得照搬租户用户字段。
 
 **配置项**：
 | 配置项 | 默认值 | 说明 | 约束 |
@@ -23,10 +23,10 @@ public BCryptPasswordEncoder passwordEncoder() {
 }
 
 // 全局凭证设置时加密密码
-person.setPasswordHash(passwordEncoder.encode(command.getPassword()));
+person.setPassword(passwordEncoder.encode(command.getPassword()));
 
 // 全局登录时校验密码
-if (!passwordEncoder.matches(password, person.getPasswordHash())) {
+if (!passwordEncoder.matches(password, person.getPassword())) {
     throw new BusinessException(AuthErrorInfo.INVALID_CREDENTIALS);
 }
 ```
@@ -365,7 +365,7 @@ Nebula 采用 **RBAC + ABAC 混合模型**，支持三级主体授权：
 MENU:user-management:Allow       // 允许访问用户管理菜单
 BUTTON:user-create:Allow         // 允许使用创建用户按钮
 API:STORAGE_FILE_QUERY:Allow     // 允许调用登记为 STORAGE_FILE_QUERY 的接口
-*:*:*                            // 全部权限（超级管理员）
+*:*:*                            // 全部权限（全权限角色）
 ```
 
 **资源登记表**：三类资源各有一张登记表，权限记录的 `resourceId` 指向其中一行，
@@ -523,7 +523,7 @@ if ("ADMIN".equals(user.getRoleCode())) {
 // ✅ 正确 - 通过权限编码列表判断
 List<String> permissions = userContext.getPermissionCodeList();
 if (permissions.contains(PermissionConstants.FULL_PERMISSION_CODE)) {
-    // 超级管理员，拥有全部权限
+    // 拥有全部权限的角色
 }
 if (permissions.contains("MENU:user-management:Allow")) {
     // 有用户管理菜单权限
@@ -550,7 +550,7 @@ if (permissions.contains("MENU:user-management:Allow")) {
    白名单是配置、不是注解——不登记就等于不开放，这是有意的。
 3. 新增的权限码必须在 `auth_button` / `auth_api` 里有登记行（初始化 SQL 或管理端「按钮管理」
    「接口管理」页）。**注解与登记行是两份数据，不会自动同步**：只有注解没有行时，管理端看不到、
-   授不出去，而该端点对非 ADMIN / SUPER_ADMIN 一律静默拒绝。漂移的兜底见下方"登记对账"。
+   授不出去，而该端点对非 ADMIN 角色一律静默拒绝。漂移的兜底见下方"登记对账"。
 
 **面向当前用户的接口不加权限码**：`/announcements/current/**`、`/site-messages/**`、`/profile*`、
 `/frontend/preferences/**` 等靠登录态与 `userId` 过滤，加了权限码反而会让普通用户看不到自己的消息。
@@ -1002,11 +1002,11 @@ log.info("OAuth2 身份解析成功: openid={}", body.get("openid"));
 - ❌ 业务逻辑硬编码角色判断
 - ❌ 权限变更未同步用户时间戳
 - ❌ 使用硬编码字符串校验权限（应使用常量）
-- ❌ 超级管理员判断未使用 `FULL_PERMISSION_CODE`
+- ❌ 全权限判断未使用 `FULL_PERMISSION_CODE`
 - ❌ 数据平面接口接受 `tenantId` 参数，或在租户会话里写 `tenant_id='0'` 的平台行；平台行只能由控制平面经 `PlatformConfigStore` 写入
 - ❌ 新增写/管理接口不加权限码注解（受限客户端与低权限内部用户都挡不住）
 - ❌ 新增面向受限客户端的接口未同步该作用域的 `allow` 白名单（接口默认不可达，表现为 `auth.18003`）
-- ❌ 新增权限码只在代码里加注解、不在 `auth_button` / `auth_api` 登记（管理端授不出去，非超管角色被静默拒绝）
+- ❌ 新增权限码只在代码里加注解、不在 `auth_button` / `auth_api` 登记（管理端授不出去，非管理员角色被静默拒绝）
 - ❌ 把接口权限码写成 `*ButtonCodes` 常量（会诱导后来者去 `auth_button` 里登记、并误用于前端控件显隐；应放 `*ApiCodes`）
 - ❌ 在 `ApiRegistryReconciliationService` 里自动补写登记行（登记属于授权数据，写入必须是人的动作）
 - ❌ 调整作用域与按钮权限的判定顺序（作用域必须先判，见 §2.3.3）
@@ -1067,7 +1067,7 @@ log.info("OAuth2 身份解析成功: openid={}", body.get("openid"));
 | `resourceType:resourceCode:effect` | `MENU:user-management:Allow` | 菜单权限 |
 | `resourceType:resourceCode:effect` | `BUTTON:user-create:Allow` | 按钮权限 |
 | `resourceType:resourceCode:effect` | `API:STORAGE_FILE_QUERY:Allow` | 接口权限（仅服务端准入） |
-| `*:*:*` | `*:*:*` | 全部权限（超级管理员） |
+| `*:*:*` | `*:*:*` | 全部权限（全权限角色） |
 
 ### 7.3 权限注解速查
 

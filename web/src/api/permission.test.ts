@@ -101,7 +101,7 @@ describe('permissionService', () => {
 
   it('lists subjects by fetching orgs, roles, and users in parallel', async () => {
     const orgs = [{ id: 'org-rd', type: 'DEPARTMENT' as const, name: '研发中心', code: 'ORG_RD', status: 1 }];
-    const roles = [{ id: 'role-admin', name: '超级管理员', code: 'ADMIN' }];
+    const roles = [{ id: 'role-admin', name: '管理员', code: 'ADMIN' }];
     const users = [{ id: 'user-1', username: 'yunqi', nickname: '云起', status: 1 }];
 
     mockedRequest
@@ -112,7 +112,7 @@ describe('permissionService', () => {
     const result = await permissionService.listSubjects();
 
     expect(result.orgs).toEqual([{ id: 'org-rd', type: 'ORG', name: '研发中心', code: 'ORG_RD', status: 1 }]);
-    expect(result.roles).toEqual([{ id: 'role-admin', type: 'ROLE', name: '超级管理员', code: 'ADMIN' }]);
+    expect(result.roles).toEqual([{ id: 'role-admin', type: 'ROLE', name: '管理员', code: 'ADMIN' }]);
     expect(result.users).toEqual([{ id: 'user-1', type: 'USER', name: '云起', code: 'yunqi', status: 1 }]);
 
     expect(mockedRequest).toHaveBeenCalledTimes(3);

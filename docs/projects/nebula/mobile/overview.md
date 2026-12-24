@@ -59,7 +59,7 @@ mobile/
 | `request/` | `createRequestClient`（单飞刷新、`X-Client-Type` 注入）、`unwrapEnvelope`（`{code,message,data}` 解包）、`errors`、`transport` 抽象 |
 | `session/` | `createSessionManager`、`SecureTokenStorage` 抽象与 RN 适配；规则来自 `client-sdk/token-session` |
 | `bootstrap/` | `runBootstrap`：先 init 再 current-user；init 失败不白屏，用兜底默认值 |
-| `auth/` | `usePermission`、`<Access>`、权限码匹配（三段式/通配、超管短路） |
+| `auth/` | `usePermission`、`<Access>`、权限码匹配（三段式/通配、管理员角色短路） |
 | `navigation/` | 菜单树映射底部 Tab + 二级列表；组件注册表；未知组件走占位页 |
 | `storage/` | 上传策略路由（简单/分片 + 重试）、bind、`AuthenticatedImage` 鉴权图片、客户端压缩 |
 | `notify/` | 站内信 / 公告服务与轮询、偏好模型与置灰、稳定通知渠道 ID（内置类别 ↔ 系统渠道；服务端下发的自定义类别回退 `DEFAULT` 渠道） |

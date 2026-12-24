@@ -71,7 +71,7 @@ export function ControlLayout() {
     {
       key: 'identity',
       icon: <SafetyCertificateOutlined />,
-      label: '超级管理员',
+      label: '平台管理员',
       disabled: true,
     },
     { type: 'divider' },
@@ -130,8 +130,8 @@ export function ControlLayout() {
             <button type="button" className="control-shell__user">
               <Avatar size={34} icon={<UserOutlined />} src={user?.avatar || undefined} />
               <Space direction="vertical" size={0} className="control-shell__user-meta">
-                <span className="control-shell__user-name">{user?.nickname || user?.username || '超级管理员'}</span>
-                <span className="control-shell__user-role">superadmin</span>
+                <span className="control-shell__user-name">{user?.nickname || user?.username || '平台管理员'}</span>
+                <span className="control-shell__user-role">平台管理员</span>
               </Space>
             </button>
           </Dropdown>

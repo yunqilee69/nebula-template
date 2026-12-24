@@ -24,7 +24,7 @@ docs/sql/
 
 ## init/ —— 全量初始化
 
-`init/` 目录**永远是最新版本的全量初始化脚本**：新环境部署时，进入所用数据库的方言目录，按文件名顺序逐个执行即可得到与当前版本一致的完整库结构。
+`init/` 目录**永远是最新版本的全量初始化脚本**，与当前代码同步维护：每次新增或修改表结构，写 `unreleased/` 增量脚本的同一次改动里就要把 `init/` 改到最终态，不等到发版才刷新。新环境部署时，进入所用数据库的方言目录，按文件名顺序逐个执行即可得到与当前版本一致的完整库结构。
 
 | 文件（`init/mysql/` 与 `init/postgresql/` 同名） | 说明 |
 | --- | --- |
@@ -86,6 +86,8 @@ for f in docs/sql/init/mysql/*.sql; do mysql --default-character-set=utf8mb4 -u 
 
 开发中的脚本放在 `unreleased/` 目录，**发版时**再整体更名为新版本号——与 CHANGELOG 中 `[Unreleased]` 段落改写为 `[X.Y.Z] - 日期` 是同一时机、同一动作。这两件事已由发版脚本一并完成，不要手工分开做（漏做会让本版增量 SQL 滞留在 `unreleased/` 而漏发）：
 
+**写 `unreleased/` 增量脚本时，必须在同一次改动里把 `init/` 的全量建表脚本同步改到最终态**（`init/` 与任意提交点的代码一一对应）；发版只做更名与固化，不再回头补 `init/`。
+
 ```bash
 # 发布 X.Y.Z 时执行（unreleased/ 为空则跳过，并重建空的 unreleased/；
 # 同时把本行「当前版本为」与 CHANGELOG 的 [Unreleased] 一起收口）
@@ -142,11 +144,13 @@ scripts/set-version.sh X.Y.Z --release
 
   - `01-boolean-column-types.sql`：布尔列类型修正。PostgreSQL 侧把实体为 `Boolean`、建表却为 `SMALLINT` / `VARCHAR(1)` 的列统一改为 `BOOLEAN`——`auth_login_record.is_success`、`scheduler_job` 的 3 个开关、Quartz 的 8 个布尔列；不改会导致 MyBatis / Quartz 用 `setBoolean` 写入时报类型不匹配。MySQL 侧对应列本来就是 `TINYINT(1)` / `VARCHAR(1)`，驱动会转成 1/0，脚本为空操作。
   - `02-quartz-indexes.sql`：Quartz 索引对齐官方 DDL。两个方言都补 `QRTZ_JOB_DETAILS(SCHED_NAME, JOB_GROUP)` 的 `IDX_QRTZ_J_GRP`；PostgreSQL 侧另外把 `idx_qrtz_t_jg` 从误用的 `trigger_group` 修正为 `job_group`。脚本幂等，可重复执行。
-  - `03-notify-record-delete-button.sql`：登记通知记录批量删除按钮权限码 `NOTIFY_RECORD_DELETE`（归属菜单「通知记录」），并为 `ADMIN` 补授权（并行开发的通知记录批量删除功能，与加宽/密钥两脚本无先后依赖）。不执行则管理端按钮权限页看不到该码、授不出去，非超管角色的「批量删除」会被后端拒绝。方言差异仅为写法：按 `code` upsert（MySQL `ON DUPLICATE KEY UPDATE` / PostgreSQL `ON CONFLICT (tenant_id, code) DO UPDATE`），默认租户 ID 分别取 `@default_tenant_id` 变量与 `current_setting('nebula.default_tenant_id')`；无 DDL 变更。
+  - `03-notify-record-delete-button.sql`：登记通知记录批量删除按钮权限码 `NOTIFY_RECORD_DELETE`（归属菜单「通知记录」），并为 `ADMIN` 补授权（并行开发的通知记录批量删除功能，与加宽/密钥两脚本无先后依赖）。不执行则管理端按钮权限页看不到该码、授不出去，非管理员角色的「批量删除」会被后端拒绝。方言差异仅为写法：按 `code` upsert（MySQL `ON DUPLICATE KEY UPDATE` / PostgreSQL `ON CONFLICT (tenant_id, code) DO UPDATE`），默认租户 ID 分别取 `@default_tenant_id` 变量与 `current_setting('nebula.default_tenant_id')`；无 DDL 变更。
   - `04-notify-record-channel-type-width.sql`：`sys_notify_record.channel_type` 由 `VARCHAR(20)` 加宽到 `VARCHAR(32)`。钉钉渠道类型 `DINGTALK_GROUP_WEBHOOK` 有 22 个字符，而发送流程是「先落记录再发请求」，20 位宽会让钉钉发送在**落库阶段**就失败（MySQL 严格模式 `1406 Data too long` / PostgreSQL `22001 value too long`），钉钉请求根本发不出去；加宽后与 `sys_notify_template_variant.channel_type`、`sys_notify_channel_target.channel_type` 的既有 32 位宽对齐，避免下个渠道名再超一字符就复发。方言差异：MySQL 用 `MODIFY COLUMN`（整体重写列定义，脚本里显式保留 `NOT NULL` 与列注释），PostgreSQL 用 `ALTER COLUMN ... TYPE`（varchar 之间只放宽长度，不需 `USING`、不重写数据）。幂等：两条语句重复执行结果一致、不报错。**回滚前置条件**：把列改回 `VARCHAR(20)` 前必须先确认存量值均 ≤ 20 字符（`SELECT id, channel_type FROM sys_notify_record WHERE CHAR_LENGTH(channel_type) > 20;`，PostgreSQL 用 `length(...)`），否则缩窄会失败或截断数据；加宽本身对旧代码无影响，只回滚代码不必回滚本脚本。
   - `05-notify-channel-target-sign-secret.sql`：`sys_notify_channel_target` 新增钉钉加签密钥密文列 `sign_secret_cipher VARCHAR(1024) NULL`（列注释「加签密钥密文（enc: 前缀）」，PostgreSQL 侧用 `COMMENT ON COLUMN` 补注释）。密钥必须能读回才能加签，而存进既有 `config_json` 会被接口原样返回、无加密无校验，等于明文泄露（webhook 地址本身就是凭据），因此单独建密文列：值由 `nebula-base-crypto` 以「表 + 列 + 行 id + 租户」为作用域加密，落库形态带 `enc:` 前缀，密文搬到别的行解不开。接口侧只写入 `signSecret`、只读出 `hasSignSecret`，任何响应都不回显本列。方言差异与幂等策略：MySQL 的 `ADD COLUMN` 不支持 `IF NOT EXISTS`，脚本先查 `information_schema.columns` 再 `PREPARE` 动态执行，列已存在时执行 `SELECT 1` 空操作；PostgreSQL 直接用 `ADD COLUMN IF NOT EXISTS`，重复执行为空操作。回滚时可保留该列（不生效），确认不再需要加签能力后再删列；**删列会永久丢失已配置的密钥，回滚前先让运维把各机器人密钥另行存档**。
 
   - `16-auth-person-contact-identifiers.sql`：为全局 `auth_person` 增加可空的规范化手机号、邮箱及验证时间列，并为非空个人联系方式建立全局唯一索引；不从租户用户联系方式回填。执行前分别运行 MySQL/PostgreSQL 脚本注释中的 `(person_id, tenant_id)` 重复关联预检，人工解决重复并复查至无结果；避免预检与建唯一索引之间继续写入冲突关联。初始化 DDL 已同步该结构。
+  - `22-tenant-provisioning-columns.sql`：给 `auth_tenant` 补 `provision_attempt`、`provision_input_json`，给 `auth_tenant_template` 补 `snapshot_json`；初始化 DDL 已同步该结构，存量库执行本脚本补齐后可正常支持租户开通与模板升级。
+  - `23-auth-person-column-names.sql`：把 `auth_person` 的 `password_hash` → `password`、`email_normalized` → `email`、`phone_normalized` → `phone`，并同步重命名唯一索引；列内数据语义不变（`password` 仍为 BCrypt 单向哈希，`email` / `phone` 仍为规范化值）。可重复执行，兼容已执行过旧版 `16-auth-person-contact-identifiers.sql` 的环境。
 
 `0.1.0`、`0.2.0` 没有版本目录：这两个版本没有需要落库的变更，全新环境直接执行 `init/` 即可。
 
@@ -160,4 +164,4 @@ server.tomcat.max-part-header-size: 10KB          # 长文件名场景，默认 
 
 `nebula-storage` 启动时会自检该口径，静态口径小于业务上限将直接启动失败。
 
-后续版本发布时，先把升级脚本放进 `unreleased/`（含 `mysql/`、`postgresql/` 两个方言子目录），发版时再整体更名为新版本目录，同时同步刷新 `init/` 至最新全量。
+新增或修改表结构时，**同一次改动**内既写 `unreleased/` 增量脚本（含 `mysql/`、`postgresql/` 两个方言子目录），也直接同步 `init/` 的全量建表脚本，保证任意提交点的代码与 `init/` 建出来的库结构都对得上；`init/` 不是发版时才刷新的。发版只是固化和交付：`scripts/set-version.sh X.Y.Z --release` 把 `unreleased/` 整体更名为版本号目录，并把 CHANGELOG 的 `[Unreleased]` 段落收口为版本段落。

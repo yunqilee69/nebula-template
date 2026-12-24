@@ -29,7 +29,7 @@ ON CONFLICT (tenant_id, code) DO UPDATE SET
 
 -- ----------------------------------------------------------------------------
 -- 2. 为 ADMIN 角色补授权
---    新权限码若不授权，非 ADMIN / SUPER_ADMIN 角色一律被拒，界面也授不出去。
+--    新权限码若不授权，非 ADMIN 角色一律被拒，界面也授不出去。
 -- ----------------------------------------------------------------------------
 INSERT INTO auth_permission (
     id, tenant_id, subject_type, subject_id, resource_type, resource_id, effect, scope, create_time, update_time

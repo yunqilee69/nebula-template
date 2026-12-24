@@ -129,11 +129,13 @@ CREATE TABLE auth_person (
     id CHAR(32) NOT NULL,
     username VARCHAR(64) NOT NULL COMMENT '全局唯一用户名（小写）',
     display_name VARCHAR(100),
-    email_normalized VARCHAR(254) NULL COMMENT '全局邮箱规范化值（trim + lowercase）',
-    phone_normalized VARCHAR(16) NULL COMMENT '全局手机号规范化值（E.164）',
-    email_verified_at DATETIME NULL,
-    phone_verified_at DATETIME NULL,
-    password_hash VARCHAR(100),
+    email VARCHAR(254) NULL COMMENT '全局邮箱规范化值（trim + lowercase）',
+    phone VARCHAR(16) NULL COMMENT '全局手机号规范化值（E.164）',
+    email_verified_at DATETIME NULL COMMENT '邮箱验证时间',
+    phone_verified_at DATETIME NULL COMMENT '手机号验证时间',
+    password VARCHAR(100) COMMENT '密码（BCrypt 单向哈希）',
+    credentials_activated TINYINT(1) NOT NULL DEFAULT 0 COMMENT '全局凭证是否已激活，独立于账号状态',
+    credentials_version BIGINT NOT NULL DEFAULT 0 COMMENT '全局凭证版本，用于判定会话是否仍有效',
     status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE'
         COMMENT 'ACTIVE/DISABLED/LOCKED',
     platform_admin TINYINT(1) NOT NULL DEFAULT 0,
@@ -142,12 +144,12 @@ CREATE TABLE auth_person (
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     UNIQUE KEY uk_person_username (username),
-    UNIQUE KEY uk_person_email_normalized (email_normalized),
-    UNIQUE KEY uk_person_phone_normalized (phone_normalized)
+    UNIQUE KEY uk_person_email (email),
+    UNIQUE KEY uk_person_phone (phone)
 );
 ```
 
-空的 `email_normalized` / `phone_normalized` 写 `NULL`，不能写空串，否则会破坏全局唯一键。只有对应 `email_verified_at` / `phone_verified_at` 非空时，才可作为全局 person OTP 登录标识。Controller 提供 `/api/auth/send-email-code`、`/api/auth/send-phone-code`、`/api/auth/email-login` 与 `/api/auth/phone-login`；这些顶层路径认证全局 person，发送验证码仍依赖已配置的发送通道。全局 person 联系方式与租户 `auth_user.email/phone` 工作联系方式分离，不能从工作联系方式、邀请收件人或 OAuth 返回值自动复制或验证。MySQL 初始化表与 PostgreSQL 初始化表使用同名全局唯一索引；未发版迁移应与初始化结构保持一致。
+空的 `email` / `phone` 写 `NULL`，不能写空串，否则会破坏全局唯一键。只有对应 `email_verified_at` / `phone_verified_at` 非空时，才可作为全局 person OTP 登录标识。Controller 提供 `/api/auth/send-email-code`、`/api/auth/send-phone-code`、`/api/auth/email-login` 与 `/api/auth/phone-login`；这些顶层路径认证全局 person，发送验证码仍依赖已配置的发送通道。全局 person 联系方式与租户 `auth_user.email/phone` 工作联系方式分离，不能从工作联系方式、邀请收件人或 OAuth 返回值自动复制或验证。MySQL 初始化表与 PostgreSQL 初始化表使用同名全局唯一索引；未发版迁移应与初始化结构保持一致。
 
 ### 2.4 `auth_person_user`：平台账号-租户账号关联
 
@@ -298,8 +300,8 @@ CREATE TABLE auth_tenant_invitation (
 | 数据 | 说明 |
 | --- | --- |
 | `auth_tenant` 一行 | 默认租户 `0194f3c8b6b77c0d91a7d9af9c7d0100 / default`；平台层 `'0'` 不占 `auth_tenant` 行 |
-| 平台管理员 person | `superadmin`，`platform_admin=1`，不绑定默认租户 |
-| 默认租户管理员 | `auth_user` admin、`ADMIN` 角色、`ROOT` 组织 |
+| 内置管理员 person | `admin`（`platform_admin=0`，通过 `auth_person_user` 绑定默认租户 `auth_user`，是默认租户管理员）；`platformadmin`（`platform_admin=1`，无 `auth_user` / `auth_person_user` 关联，只用于控制平面） |
+| 默认租户 | `auth_user` admin、`ADMIN` 角色、`ROOT` 组织 |
 | 平台配置行 | 字典、参数、任务定义、通知模板写在 `tenant_id='0'`；开户模板在代码与 `auth_tenant_template` |
 | provider 目录 | GitHub、微信 web/mini |
 | 租户/平台菜单 | 租户设置、租户 OAuth、成员邀请、平台租户管理、平台账号 |

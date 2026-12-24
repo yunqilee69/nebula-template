@@ -123,7 +123,7 @@ personId,
 platformAdmin
 ```
 
-- `platformAdmin` 来自绑定的 `auth_person.platform_admin`；
+- `platformAdmin` 在租户会话中恒为 `false`；平台管理员身份只在 `PLATFORM` 会话中生效，不能借租户会话调用平台管理接口；
 - 刷新令牌时重新校验租户状态与绑定关系；
 - 租户会话缓存是**全局缓存**，key 为令牌本身，租户信息存在会话值里。
 

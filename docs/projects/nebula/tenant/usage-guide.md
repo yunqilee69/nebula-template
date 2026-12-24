@@ -10,7 +10,7 @@
 2. 配置 `nebula.tenant.enabled=true`；
 3. 配置 `nebula.tenant.base-domains` 与默认租户 ID；控制平面使用独立域名/端口，不依赖 `auth-domain` 配置；
 4. 启动应用，确认 `TenantTableRegistry` 启动校验通过；
-5. 使用 `superadmin` 登录独立的 `control/` 控制平面，在「企业管理」创建业务租户并配置域名；修改初始化凭据后再对外开放；
+5. 使用内置平台管理员 `platformadmin` 登录独立的 `control/` 控制平面，在「企业管理」创建业务租户并配置域名；修改初始化凭据后再对外开放；
 6. Web 端按子域名部署，移动端配置企业代码入口。
 
 > 版本边界：当前 0.4.0-SNAPSHOT 使用平台层 `tenant_id='0'`，平台配置不是可登录租户。
@@ -256,7 +256,7 @@ OAuth 配置只有 `POST`（upsert，唯一键 `tenant_id + provider_id + channe
 ### 5.4 平台管理
 
 ```text
-POST   /api/auth/platform-login                   超级管理员密码登录，签发 PLATFORM 会话
+POST   /api/auth/platform-login                   平台管理员密码登录，签发 PLATFORM 会话
 GET    /api/auth/tenants                           分页查询租户
 POST   /api/auth/tenants                           创建租户
 PUT    /api/auth/tenants/{id}                      更新租户
@@ -309,7 +309,7 @@ GET    /api/auth/persons                           分页查询平台账号
 - [ ] 初始化数据使用平台层 `tenant_id='0'`，配置与环境变量不包含已废弃的平台租户键
 - [ ] `nebula.tenant.enabled=true` 且 `base-domains` 与证书域名匹配
 - [ ] 启动日志中没有未分类表告警，`strict=true` 时启动成功
-- [ ] 独立控制平面可用 `superadmin` 登录；默认租户令牌不能调用平台管理接口
+- [ ] 独立控制平面可用 `platformadmin` 登录；默认租户令牌不能调用平台管理接口
 - [ ] 租户子域在代理链路中正确解析；使用企业码的客户端已通过实际入口验证
 - [ ] 新租户可通过明确提供的首管凭证开通，管理员可用该全局账号进入相应企业
 - [ ] 租户停用后会话失效；共享调度仍运行，但该租户的执行记录为 `SKIPPED`
@@ -319,7 +319,12 @@ GET    /api/auth/persons                           分页查询平台账号
 
 ### 7.1 新库种子凭证
 
-MySQL/PostgreSQL 初始化 SQL 为 `superadmin` 与默认企业的 `admin` 创建未激活的全局凭证记录，无可登录的默认密码。首次启动时从进程环境读取 `NEBULA_AUTH_BOOTSTRAP_SUPERADMIN_PASSWORD`、`NEBULA_AUTH_BOOTSTRAP_ADMIN_PASSWORD`；分别设置不同的强密码（16–72 个可打印非空格 ASCII 字符，含字母、数字和符号）。未设置时相应新种子保持未激活；已激活账号不会被该机制覆盖。使用受控的秘密管理渠道注入，不写入版本库；完成后从后续部署环境移除这两个初始凭证变量。新租户也要显式指定首管账号和密码，不会生成共享默认凭证。
+MySQL/PostgreSQL 初始化 SQL 创建两个已激活的管理员账号，初始密码均为 `12345678`（`auth_person.password` 只存 BCrypt 哈希，`credentials_activated=1`）：
+
+- `admin`：`platform_admin=0`，通过默认企业 `admin` 的 `ACTIVE` 成员关联（已写 `verified_at`）登录默认租户数据平面，不能登录控制平面；
+- `platformadmin`：`platform_admin=1`，没有任何 `auth_user` / `auth_person_user` 关联，只能登录控制平面；单租户模式下没有租户数据可见性，也不出现在租户用户列表。
+
+不需要通过环境变量注入初始凭证；重复执行初始化 SQL 不会覆盖已有凭证。部署完成后应尽快修改默认密码。新租户仍通过受控邀请/首管认领开通，不会生成共享默认凭证。
 
 ### 7.2 全局身份登录部署与验收边界
 

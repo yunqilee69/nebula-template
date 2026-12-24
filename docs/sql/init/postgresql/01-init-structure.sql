@@ -41,6 +41,8 @@ CREATE TABLE IF NOT EXISTS auth_tenant (
     settings_json TEXT,
     template_code VARCHAR(64),
     template_version INT,
+    provision_attempt INT NOT NULL DEFAULT 0,
+    provision_input_json TEXT,
     provision_status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
     storage_limit_bytes BIGINT NOT NULL DEFAULT 0,
     create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -67,6 +69,8 @@ COMMENT ON COLUMN auth_tenant.locale IS '默认语言';
 COMMENT ON COLUMN auth_tenant.timezone IS '默认时区';
 COMMENT ON COLUMN auth_tenant.branding_json IS '登录页品牌配置 JSON';
 COMMENT ON COLUMN auth_tenant.settings_json IS '租户设置 JSON';
+COMMENT ON COLUMN auth_tenant.provision_attempt IS '开通尝试次数';
+COMMENT ON COLUMN auth_tenant.provision_input_json IS '开通输入快照 JSON';
 COMMENT ON COLUMN auth_tenant.create_time IS '创建时间';
 COMMENT ON COLUMN auth_tenant.update_time IS '更新时间';
 CREATE TABLE IF NOT EXISTS auth_tenant_domain (
@@ -96,11 +100,11 @@ CREATE TABLE IF NOT EXISTS auth_person (
     id CHAR(32) PRIMARY KEY,
     username VARCHAR(64) NOT NULL,
     display_name VARCHAR(100),
-    email_normalized VARCHAR(254),
-    phone_normalized VARCHAR(16),
+    email VARCHAR(254),
+    phone VARCHAR(16),
     email_verified_at TIMESTAMP,
     phone_verified_at TIMESTAMP,
-    password_hash VARCHAR(100),
+    password VARCHAR(100),
     credentials_activated BOOLEAN NOT NULL DEFAULT FALSE,
     credentials_version BIGINT NOT NULL DEFAULT 0,
     status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
@@ -110,19 +114,19 @@ CREATE TABLE IF NOT EXISTS auth_person (
     update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uk_person_username ON auth_person (username);
-CREATE UNIQUE INDEX IF NOT EXISTS uk_person_email_normalized ON auth_person (email_normalized);
-CREATE UNIQUE INDEX IF NOT EXISTS uk_person_phone_normalized ON auth_person (phone_normalized);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_person_email ON auth_person (email);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_person_phone ON auth_person (phone);
 
 
 COMMENT ON TABLE auth_person IS '平台账号表';
 COMMENT ON COLUMN auth_person.id IS '主键，UUID v7';
 COMMENT ON COLUMN auth_person.username IS '全局唯一用户名（小写）';
 COMMENT ON COLUMN auth_person.display_name IS '展示名';
-COMMENT ON COLUMN auth_person.email_normalized IS '全局邮箱规范化值（trim + lowercase）';
-COMMENT ON COLUMN auth_person.phone_normalized IS '全局手机号规范化值（E.164）';
+COMMENT ON COLUMN auth_person.email IS '全局邮箱规范化值（trim + lowercase）';
+COMMENT ON COLUMN auth_person.phone IS '全局手机号规范化值（E.164）';
 COMMENT ON COLUMN auth_person.email_verified_at IS '邮箱验证时间';
 COMMENT ON COLUMN auth_person.phone_verified_at IS '手机号验证时间';
-COMMENT ON COLUMN auth_person.password_hash IS '密码哈希';
+COMMENT ON COLUMN auth_person.password IS '密码（BCrypt 单向哈希）';
 COMMENT ON COLUMN auth_person.credentials_activated IS '全局凭证是否已激活，独立于账号状态';
 COMMENT ON COLUMN auth_person.credentials_version IS '全局凭证版本，用于判定会话是否仍有效';
 COMMENT ON COLUMN auth_person.status IS '状态：ACTIVE/DISABLED/LOCKED';
@@ -1808,11 +1812,13 @@ CREATE TABLE IF NOT EXISTS auth_tenant_template (
     version INT NOT NULL DEFAULT 1,
     status VARCHAR(20) NOT NULL DEFAULT 'DRAFT',
     content_json TEXT NOT NULL,
+    snapshot_json TEXT,
     remark VARCHAR(255),
     create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uk_tenant_template UNIQUE (code, version)
 );
+COMMENT ON COLUMN auth_tenant_template.snapshot_json IS '发布时冻结的资源快照 JSON';
 
 CREATE TABLE IF NOT EXISTS auth_tenant_provision_step (
     id CHAR(32) PRIMARY KEY,
@@ -1852,3 +1858,186 @@ CREATE TABLE IF NOT EXISTS auth_external_identity (
 );
 
 COMMENT ON COLUMN auth_external_identity.revoked_at IS '撤销时间；撤销时保留身份键和关联账号';
+
+-- ============================================================================
+-- Module: channel
+-- Source: channel/16-channel-foundation-pgsql.sql
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS sys_channel_integration (
+    id CHAR(32) PRIMARY KEY,
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
+    platform VARCHAR(32) NOT NULL,
+    transport_mode VARCHAR(32) NOT NULL,
+    display_name VARCHAR(150) NOT NULL,
+    credential_ref VARCHAR(500),
+    enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    desired_state VARCHAR(20) NOT NULL DEFAULT 'STOPPED',
+    runtime_state VARCHAR(20) NOT NULL DEFAULT 'STOPPED',
+    owner_instance VARCHAR(150),
+    lease_until TIMESTAMP,
+    connection_epoch BIGINT NOT NULL DEFAULT 0,
+    heartbeat_time TIMESTAMP,
+    config_json TEXT,
+    safe_error_code VARCHAR(80),
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_channel_integration_tenant_id UNIQUE (tenant_id, id)
+);
+CREATE INDEX IF NOT EXISTS idx_channel_integration_tenant_enabled
+    ON sys_channel_integration (tenant_id, enabled, platform, transport_mode);
+
+CREATE TABLE IF NOT EXISTS sys_channel_endpoint (
+    id CHAR(32) PRIMARY KEY,
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
+    integration_id CHAR(32) NOT NULL,
+    endpoint_type VARCHAR(32) NOT NULL,
+    provider_endpoint_id VARCHAR(255),
+    conversation_type VARCHAR(32),
+    display_name VARCHAR(150) NOT NULL,
+    endpoint_cipher TEXT,
+    config_json TEXT,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_channel_endpoint_tenant_id UNIQUE (tenant_id, id),
+    CONSTRAINT uk_channel_endpoint_provider UNIQUE (tenant_id, integration_id, provider_endpoint_id)
+);
+CREATE INDEX IF NOT EXISTS idx_channel_endpoint_integration
+    ON sys_channel_endpoint (tenant_id, integration_id, enabled);
+
+CREATE TABLE IF NOT EXISTS sys_channel_provider_credential (
+    id CHAR(32) PRIMARY KEY,
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
+    integration_id CHAR(32) NOT NULL,
+    endpoint_id CHAR(32) NOT NULL,
+    provider VARCHAR(32) NOT NULL,
+    credential_name VARCHAR(64) NOT NULL,
+    secret_cipher TEXT NOT NULL,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_channel_provider_credential_scope
+        UNIQUE (tenant_id, integration_id, endpoint_id, provider, credential_name)
+);
+CREATE INDEX IF NOT EXISTS idx_channel_provider_credential_endpoint
+    ON sys_channel_provider_credential (tenant_id, endpoint_id);
+
+CREATE TABLE IF NOT EXISTS sys_channel_message (
+    id CHAR(32) PRIMARY KEY,
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
+    integration_id CHAR(32) NOT NULL,
+    endpoint_id CHAR(32),
+    direction VARCHAR(16) NOT NULL,
+    message_type VARCHAR(32) NOT NULL,
+    schema_version INT NOT NULL,
+    payload_json TEXT NOT NULL,
+    provider_message_id VARCHAR(255),
+    delivery_id VARCHAR(64),
+    status VARCHAR(32) NOT NULL,
+    trace_id VARCHAR(128),
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_channel_message_tenant_id UNIQUE (tenant_id, id)
+);
+CREATE INDEX IF NOT EXISTS idx_channel_message_endpoint_time
+    ON sys_channel_message (tenant_id, endpoint_id, create_time);
+CREATE INDEX IF NOT EXISTS idx_channel_message_delivery
+    ON sys_channel_message (tenant_id, delivery_id);
+CREATE INDEX IF NOT EXISTS idx_channel_message_provider
+    ON sys_channel_message (tenant_id, integration_id, provider_message_id);
+
+-- Authoritative message attachment relation; Storage source bindings never replace these rows.
+CREATE TABLE IF NOT EXISTS sys_channel_message_attachment (
+    id CHAR(32) PRIMARY KEY,
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
+    message_id CHAR(32) NOT NULL,
+    file_id CHAR(32) NOT NULL,
+    direction VARCHAR(16) NOT NULL,
+    kind VARCHAR(32) NOT NULL,
+    role VARCHAR(64),
+    ordinal INT NOT NULL CHECK (ordinal >= 0),
+    file_name_snapshot VARCHAR(512),
+    mime_type_snapshot VARCHAR(255),
+    file_size_snapshot BIGINT NOT NULL,
+    file_extension_snapshot VARCHAR(64),
+    provider_media_reference VARCHAR(255),
+    transfer_status VARCHAR(32) NOT NULL,
+    metadata_json TEXT,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_channel_attachment_tenant_id UNIQUE (tenant_id, id),
+    CONSTRAINT uk_channel_attachment_message_ordinal UNIQUE (tenant_id, message_id, ordinal),
+    CONSTRAINT uk_channel_attachment_message_file UNIQUE (tenant_id, message_id, file_id)
+);
+CREATE INDEX IF NOT EXISTS idx_channel_attachment_tenant_file
+    ON sys_channel_message_attachment (tenant_id, file_id);
+CREATE INDEX IF NOT EXISTS idx_channel_attachment_message
+    ON sys_channel_message_attachment (tenant_id, message_id, ordinal);
+COMMENT ON TABLE sys_channel_message_attachment IS '渠道消息附件关系';
+COMMENT ON COLUMN sys_channel_message_attachment.provider_media_reference IS '平台媒体引用，不是 Storage fileId 或临时 URL';
+
+CREATE TABLE IF NOT EXISTS sys_channel_inbound_event (
+    id CHAR(32) PRIMARY KEY,
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
+    integration_id CHAR(32) NOT NULL,
+    provider_event_id VARCHAR(255),
+    provider_message_id VARCHAR(255),
+    dedup_key VARCHAR(255) NOT NULL,
+    raw_payload_ref VARCHAR(500),
+    status VARCHAR(32) NOT NULL,
+    retry_count INT NOT NULL DEFAULT 0,
+    lease_owner VARCHAR(64),
+    lease_until TIMESTAMP,
+    received_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    processed_time TIMESTAMP,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_channel_inbound_dedup UNIQUE (tenant_id, integration_id, dedup_key)
+);
+CREATE INDEX IF NOT EXISTS idx_channel_inbound_status
+    ON sys_channel_inbound_event (tenant_id, integration_id, status, lease_until, received_time);
+
+CREATE TABLE IF NOT EXISTS sys_channel_delivery_attempt (
+    id CHAR(32) PRIMARY KEY,
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
+    delivery_id VARCHAR(64) NOT NULL,
+    integration_id CHAR(32) NOT NULL,
+    endpoint_id CHAR(32) NOT NULL,
+    attempt_number INT NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    provider_message_id VARCHAR(255),
+    safe_error_code VARCHAR(80),
+    retryable BOOLEAN NOT NULL DEFAULT FALSE,
+    attempt_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_channel_delivery_attempt_number UNIQUE (tenant_id, delivery_id, attempt_number)
+);
+CREATE INDEX IF NOT EXISTS idx_channel_delivery_endpoint_time
+    ON sys_channel_delivery_attempt (tenant_id, endpoint_id, attempt_time);
+CREATE INDEX IF NOT EXISTS idx_channel_delivery_status
+    ON sys_channel_delivery_attempt (tenant_id, status, attempt_time);
+
+CREATE TABLE IF NOT EXISTS sys_channel_outbox (
+    id CHAR(32) PRIMARY KEY,
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
+    delivery_id VARCHAR(64) NOT NULL,
+    integration_id CHAR(32) NOT NULL,
+    endpoint_id CHAR(32) NOT NULL,
+    message_id CHAR(32) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    attempt_count INT NOT NULL DEFAULT 0,
+    next_attempt_time TIMESTAMP,
+    completed_time TIMESTAMP,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_channel_outbox_delivery UNIQUE (tenant_id, delivery_id)
+);
+CREATE INDEX IF NOT EXISTS idx_channel_outbox_ready
+    ON sys_channel_outbox (tenant_id, status, next_attempt_time);
+
+COMMENT ON TABLE sys_channel_integration IS '渠道集成';
+COMMENT ON TABLE sys_channel_endpoint IS '渠道端点';
+COMMENT ON TABLE sys_channel_message IS '渠道消息';
+COMMENT ON TABLE sys_channel_inbound_event IS '渠道入站事件';
+COMMENT ON TABLE sys_channel_delivery_attempt IS '渠道投递尝试';
+COMMENT ON TABLE sys_channel_outbox IS '渠道投递发件箱';

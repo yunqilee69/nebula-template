@@ -6,7 +6,7 @@
  *   <li>精确匹配；</li>
  *   <li>三段式：拥有 `TYPE:CODE:Allow`（第三段允许大小写）可命中所需 `CODE`；</li>
  *   <li>通配：拥有以 `*` 结尾时做前缀匹配；</li>
- *   <li>超管短路：角色含 `ADMIN` / `SUPER_ADMIN` 时直接放行；</li>
+ *   <li>管理员角色短路：角色含 `ADMIN` 时直接放行；</li>
  *   <li><b>fail-closed</b>：默认 `mode = 'any'`，缺权限返回 false。</li>
  * </ul></p>
  */
@@ -18,22 +18,22 @@ export interface PermissionCheckOptions {
   mode?: PermissionMatchMode;
   /** 当前用户角色码。 */
   roles?: readonly string[];
-  /** 超管角色码，默认 `['ADMIN', 'SUPER_ADMIN']`。 */
-  superRoles?: readonly string[];
+  /** 管理员角色码，默认 `['ADMIN']`。 */
+  adminRoles?: readonly string[];
 }
 
-export const DEFAULT_SUPER_ROLES: readonly string[] = ['ADMIN', 'SUPER_ADMIN'];
+export const DEFAULT_ADMIN_ROLES: readonly string[] = ['ADMIN'];
 
 /** 生成三段式权限码。 */
 export function createPermissionCode(resourceType: string, resourceCode: string, effect = 'Allow'): string {
   return `${resourceType}:${resourceCode}:${effect}`;
 }
 
-function hasSuperRole(
+function hasAdminRole(
   roles: readonly string[] = [],
-  superRoles: readonly string[] = DEFAULT_SUPER_ROLES,
+  adminRoles: readonly string[] = DEFAULT_ADMIN_ROLES,
 ): boolean {
-  return roles.some((role) => superRoles.includes(role));
+  return roles.some((role) => adminRoles.includes(role));
 }
 
 /** 单个权限码是否命中所需权限。 */
@@ -62,7 +62,7 @@ export function hasPermission(
   options: PermissionCheckOptions = {},
 ): boolean {
   if (!required || (Array.isArray(required) && required.length === 0)) return true;
-  if (hasSuperRole(options.roles, options.superRoles ?? DEFAULT_SUPER_ROLES)) return true;
+  if (hasAdminRole(options.roles, options.adminRoles ?? DEFAULT_ADMIN_ROLES)) return true;
 
   const requiredPermissions = Array.isArray(required) ? required : [required];
   const mode = options.mode ?? 'any';
@@ -82,8 +82,8 @@ export type PermissionChecker = (
 export function createPermissionChecker(
   permissions: readonly string[],
   roles: readonly string[] = [],
-  superRoles: readonly string[] = DEFAULT_SUPER_ROLES,
+  adminRoles: readonly string[] = DEFAULT_ADMIN_ROLES,
 ): PermissionChecker {
   return (required, options = {}) =>
-    hasPermission(permissions, required, { ...options, roles: options.roles ?? roles, superRoles });
+    hasPermission(permissions, required, { ...options, roles: options.roles ?? roles, adminRoles });
 }

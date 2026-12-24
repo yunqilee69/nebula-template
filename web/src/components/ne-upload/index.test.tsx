@@ -287,6 +287,31 @@ describe('NeImageUpload 上传态与交互', () => {
     expect(screen.queryByLabelText('上传图片')).not.toBeInTheDocument();
   });
 
+  it('圆形图片上传使用与缩略图等大的圆形加号按钮', () => {
+    renderWithApp(<NeImageUpload shape="circle" uploadText="上传头像" thumbnailSize={88} />);
+
+    const trigger = screen.getByRole('button', { name: '上传头像' });
+    expect(trigger).toHaveClass('ant-btn-circle');
+    expect(trigger.querySelector('.anticon-plus')).toBeInTheDocument();
+    expect(trigger).not.toHaveTextContent('上传头像');
+  });
+
+  it('圆形单图已有图片时把加号蒙层作为换图入口', () => {
+    renderWithApp(
+      <NeImageUpload
+        shape="circle"
+        maxCount={1}
+        replaceable
+        uploadText="上传头像"
+        value={[{ uid: 'img-1', name: 'avatar.png', status: 'done', url: '/avatar.png' }]}
+      />,
+    );
+
+    expect(screen.getByAltText('avatar.png')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: '上传头像' })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: '上传头像' }).querySelector('.anticon-plus')).toBeInTheDocument();
+  });
+
   it('未绑定的图片没有可预览来源时渲染占位并带有 role=img', () => {
     renderWithApp(
       <NeImageUpload value={[{ uid: 'local-1', name: 'empty.png', status: 'done', taskId: 'task-1' }]} />,

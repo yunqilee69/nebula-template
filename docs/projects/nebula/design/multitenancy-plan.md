@@ -2,11 +2,11 @@
 
 > 依据：[`docs/spec/12-multitenancy.md`](https://github.com/yunqilee69/nebula/blob/master/docs/spec/12-multitenancy.md)  
 > 范围：平台账号、租户子域名、强制绑定、租户级 OAuth、租户隔离、Web/Control/Mobile  
-> 约束：**不做存量数据迁移与回填；不实现跨租户切换接口/SSO；超级管理员不提供代登录。**
+> 约束：**不做存量数据迁移与回填；不实现跨租户切换接口/SSO；平台管理员不提供代登录。**
 
 > 本文保留历史执行步骤；其中的裸数字错误码不代表当前接口返回值。当前租户接口与完整错误码见[多租户使用说明](../tenant/usage-guide.md#6-错误码)。
 
-> 2026-10 重构：控制平面已独立为 `control/` 工程，默认账号改为 `superadmin`；控制平面与数据平面的平台账号均只支持用户名 + 密码登录，`auth_person` 不再保存邮箱/手机号。以下历史步骤中的“平台管理员 / 账号中心 / 邮箱手机号”描述已过时，以 `docs/spec/12-multitenancy.md` 为准。
+> 2026-10 重构：控制平面已独立为 `control/` 工程，默认账号拆分为平台管理员 `platformadmin`（`platform_admin=1`，无租户关联）与默认租户管理员 `admin`（`platform_admin=0`）；控制平面与数据平面的平台账号均只支持用户名 + 密码登录，`auth_person` 不再保存邮箱/手机号。以下历史步骤中的“平台管理员 / 账号中心 / 邮箱手机号”描述已过时，以 `docs/spec/12-multitenancy.md` 为准。
 >
 > 2026-10 租户字段契约：所有租户表 `tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '')`，数据库不设 DEFAULT；写入统一由 `TenantIdResolver` 解析（当前上下文 → 单租户默认租户 → 多租户缺失即失败）。本文中“数据库默认租户承接”“插入自动补齐”等历史描述按此契约理解。
 >
@@ -363,13 +363,13 @@ docs/sql/init/postgresql/02-init-data.sql
 任务：
 
 1. 插入系统租户 `id=__system__`、`code=system` 和默认租户 `id=0194f3c8b6b77c0d91a7d9af9c7d0100`、`code=default`；系统租户只作为平台继承/模板命名空间，不分配域名，不用于登录；默认租户是第一个真实租户。
-2. 插入超级管理员 person：
-   - `username=superadmin`；
+2. 插入平台管理员 person：
+   - `username=platformadmin`；
    - `platform_admin=1`；
-   - 密码哈希沿用现有管理员密码；
-   - `display_name=Super Administrator`。
-3. 插入默认租户的 `auth_user` superadmin、`ADMIN`/`SUPERADMIN` 角色、`ROOT` 组织、user-role、user-org。
-4. 插入 `auth_person_user` 关联超级管理员与默认租户 superadmin。
+   - 初始密码 `12345678`（BCrypt 哈希）；
+   - `display_name=Platform Administrator`。
+3. 插入默认租户的 `auth_user` `admin`、`ADMIN` 角色、`ROOT` 组织、user-role、user-org。
+4. 插入 `auth_person_user` 关联默认租户 `admin` 与其全局 person（`platform_admin=0`）；平台管理员 `platformadmin` 不建立任何租户关联。
 5. 插入 provider 目录：`github`、`wechat`（web/mini）。
 6. 新增租户设置/成员邀请/OAuth 配置的菜单、按钮、API 种子；默认租户保留固定 ID，系统租户保存完整模板副本（F 前缀 ID）：`ROOT` 组织、`ADMIN` 角色、`admin / 123456` 管理员、user-role/user-org 关联，以及 ADMIN 对全部模板资源的权限。新建租户由 `TenantResourceProvisioner` 整体复制并按新 ID 映射，根组织改名为租户名称；创建请求显式传入的管理员字段覆盖模板值。
 7. 平台租户管理放在账号中心，使用独立按钮码/API 码，不放进租户菜单。

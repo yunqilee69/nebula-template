@@ -29,7 +29,7 @@ mvn spring-boot:run
 >
 > 第 1 步的 `docker compose` 不受影响：本机依赖栈只读取 `NEBULA_LOCAL_*`（见下表），与应用的 `NEBULA_APP_*` 变量隔离。
 
-默认管理员账号：`admin` / `123456`（**部署后立即修改**）。
+默认租户管理员账号：`admin` / `12345678`（`platform_admin=0`）；平台管理员账号：`platformadmin` / `12345678`（`platform_admin=1`，无租户关联，用于控制平面）。部署后立即修改。
 
 前端：启动本仓库 `web/` 目录的前端工程（`pnpm install && pnpm dev`，默认代理到 8080）。
 

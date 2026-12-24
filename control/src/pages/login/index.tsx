@@ -49,7 +49,7 @@ export function LoginPage() {
           </Typography.Title>
           <Typography.Paragraph className="control-login__subtitle">
             面向平台运营的独立控制面，负责全局用户与企业生命周期管理。
-            与租户数据平面完全分离，只有超级管理员可以进入。
+            与租户数据平面完全分离，只有平台管理员可以进入。
           </Typography.Paragraph>
           <ul className="control-login__points">
             <li>企业创建、停用、域名与成员邀请</li>
@@ -64,8 +64,8 @@ export function LoginPage() {
           <div className="control-login__form-heading">
             <SafetyCertificateOutlined className="control-login__form-icon" />
             <div>
-              <Typography.Title level={2}>超级管理员登录</Typography.Title>
-              <Typography.Text type="secondary">使用平台账号中的超级管理员账号登录控制台</Typography.Text>
+              <Typography.Title level={2}>平台管理员登录</Typography.Title>
+              <Typography.Text type="secondary">使用平台管理员账号登录控制台</Typography.Text>
             </div>
           </div>
 
@@ -75,9 +75,9 @@ export function LoginPage() {
             <Form.Item
               name="username"
               label="账号"
-              rules={[{ required: true, message: '请输入超级管理员账号' }]}
+              rules={[{ required: true, message: '请输入平台管理员账号' }]}
             >
-              <Input prefix={<UserOutlined />} placeholder="superadmin" autoComplete="username" />
+              <Input prefix={<UserOutlined />} placeholder="platformadmin" autoComplete="username" />
             </Form.Item>
             <Form.Item
               name="password"
@@ -93,7 +93,7 @@ export function LoginPage() {
 
           <Typography.Paragraph type="secondary" className="control-login__hint">
             控制平面仅支持账号 + 密码登录；邮箱和手机号只作为全局用户信息字段，不提供验证码登录。
-            控制台只接受具备超级管理员身份的平台账号，不依赖任何租户。
+            控制台只接受具备平台管理员身份的平台账号，不依赖任何租户。
           </Typography.Paragraph>
         </div>
       </section>

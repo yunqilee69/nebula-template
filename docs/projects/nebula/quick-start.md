@@ -60,7 +60,7 @@ mvn spring-boot:run
 
 - 接口文档：`http://localhost:8080/doc.html`（Swagger UI 为 `http://localhost:8080/swagger-ui.html`），由 `nebula-base-web` 的 knife4j + springdoc 提供，与代码实时一致；
 - 健康检查：`http://localhost:8080/actuator/health`；
-- 默认管理员账号：`admin / 123456`（**部署后请立即修改**）。
+- 默认租户管理员账号：`admin / 12345678`（`platform_admin=0`）；平台管理员账号：`platformadmin / 12345678`（`platform_admin=1`，不绑定租户，用于控制平面）。**部署后请立即修改**。
 
 后端所有可变项已环境变量化，默认值与 `backend/docker-compose.yml` 对齐，本地零配置即可启动。若你的 shell 里导出过指向远程环境的变量，它们会覆盖 `application.yml` 的本地默认值（Spring 既定优先级），本地联调前先取消：
 
@@ -92,7 +92,7 @@ pnpm build      # 生产构建
 
 ## 第四步：验证
 
-1. 浏览器打开 `http://localhost:5173`，用 `admin / 123456` 登录；
+1. 浏览器打开 `http://localhost:5173`，用 `admin / 12345678` 登录；
 2. 进入用户、角色、字典、系统参数等页面，确认管理端与后端联通；
 3. 打开 `http://localhost:8080/doc.html` 确认接口文档可访问。
 

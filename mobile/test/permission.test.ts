@@ -30,10 +30,11 @@ test('PermissionTest.testModeAll', () => {
   assert.equal(hasPermission(['A'], ['A', 'B'], { mode: 'any' }), true);
 });
 
-test('PermissionTest.testSuperRoleBypass', () => {
+test('PermissionTest.testAdminRoleBypass', () => {
   assert.equal(hasPermission([], 'WMS_X', { roles: ['ADMIN'] }), true);
-  assert.equal(hasPermission([], 'WMS_X', { roles: ['SUPER_ADMIN'] }), true);
+  assert.equal(hasPermission([], 'WMS_X', { roles: ['SUPER_ADMIN'] }), false);
   assert.equal(hasPermission([], 'WMS_X', { roles: ['OPERATOR'] }), false);
+  assert.equal(hasPermission([], 'WMS_X', { roles: ['MANAGER'], adminRoles: ['MANAGER'] }), true);
 });
 
 test('PermissionTest.testDenied', () => {

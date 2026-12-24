@@ -48,7 +48,7 @@ When `downloadLocations` or the source triple changes, the component re-seeds it
 | `sourceEntity` | `string` | Business entity name used to backfill existing files (e.g. `"contract"`). Requires `sourceId`. |
 | `sourceId` | `string` | Business entity ID used to backfill existing files. |
 | `sourceType` | `string` | Business slot name for backfill. When empty or whitespace-only, all files for the entity are returned. |
-| `uploadText` | `ReactNode` | Custom label for the upload button. Defaults to `"上传附件"` (`"上传图片"` for `NeImageUpload`). |
+| `uploadText` | `ReactNode` | Custom label for the upload button. Defaults to `"上传附件"` (`"上传图片"` for `NeImageUpload`). Circular image uploads show the plus icon only and use this label as their accessible name (and tooltip). |
 | `helperText` | `ReactNode` | Secondary hint text rendered below the file list. |
 | `className` | `string` | CSS class name applied to the root container. |
 | `style` | `CSSProperties` | Inline styles applied to the root container. |
@@ -70,7 +70,7 @@ Inherits all `NeUpload` props except `accept` (which defaults to `"image/*"`). A
 | Prop | Type | Description |
 | --- | --- | --- |
 | `accept` | `string` | File-type filter for the image picker. Defaults to `"image/*"` (or the cached upload policy whitelist when present). |
-| `shape` | `'square' \| 'circle'` | Thumbnail border shape. Defaults to `"square"`. |
+| `shape` | `'square' \| 'circle'` | Thumbnail border shape. Defaults to `"square"`. For image uploads, `"circle"` also renders the add control as a same-size dashed circle with a plus icon, and a replaceable single image gets a plus overlay so the whole avatar is clickable. |
 | `crop` | `{ shape?: 'circle' \| 'rect'; aspect?: number }` | Enables one-at-a-time cropping (defaults to a 1:1 circle). Only confirmed crops are uploaded. JPEG keeps white corners for a circular crop; PNG and WebP support transparency. |
 | `thumbnailSize` | `number` | Thumbnail width and height in pixels. Defaults to `96`. |
 | `thumbnailHeight` | `number` | Thumbnail frame height in pixels. Defaults to `thumbnailSize`; use for wide slots such as login-page backgrounds. |

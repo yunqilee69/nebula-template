@@ -17,7 +17,7 @@
    `auth_person` 只回答“你是谁”；`auth_user` 回答“你在该租户是谁、有什么角色”。平台账号不携带任何租户权限。
 
 3. **控制平面与数据平面分离。**  
-   控制平面是独立前端工程 `control/`，部署在独立域名或独立端口，只允许超级管理员登录，负责企业生命周期、域名、成员邀请和全局用户查询；数据平面 `web/` 部署在各租户子域名，只承载租户业务与租户内管理。两者复用同一个后端，但使用独立的登录入口、导航和本地令牌存储。
+   控制平面是独立前端工程 `control/`，部署在独立域名或独立端口，只允许平台管理员登录，负责企业生命周期、域名、成员邀请和全局用户查询；数据平面 `web/` 部署在各租户子域名，只承载租户业务与租户内管理。两者复用同一个后端，但使用独立的登录入口、导航和本地令牌存储。
 
 4. **每个租户一个子域名，暂不做自定义域名。**  
    例如 `acme.app.example.com`。所有租户共享一个 base domain，使用通配证书。控制平面使用独立域名（如 `console.example.com`）或独立端口，不复用租户子域名，也不通过租户菜单进入。
@@ -34,8 +34,7 @@
 8. **OAuth2 配置按租户隔离，单租户默认租户配置同样生效。**  
    平台 OAuth 与企业 OAuth 是独立入口与身份范围。企业 OAuth 必须选定企业并使用该企业有效配置，不可按缺失或停用回退到平台。平台 OAuth 首次注册全局账号不等于加入任何企业。企业 OAuth 只认证本企业成员，不具有全局凭证权限。
 
-9. **超级管理员不提供跨租户代登录。**  
-    超级管理员不签发任何跨租户令牌，也没有只读旁路；不得要求租户共享凭证。排障通过批准的成员邀请/关联和本企业普通权限进行，依照[全局账号规范](./12-global-identity.md)。
+9. **平台管理员不提供跨租户代登录。**    平台管理员不签发任何跨租户令牌，也没有只读旁路；不得要求租户共享凭证。排障通过批准的成员邀请/关联和本企业普通权限进行，依照[全局账号规范](./12-global-identity.md)。
 
 10. **全量初始化与存量升级分开。**
     原始多租户改造方案不做存量回填。后续 0.4.0 平台层改造有单独的开发期迁移，生产只应使用目标发布版本交付的脚本，不执行 `unreleased` 增量或重跑全量初始化。
@@ -43,8 +42,8 @@
 11. **默认单租户兼容。**  
     `nebula.tenant.enabled=false` 同样使用 `auth_person` 认证，目标固定为 `default-tenant-id`；必须有该企业的有效成员关系。不允许候选选择、降级本地成员认证或浏览器覆盖默认目标。
 
-12. **默认超级管理员账号为 `superadmin`。**  
-    初始化 SQL 分别创建全局平台账号 `auth_person.username=superadmin`、`platform_admin=1`，以及独立的默认企业 `admin` person/member；superadmin 不绑定默认租户，也不在默认租户内创建同名 `auth_user`、角色或关联记录。两个账号均凭证未激活且不含默认密码。超级管理员只存在于控制平面。后端能力标记仍保留字段名 `platform_admin`。
+12. **内置两个管理员账号：默认企业管理员 `admin` 与平台管理员 `platformadmin`。**
+    初始化 SQL 创建两个已激活的全局账号：`admin`（`platform_admin=0`）通过固定 ID 的 `auth_user` + `auth_person_user` 关联绑定默认企业的 `ADMIN` 成员（`ACTIVE`、已写 `verified_at`），只能登录数据平面；`platformadmin`（`platform_admin=1`）没有任何 `auth_user` / `auth_person_user` 关联，只能通过 `/api/auth/platform-login` 登录控制平面取得不绑定租户的 `PLATFORM` 会话。两个账号均在初始化 SQL 中内置初始密码 `12345678`（BCrypt 哈希）。控制平面权限仍只认 `PLATFORM` 会话且 `platformAdmin=true`，租户会话不能调用平台管理接口；`platformadmin` 在单租户模式下没有租户数据可见性，也不会出现在租户用户列表中。
 
 13. **企业资料由租户自助维护，平台保留兜底编辑能力。**
     数据平面「系统管理 → 高级配置 → 企业信息」页签由租户管理员维护企业名称、简称、Logo、对外联系方式、官网、地址、行业、简介、默认语言/时区与登录页品牌（含登录页页脚：版权文案、备案号、公开联系邮箱/电话、官网）；企业代码、域名、状态仍由平台持有，租户只读。企业资料读取使用 `TENANT_PROFILE_QUERY`，保存使用 `TENANT_PROFILE_UPDATE`，内置 `ADMIN` 默认授权，自定义角色可按需授予。控制平面仍可编辑同样字段，但属于排障/交付手段，不写租户审计、不通知租户。移动端只读展示企业资料，不提供编辑入口。
@@ -55,13 +54,13 @@
 
 | 术语 | 表 | 说明 |
 |---|---|---|
-| 控制平面 | `control/` | 独立前端工程，超级管理员专用：企业生命周期、域名、邀请、全局用户 |
+| 控制平面 | `control/` | 独立前端工程，平台管理员专用：企业生命周期、域名、邀请、全局用户 |
 | 数据平面 | `web/` | 部署在租户子域名的业务管理端，只承载租户内能力 |
 | 租户 | `auth_tenant` | 企业/组织，多租户隔离边界 |
 | 租户编码 | `auth_tenant.code` | 公开、不可变，可下发给用户 |
 | 租户子域名 | `auth_tenant_domain.domain` | 如 `acme.app.example.com` |
 | 全局身份 | `auth_person` | 全局用户名、可空密码摘要、已验证个人联系方式及全局状态；详见[全局账号规范](./12-global-identity.md) |
-| 超级管理员 | `auth_person.platform_admin=1` | 可登录控制平面的平台账号；默认账号 `superadmin` |
+| 平台管理员 | `auth_person.platform_admin=1` | 可登录控制平面；初始账号 `platformadmin`，不绑定任何租户，没有租户数据可见性 |
 | 平台账号-租户账号关联 | `auth_person_user` | 一个 person 关联多个租户用户 |
 | 租户成员 | `auth_user` | 租户内资料及业务关系，角色/组织/权限的授权主体；不拥有全局用户名或密码 |
 | 会话范围 | tenant / account-only / platform | 租户会话绑定 `tenantId + userId + personId`；受限个人会话不含企业权限；Control 平台会话仅限平台管理员。不能混用或升级范围 |
@@ -96,7 +95,7 @@ erDiagram
 
 ```text
 example.com                     官网/营销（可选）
-console.example.com             控制平面：超级管理员专用（推荐独立域名）
+console.example.com             控制平面：平台管理员专用（推荐独立域名）
 app.example.com                 数据平面 base domain
 acme.app.example.com            租户 A
 beta.app.example.com            租户 B
@@ -160,9 +159,9 @@ acme 页面点击“切换到 beta”
 
 - `control/` 是独立的 Vite + React 工程，拥有自己的登录页、硬编码导航和令牌存储，不消费租户菜单树；
 - 固定导航：控制台概览、企业管理、全局用户；
-- 登录使用 `/api/auth/platform-login`，直接认证 `auth_person` 中的平台管理员账号，不携带租户头，也不绑定默认租户；
+- 登录使用 `/api/auth/platform-login`，直接认证 `auth_person` 中 `platform_admin=1` 的账号，不携带租户头；初始平台管理员 `platformadmin` 没有租户成员关联，只能进入控制平面，而默认企业管理员 `admin` 的 `platform_admin=0`，只能登录数据平面；平台管理员若经显式邀请同时拥有某租户成员关联，两个入口仍分别签发 `PLATFORM` 与租户会话；
 - 登录成功后必须调用 `/api/auth/current-user`，只有 `sessionType=PLATFORM` 且 `platformAdmin=true` 才允许进入；否则立即清空令牌并提示“无权登录控制台”；
-- 控制平面只面向超级管理员，不提供租户切换、租户业务菜单或租户内管理；
+- 控制平面只面向平台管理员，不提供租户切换、租户业务菜单或租户内管理；
 - 接口由 `PlatformAdminGuard` 校验：必须是 `PLATFORM` 会话且 `platform_admin=true`，不再比较租户 ID；
 - 数据平面不再保留「租户配置」菜单；平台管理能力只加在 `control/`。
 
@@ -188,8 +187,8 @@ acme 页面点击“切换到 beta”
 ### 3.2 子域名
 
 - 每个租户一个主域名，记录在 `auth_tenant_domain`；
-- 域名由超级管理员在控制平面「企业管理 → 企业详情 → 域名」中统一分配和维护，租户成员不能自行修改；
-- 添加域名时按 `<code>.<base-domain>` 预填，超级管理员确认后写入；DNS 解析由运维侧配合完成；
+- 域名由平台管理员在控制平面「企业管理 → 企业详情 → 域名」中统一分配和维护，租户成员不能自行修改；
+- 添加域名时按 `<code>.<base-domain>` 预填，平台管理员确认后写入；DNS 解析由运维侧配合完成；
 - 子域名改名后旧域名保留 30 天 301 跳转，并同步更新邀请链接、OAuth 回调、邮件模板；
 - 租户删除后子域名保留期至少 90 天，不能立即分配给新租户。
 
@@ -224,7 +223,7 @@ acme 页面点击“切换到 beta”
 ### 3.4 企业码下发
 
 - 平台不提供公开租户列表、租户搜索、租户选项接口；
-- 超级管理员在控制平面创建企业后拿到 `https://acme.app.example.com` 和 `acme` 编码，再交付给租户管理员；
+- 平台管理员在控制平面创建企业后拿到 `https://acme.app.example.com` 和 `acme` 编码，再交付给租户管理员；
 - 通过邮件、二维码、入职文档下发；
 - 企业码是公开标识，不是密码；解析接口仍需限流，避免批量探测。
 
@@ -239,12 +238,13 @@ CREATE TABLE auth_person (
     id CHAR(32) NOT NULL,
     username VARCHAR(64) NOT NULL,
     display_name VARCHAR(100) NULL,
-    email_normalized VARCHAR(254) NULL,
-    phone_normalized VARCHAR(16) NULL,
+    email VARCHAR(254) NULL,
+    phone VARCHAR(16) NULL,
     email_verified_at DATETIME NULL,
     phone_verified_at DATETIME NULL,
-    password_hash VARCHAR(100) NULL,
+    password VARCHAR(100) NULL,
     credentials_activated TINYINT NOT NULL DEFAULT 0,
+    credentials_version BIGINT NOT NULL DEFAULT 0,
     status VARCHAR(16) NOT NULL DEFAULT 'ACTIVE', -- ACTIVE/DISABLED/LOCKED
     platform_admin TINYINT NOT NULL DEFAULT 0,
     last_login_time DATETIME NULL,
@@ -252,14 +252,14 @@ CREATE TABLE auth_person (
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     UNIQUE KEY uk_person_username (username),
-    UNIQUE KEY uk_person_email_normalized (email_normalized),
-    UNIQUE KEY uk_person_phone_normalized (phone_normalized)
+    UNIQUE KEY uk_person_email (email),
+    UNIQUE KEY uk_person_phone (phone)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='平台账号';
 ```
 
 PostgreSQL：`TINYINT` → `SMALLINT` 或 `BOOLEAN`，`DATETIME` → `TIMESTAMP`。
 
-全局邮箱/手机号分别存于 `email_normalized` / `phone_normalized`（trim + lowercase / E.164），可空且全局唯一；空值必须为 `NULL`。仅在对应 `email_verified_at` / `phone_verified_at` 非空时，该联系方式才可作为 person OTP 登录标识。不得从租户 `auth_user` 工作联系方式、邀请收件人或 OAuth 返回值复制或验证。全局联系方式与各租户工作联系方式和邀请收件人相互独立。
+全局邮箱/手机号分别存于 `email` / `phone`（trim + lowercase / E.164），可空且全局唯一；空值必须为 `NULL`。仅在对应 `email_verified_at` / `phone_verified_at` 非空时，该联系方式才可作为 person OTP 登录标识。不得从租户 `auth_user` 工作联系方式、邀请收件人或 OAuth 返回值复制或验证。全局联系方式与各租户工作联系方式和邀请收件人相互独立。`password` 列只存 BCrypt 单向哈希（见[安全规范](./09-security.md)），禁止明文或可逆加密。
 
 ### 4.2 username 规则
 
@@ -289,7 +289,7 @@ PostgreSQL：`TINYINT` → `SMALLINT` 或 `BOOLEAN`，`DATETIME` → `TIMESTAMP`
 | 全局邮箱 OTP | 对应业务登录表单/全局 person OTP 服务 | 邮箱经本系统验证并归属 `auth_person` |
 
 - 数据平面 person 认证后，未指定企业时按可用 ACTIVE 关联数返回受限个人会话（零个）、企业会话（一个）或受保护的租户选择（多个）；显式目标不符合条件时不返回其他企业候选；
-- Control 不使用租户选择，只接受独立平台管理员账号密码认证；旧 handoff 兑换路由已退役；
+- Control 不使用租户选择，只接受平台管理员账号密码认证；同一账号在数据平面仍按其企业成员身份登录。旧 handoff 兑换路由已退役；
 - 独立全局 person 注册（`POST /api/auth/person/register`）已延期，当前没有路由；已解析企业目标下的注册请求见 11.1.1 节。
 
 ### 4.5 找回与安全
@@ -316,7 +316,7 @@ PostgreSQL：`TINYINT` → `SMALLINT` 或 `BOOLEAN`，`DATETIME` → `TIMESTAMP`
 历史版本的租户本地认证、绑定挑战、绑定票据、租户注册扩展和“其它登录方式首次绑定”流程均已废弃，不是现行接口、验收或新实现要求。目标行为统一以[全局账号规范](./12-global-identity.md)为准：
 
 - 业务认证只能验证全局 `auth_person` 凭证或已验证个人联系方式 OTP；`auth_user` 工作联系方式和兼容 username 不能登录、找回、验证所有权或自动关联。
-- `auth_person_user` 只由本人全局验证、有效邀请或明确受控认领建立；不能按同名、工作联系方式或第三方属性自动匹配/创建关联。仅有一个固定例外：部署专用 `SeedAdminBootstrapRunner` 可原子认领初始化 SQL 创建的固定默认企业 `admin` person/member 之间、来源为 `ADMIN` 且仍为 `PENDING` 的唯一关联；必须校验固定 person、默认企业和成员 ID/归属，且不得新建、重绑或改动其他状态/来源的关联。该例外不适用于任何普通邀请、新租户或注册流程。
+- `auth_person_user` 只由本人全局验证、有效邀请或明确受控认领建立；不能按同名、工作联系方式或第三方属性自动匹配/创建关联。初始化 SQL 创建的固定默认企业 `admin` person/member 关联直接写入 `ACTIVE`（来源 `ADMIN`、已写 `verified_at`），不存在运行期自动认领、新建或重绑其他关联的例外。
 - `PENDING`、`REVOKED`、禁用关联和状态必须按全局规范处理。租户本地 OTP 入口已移除；旧 `bindingTicket`、`CREATE_NEW`/`BIND_EXISTING`、绑定完成和 handoff 均不是目标能力。
 
 ### 5.6 邀请成员（目标）
@@ -448,7 +448,7 @@ CREATE TABLE auth_person_user (
 sessionType=TENANT,
 tenantId, tenantCode, tenantName,
 personId,
-platformAdmin（绑定的平台账号是超级管理员时为 true）
+platformAdmin（租户会话恒为 false；平台管理员身份只在 PLATFORM 会话中生效）
 ```
 
 控制平面平台会话的 `UserContextDto`：
@@ -460,7 +460,7 @@ platformAdmin=true,
 无 id、无 tenantId、无角色/组织/菜单权限
 ```
 
-平台会话与租户会话虽共用不透明令牌实现，授权范围仍彼此独立。请求处理、刷新和撤销必须保留原会话范围；不得将企业会话提升为平台会话。Control 仅使用独立平台账号密码入口。旧 `PLATFORM_SESSION` handoff 路由不属于新契约，不据路由存在宣称交接完成。
+平台会话与租户会话虽共用不透明令牌实现，授权范围仍彼此独立。请求处理、刷新和撤销必须保留原会话范围；不得将企业会话提升为平台会话。Control 仅使用平台管理员账号密码入口；同一账号虽可同时拥有租户会话，但两种会话不互相升级。旧 `PLATFORM_SESSION` handoff 路由不属于新契约，不据路由存在宣称交接完成。
 
 ### 6.2 平台账号登录与自助
 
@@ -477,7 +477,7 @@ platformAdmin=true,
 
 平台会话刷新复用 `/api/auth/refresh`：会话自身带 `sessionType=PLATFORM`，刷新时重新校验 `auth_person` 仍为 ACTIVE 且仍是平台管理员，然后沿用原登录环境签发新令牌；不查询租户。
 
-数据平面没有平台账号独立登录入口，也没有 person Cookie。平台账号自助接口全部使用租户令牌：
+数据平面不提供独立的平台账号登录入口，也没有 person Cookie；同时是某企业成员的平台管理员使用同一全局账号走普通 `/api/auth/login` 取得该企业租户会话，且租户会话不携带 `platformAdmin=true`。平台账号自助接口使用租户令牌或全局 account-only 会话：
 
 ```text
 GET    /api/auth/account/person
@@ -564,7 +564,7 @@ API 响应、日志与 i18n 查找均使用完整错误码，详见[异常处理
 | `auth.19011` | `TENANT_USER_DISABLED` | 租户用户已禁用 |
 | `auth.19012` | `PERSON_DISABLED` | 平台账号已禁用 |
 | `auth.19013` | `TENANT_INVITATION_INVALID` | 邀请无效/过期/已使用 |
-| `auth.19014` | `PLATFORM_ADMIN_REQUIRED` | 仅平台管理员可操作（常量名保留，语义为超级管理员） |
+| `auth.19014` | `PLATFORM_ADMIN_REQUIRED` | 仅平台管理员可操作（常量名保留，语义为平台管理员） |
 | `auth.19016` | `TENANT_SUBDOMAIN_RESERVED` | 子域名保留/不可用 |
 | `auth.19018` | `PERSON_ALREADY_BOUND` | 该平台账号已关联本租户的其他用户 |
 | `auth.19022` | `DEFAULT_TENANT_PROTECTED` | 默认租户不能暂停或删除 |
@@ -617,7 +617,7 @@ CREATE TABLE auth_tenant_oauth2_provider (
 - 保存时校验 Provider/渠道组合、URL 格式、前端承接页（仅站内相对路径）；启用时校验凭据完整性（见 7.1.3）；
 - `redirect_uri` 建议统一使用中心回调；
 - 租户管理员只能配置平台允许的 provider；
-- 超级管理员可以代配任意租户，审计但不记录 secret 值。
+- 平台管理员可以代配任意租户，审计但不记录 secret 值。
 
 #### 7.1.1 合法 Provider/渠道组合
 
@@ -675,7 +675,7 @@ OAuth 认证配置按精确所有者、Provider、渠道及配置 ID 解析。�
 
 ### 7.2 管理权限
 
-| 操作 | 超级管理员 | 租户管理员 |
+| 操作 | 平台管理员 | 租户管理员 |
 |---|---|---|
 | 维护 provider 目录 | ✅ | ❌ |
 | 配置任意租户 OAuth | ✅（审计） | ❌ |
@@ -713,15 +713,15 @@ https://<tenant>.<base>/api/auth/oauth2/{provider}/callback
 
 | 角色 | 身份 | 权限 |
 |---|---|---|
-| 超级管理员 | `auth_person.platform_admin=1`；默认账号 `superadmin` | 控制平面登录、租户生命周期、子域名、provider 目录、代配 OAuth |
+| 平台管理员 | `auth_person.platform_admin=1`；初始账号 `platformadmin`（不绑定租户） | 控制平面登录、租户生命周期、子域名、provider 目录、代配 OAuth |
 | 租户管理员 | 租户内 `ADMIN` 角色 | 成员、角色、组织、租户 OAuth、租户登录策略 |
 | 普通成员 | 租户内角色 | 按权限码 |
 
-### 8.2 超级管理员排障
+### 8.2 平台管理员排障
 
-- 超级管理员没有跨租户会话、只读令牌或代登录接口；
+- 平台管理员没有跨租户会话、只读令牌或代登录接口；
 - 需要进入租户排障时，由租户提供该租户内的账号和密码，平台人员按普通租户用户登录；
-- 超级管理员不能获取用户密码、OAuth secret、会话令牌。
+- 平台管理员不能获取用户密码、OAuth secret、会话令牌。
 
 ### 8.3 租户管理员
 
@@ -804,11 +804,10 @@ https://<tenant>.<base>/api/auth/oauth2/{provider}/callback
 ### 9.5 初始化数据
 
 - 新租户模板来自代码内置模板（`nebula-auth-core/src/main/resources/tenant-template/default.json`）+ `auth_tenant_template` 的 `default@1`；菜单/按钮/API/角色目录来自 `tenant_id='0'` 平台行。任何租户都不充当模板源；
-- 默认租户：`id=0194f3c8b6b77c0d91a7d9af9c7d0100`、`code=default`，是普通租户，拥有自己的用户、角色、组织、菜单、参数和绑定关系。它不再包含超级管理员账号、`SUPERADMIN` 角色或「租户配置」菜单；控制平面邮件使用部署级 `nebula.tenant.email.*`，不读取该租户的短信/邮箱参数；多租户下它仅可作为 `/api/frontend/init` 与 `/api/frontend/brand-assets/{slot}` 在无有效租户域名时的公开品牌兜底，不能作为普通 API 或其他匿名请求的缺上下文回退，也不代表控制平面；
-- 新建租户：由 `TenantProvisioningService` 按步骤表开通，步骤独立事务、幂等、可重试。身份与授权物化到租户；平台配置按平台行引用。管理员凭证不得使用文档硬编码默认密码；若支持 bootstrap，必须由受控环境变量/创建请求一次性提供，并遵守全局账号规范；当前 checkout 是否已完成该流程需单独核实；
+- 默认租户：`id=0194f3c8b6b77c0d91a7d9af9c7d0100`、`code=default`，是普通租户，拥有自己的用户、角色、组织、菜单、参数和绑定关系。其内置 `admin` 成员关联的全局 person 为 `platform_admin=0`，只可通过数据平面登录默认租户；初始平台管理员 `platformadmin` 不绑定该租户，也不属于其用户列表；默认租户只保留内置 `ADMIN` 角色，不包含「租户配置」菜单；控制平面邮件使用部署级 `nebula.tenant.email.*`，不读取该租户的短信/邮箱参数；多租户下它仅可作为 `/api/frontend/init` 与 `/api/frontend/brand-assets/{slot}` 在无有效租户域名时的公开品牌兜底，不能作为普通 API 或其他匿名请求的缺上下文回退，也不代表控制平面；
+- 新建租户：由 `TenantProvisioningService` 按步骤表开通，步骤独立事务、幂等、可重试。身份与授权物化到租户；平台配置按平台行引用。管理员凭证不得使用文档硬编码默认密码，必须由受控邀请/首管认领一次性提供，并遵守全局账号规范；当前 checkout 是否已完成该流程需单独核实；
 - `TenantDataProvisioner` 与 `TenantResourceProvisioner` **已删除**，不存在"从某个租户复制"的路径；`provision_status != ACTIVE` 的租户禁止登录。
-- 超级管理员 person：`username=superadmin`、`platform_admin=1`、强密码；只存在于 `auth_person`，不绑定任何租户，也不持有租户角色；
-- 默认租户预置一个独立 `admin` 成员目录与 `PENDING` 关联；关联仅由部署环境提供专用首管秘密后、经 `SeedAdminBootstrapRunner` 的固定 ID/默认企业/成员校验并与凭证激活同事务认领。不得声称存在 `admin / 123456` 或首次登录绑定页。新建租户成员必须通过显式邀请/初始化流程获得全局 person 关联，不能隐式认领或使用此部署首管例外。
+- 内置管理员 person 两个：`admin`（`platform_admin=0`）通过一条固定 ID 的 `auth_person_user` 关联绑定默认租户的 `auth_user`（`ACTIVE`、来源 `ADMIN`、已写 `verified_at`），是默认租户管理员；`platformadmin`（`platform_admin=1`）没有任何 `auth_user` / `auth_person_user` 关联，只用于控制平面。两者均在初始化 SQL 中内置初始密码 `12345678`（BCrypt 哈希）且已激活；不存在首次登录绑定页。`platformadmin` 在单租户模式下没有租户数据可见性，租户用户列表也不包含它。部署后应尽快修改默认密码。新建租户成员必须通过显式邀请/初始化流程获得全局 person 关联，不能隐式认领或沿用默认种子凭证。
 - provider 目录：GitHub、微信 web/mini；
 - 新增菜单/按钮/API：租户 OAuth 配置、成员邀请；企业资料相关按钮 `TENANT_PROFILE_QUERY` / `TENANT_PROFILE_UPDATE` 与存储配置按钮 `STORAGE_SETTINGS_UPDATE`、接口码 `STORAGE_SETTINGS_QUERY` 都挂在既有「高级配置」（`GENERAL_CONFIG`）菜单下——企业资料、登录方式、存储参数同属运行期可调的管理面配置，不各自占一个菜单。**「国际化文案」同理挂在「高级配置」下**（`/system/config/i18n`，component `I18nMessageManagementPage`，按钮码 `FRONTEND_I18N_MESSAGE_EDIT`、接口码 `FRONTEND_I18N_MESSAGE_QUERY`）。`ADMIN` 默认获得上述全部权限，自定义角色可由租户管理员授予；数据平面不再种下「租户配置」菜单组，控制平面 `control/` 不依赖租户菜单。
 
@@ -971,11 +970,11 @@ DELETE /api/auth/tenant/person-links/{id}
 ```
 
 - `GET/PUT /api/auth/tenant/profile` 只读写当前令牌所属租户，不接受客户端传入 `tenantId`；平台会话调用直接返回未授权；
-- 读接口要求 `BUTTON:TENANT_PROFILE_QUERY:Allow`，写接口要求 `BUTTON:TENANT_PROFILE_UPDATE:Allow`；`ADMIN` / `SUPER_ADMIN` 始终放行，其他角色需显式授权；
+- 读接口要求 `BUTTON:TENANT_PROFILE_QUERY:Allow`，写接口要求 `BUTTON:TENANT_PROFILE_UPDATE:Allow`；`ADMIN` 角色始终放行，其他角色需显式授权；
 - 可编辑字段：`name`、`shortName`、`logo`、`contactEmail`、`contactPhone`、`website`、`address`、`industry`、`description`、`locale`、`timezone`、`branding`；`branding` 持久化到 `auth_tenant.branding_json`，包含 `loginTitle`、`loginSubtitle`、`themeColor`、`favicon`、`loginBackground` 与登录页页脚 `footerCopyright`、`footerIcp`、`footerContactEmail`、`footerContactPhone`、`footerWebsite`；登录页 Logo 直接复用企业 Logo（`auth_tenant.logo`），不单独配置；页脚字段是唯一会随公开品牌接口下发的租户联系信息，`website` 与 `footerWebsite` 必须为 `http(s)` 绝对地址；
 - `code`、`status`、`domains` 由平台维护，接口只读返回；保存后清理 `TENANT_BY_DOMAIN` 下 `code:` 与 `host:` 两类缓存。
 
-### 11.4 控制平面接口（超级管理员）
+### 11.4 控制平面接口（平台管理员）
 
 ```text
 POST   /api/auth/platform-login               仅账号 + 密码；认证 auth_person，无租户头
@@ -1004,7 +1003,7 @@ PUT    /api/auth/oauth2-providers/{id}
 - 公开租户列表/租户选项接口；
 - 用 `X-Tenant-Id` 选择租户的已认证接口；
 - 跨租户换令牌接口；
-- 超级管理员代登录/模拟登录接口；
+- 平台管理员代登录/模拟登录接口；
 - 控制平面使用邮箱/手机号验证码登录。
 
 ---
@@ -1051,7 +1050,7 @@ PUT    /api/auth/oauth2-providers/{id}
 - 企业编辑可维护企业简称、Logo、对外联系方式、官网、地址、行业、简介、默认语言/时区；控制平面编辑不写租户审计、不通知租户，仅作为排障/交付手段；登录页品牌由租户在数据平面自定义，控制平面只读展示；
 - 全局用户：平台账号列表、状态、关联企业明细；
 - 页面位置：
-  - `control/src/pages/login/index.tsx`：超级管理员登录；
+  - `control/src/pages/login/index.tsx`：平台管理员登录；
   - `control/src/pages/dashboard/index.tsx`：控制台概览；
   - `control/src/pages/tenants/**`：企业管理、域名、邀请；
   - `control/src/pages/persons/**`：全局用户查询；
@@ -1101,7 +1100,7 @@ PERSON_LOGOUT_ALL, TENANT_LOGIN, TENANT_BINDING_COMPLETE
 | OAuth state/code 跨租户 | state 带 tenantId/configId；一次性；回调校验 |
 | 平台账号接管 | 绑定必须验证/确认；不能按同名自动关联；平台密码不可由租户管理员重置 |
 | 绑定用户名冲突 | 返回 `auth.19009`，由用户选择新用户名或登录已有平台账号 |
-| 超级管理员代登录越权 | 不提供代登录接口；排障使用租户账号密码；不能读 secret/密码 |
+| 平台管理员代登录越权 | 不提供代登录接口；排障使用租户账号密码；不能读 secret/密码 |
 | 控制平面登录越权 | 登录时只签发 `PLATFORM` 会话；后端平台接口由 `PlatformAdminGuard` 校验 `sessionType=PLATFORM` 且 `platform_admin=true` |
 | 控制平面弱登录方式 | 控制平面只允许账号 + 密码，不调用邮箱/手机验证码登录接口 |
 | 平台账号越权 | 平台接口要求 `PLATFORM` 会话；租户会话即使绑定 `platform_admin=true` 也被拒绝 |
@@ -1109,7 +1108,7 @@ PERSON_LOGOUT_ALL, TENANT_LOGIN, TENANT_BINDING_COMPLETE
 | 登录暴力破解 | IP/设备/账号多维限流；person OTP 每码最多 5 次错误尝试并限流 IP、设备和联系方式；避免永久全局锁定 |
 | 验证码跨租户 | key 带 `tenantId` |
 | 文件跨租户 | key 前缀、表 `tenant_id`、签名下载绑定租户 |
-| 超级管理员滥用 | 审计、不能读 secret/密码；没有跨租户会话 |
+| 平台管理员滥用 | 审计、不能读 secret/密码；没有跨租户会话 |
 
 ---
 
@@ -1172,9 +1171,9 @@ VITE_TENANT_ENTRY_URL_TEMPLATE=https://{code}.app.example.com
 
 | 场景 | 期望 |
 |---|---|
-| 超级管理员账号 + 密码登录控制平面 | 签发 `PLATFORM` 会话（无 tenantId/userId），`platformAdmin=true` 后进入 |
-| 非超级管理员账号 + 密码登录控制平面 | 返回 `auth.19014`，不签发令牌 |
-| 超级管理员账号被禁用后登录或刷新 | 返回 `auth.19012`，不签发令牌 |
+| 平台管理员账号 + 密码登录控制平面 | 签发 `PLATFORM` 会话（无 tenantId/userId），`platformAdmin=true` 后进入 |
+| 非平台管理员账号 + 密码登录控制平面 | 返回 `auth.19014`，不签发令牌 |
+| 平台管理员账号被禁用后登录或刷新 | 返回 `auth.19012`，不签发令牌 |
 | 控制平面使用邮箱或手机号 OTP 登录 | 不提供入口；控制平面只使用独立全局账号密码登录，不依赖 handoff |
 | 控制平面令牌与数据平面令牌 | 使用不同 localStorage key，互不读取/覆盖 |
 | 全局登录使用全局 username + 密码，恰有一个 ACTIVE 关联 | 签发唯一关联租户会话（目标；需端到端验证） |

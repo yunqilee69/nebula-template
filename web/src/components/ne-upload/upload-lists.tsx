@@ -43,6 +43,7 @@ const useImageListStyles = createStyles(({ token }, props: ImageListStyleProps) 
   const thumbRadius = props.shape === 'circle' ? '50%' : token.borderRadiusLG;
   return {
     list: {
+      position: 'relative',
       display: 'flex',
       flexWrap: 'wrap',
       alignItems: 'flex-start',
@@ -56,12 +57,18 @@ const useImageListStyles = createStyles(({ token }, props: ImageListStyleProps) 
       width: props.thumbSize,
     },
     frame: {
+      position: 'relative',
       width: props.thumbSize,
       height: props.thumbHeight,
       overflow: 'hidden',
       border: `1px solid ${token.colorBorderSecondary}`,
       borderRadius: thumbRadius,
       background: token.colorFillAlter,
+      '& .ant-image': {
+        display: 'block',
+        width: '100%',
+        height: '100%',
+      },
     },
     // 叠在缩略图上的删除按钮：定位用间距 token，底色 + 阴影保证在任意图片上都有对比度
     deleteButton: {
@@ -71,6 +78,13 @@ const useImageListStyles = createStyles(({ token }, props: ImageListStyleProps) 
       background: token.colorBgElevated,
       borderRadius: token.borderRadiusSM,
       boxShadow: token.boxShadowTertiary,
+    },
+    overlaySlot: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      width: props.thumbSize,
+      height: props.thumbHeight,
     },
   };
 });
@@ -219,6 +233,8 @@ interface ImageUploadListProps {
   readonly height: number;
   readonly preview: boolean;
   readonly uploadButton: ReactNode;
+  /** 把上传入口绝对定位到首张缩略图上（圆形单图换图时使用）。 */
+  readonly overlayUpload?: boolean;
   readonly onRemove: (file: NeUploadFile) => void | Promise<void>;
   readonly onRetry?: (file: NeUploadFile) => void;
   readonly disabled?: boolean;
@@ -237,6 +253,7 @@ export function ImageUploadList({
   height,
   preview,
   uploadButton,
+  overlayUpload,
   onRemove,
   onRetry,
   disabled,
@@ -278,7 +295,9 @@ export function ImageUploadList({
           )}
         </div>
       ))}
-      {uploadButton}
+      {uploadButton ? (
+        <div className={overlayUpload ? styles.overlaySlot : undefined}>{uploadButton}</div>
+      ) : null}
     </div>
   );
 }

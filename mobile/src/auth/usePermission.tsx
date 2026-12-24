@@ -15,7 +15,7 @@ import {
 export interface PermissionContextValue {
   permissions: readonly string[];
   roles: readonly string[];
-  superRoles?: readonly string[];
+  adminRoles?: readonly string[];
 }
 
 const emptyContext: PermissionContextValue = { permissions: [], roles: [] };
@@ -25,12 +25,12 @@ export const PermissionContext = createContext<PermissionContextValue>(emptyCont
 export function PermissionProvider({
   permissions,
   roles,
-  superRoles,
+  adminRoles,
   children,
 }: PermissionContextValue & { children?: ReactNode }) {
   const value = useMemo(
-    () => ({ permissions, roles, ...(superRoles ? { superRoles } : {}) }),
-    [permissions, roles, superRoles],
+    () => ({ permissions, roles, ...(adminRoles ? { adminRoles } : {}) }),
+    [permissions, roles, adminRoles],
   );
   return <PermissionContext.Provider value={value}>{children}</PermissionContext.Provider>;
 }
@@ -39,8 +39,8 @@ export function PermissionProvider({
 export function usePermission(): PermissionChecker {
   const context = useContext(PermissionContext);
   return useMemo(
-    () => createPermissionChecker(context.permissions, context.roles, context.superRoles),
-    [context.permissions, context.roles, context.superRoles],
+    () => createPermissionChecker(context.permissions, context.roles, context.adminRoles),
+    [context.permissions, context.roles, context.adminRoles],
   );
 }
 

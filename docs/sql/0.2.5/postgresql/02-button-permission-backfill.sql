@@ -4,7 +4,7 @@
 -- 背景：auth_button 的种子行一直是手工维护的，只覆盖 auth 模块自身的 29 个按钮
 --       加通知模块的 7 个。param / scheduler / frontend 以及通知模块后续新增的按钮码
 --       只在代码里加了 @NebulaPermission，从未登记——后果是静默的：管理端「按钮权限」
---       页看不到这些码，授不出去，而端点对非 ADMIN / SUPER_ADMIN 一律拒绝。
+--       页看不到这些码，授不出去，而端点对非 ADMIN 角色一律拒绝。
 --       启动期「权限登记对账」会把它们报成「未登记」（默认 WARN，strict-registry=true 时失败）。
 --
 -- 本脚本补登记 12 个按钮码。**只补有真实归属菜单的码**：按钮权限页是按菜单树
@@ -53,7 +53,7 @@ ON CONFLICT (tenant_id, code) DO UPDATE SET
 
 -- ----------------------------------------------------------------------------
 -- 2. 为 ADMIN 角色补授权
---    新增按钮码若不授权，ADMIN 也看不到（超管按码绕过校验，但界面按钮靠授权数据下发）
+--    新增按钮码若不授权，ADMIN 也看不到（ADMIN 角色按码绕过校验，但界面按钮靠授权数据下发）
 -- ----------------------------------------------------------------------------
 INSERT INTO auth_permission (
     id, tenant_id, subject_type, subject_id, resource_type, resource_id, effect, scope, create_time, update_time

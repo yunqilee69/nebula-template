@@ -4,17 +4,17 @@ export type PermissionMatchMode = 'any' | 'all';
 export interface PermissionCheckOptions {
   mode?: PermissionMatchMode;
   roles?: readonly string[];
-  superRoles?: readonly string[];
+  adminRoles?: readonly string[];
 }
 
-const defaultSuperRoles = ['ADMIN', 'SUPER_ADMIN'];
+const defaultAdminRoles = ['ADMIN'];
 
 export function createPermissionCode(resourceType: string, resourceCode: string, effect = 'Allow'): string {
   return `${resourceType}:${resourceCode}:${effect}`;
 }
 
-function hasSuperRole(roles: readonly string[] = [], superRoles: readonly string[] = defaultSuperRoles): boolean {
-  return roles.some((role) => superRoles.includes(role));
+function hasAdminRole(roles: readonly string[] = [], adminRoles: readonly string[] = defaultAdminRoles): boolean {
+  return roles.some((role) => adminRoles.includes(role));
 }
 
 function matchPermission(ownedPermission: string, requiredPermission: string): boolean {
@@ -47,7 +47,7 @@ export function hasPermission(
     return true;
   }
 
-  if (hasSuperRole(options.roles, options.superRoles)) {
+  if (hasAdminRole(options.roles, options.adminRoles)) {
     return true;
   }
 

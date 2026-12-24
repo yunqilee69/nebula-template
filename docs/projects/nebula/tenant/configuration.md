@@ -180,7 +180,7 @@ personBindCodeSendTimestampCache
 - user-role、user-org 关联；
 - 菜单、按钮、API 目录与 `ADMIN` 授权；
 
-此外，SQL 单独种入全局 `superadmin`（`auth_person.platform_admin=1`）；它不绑定默认租户。
+默认租户的内置管理员 `admin` 对应的全局 person 设置 `auth_person.platform_admin=0`，只能登录默认租户数据平面。平台管理员 `platformadmin` 的 `auth_person.platform_admin=1`，不绑定任何租户（没有 `auth_user` / `auth_person_user` 关联），只能通过控制平面登录；单租户模式下它没有租户数据可见性，也不出现在租户用户列表。
 
 新建租户按代码内置模板与 `auth_tenant_template` 开通，不复制任何现有租户。创建租户时请显式指定管理员密码，避免使用内置开发默认值；可通过 `adminUsername` / `adminPassword` / `adminNickname` / `adminEmail` 覆盖模板资料。
 

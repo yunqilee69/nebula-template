@@ -13,6 +13,12 @@ format: md
 
 ### ⚠️ 破坏性变更（Breaking）
 
+- **种子管理员凭证改为初始化 SQL 内置，并拆分默认租户管理员与平台管理员**：删除 `SeedAdminBootstrapRunner` 与 `SeedAdminCredentialDao`，不再读取 `NEBULA_AUTH_BOOTSTRAP_SUPERADMIN_PASSWORD` / `NEBULA_AUTH_BOOTSTRAP_ADMIN_PASSWORD`。`docs/sql/init/{mysql,postgresql}/02-init-data.sql` 创建两个全局账号并内置初始密码 `12345678`（BCrypt 哈希、`credentials_activated=1`）：`admin`（`platform_admin=0`，通过 `auth_person_user` 的 `ACTIVE` 关联绑定默认企业 `ADMIN` 成员并写入 `verified_at`，只能登录默认租户数据平面）与 `platformadmin`（`platform_admin=1`，没有任何 `auth_user` / `auth_person_user` 关联，只用于控制平面 `/api/auth/platform-login`；单租户模式下没有租户数据可见性，也不出现在租户用户列表）。旧 `superadmin` 种子账号与“超级管理员”概念不再存在，统一为平台管理员 / `platform_admin`。仅影响新建库；已有库不重跑初始化 SQL，部署后应尽快修改默认密码。
+
+- **移除租户 RBAC 的 `SUPER_ADMIN` 角色短路**：前后端权限判定只保留 `ADMIN` 角色免检，`SUPER_ADMIN` 不再自动放行，相关权限需显式授予；`superRoles` 配置项更名为 `adminRoles`，同步清理文档、注释与测试命名。
+
+- **`auth_person` 凭证列改名**：`password_hash` → `password`、`email_normalized` → `email`、`phone_normalized` → `phone`，列语义不变（`password` 仍存 BCrypt 单向哈希，`email` / `phone` 仍存规范化值）。初始化 SQL、未发版联系信息迁移、实体与文档同步更新；已有库升级执行 `docs/sql/unreleased/{mysql,postgresql}/23-auth-person-column-names.sql`。同时补齐 `auth_person` 文档 DDL 中缺失的 `credentials_activated` / `credentials_version`。
+
 - **移除登录与验证码兼容层**：删除旧 `/api/auth/unified-login`、`/api/auth/person-login`，不再支持租户本地用户名密码/验证码兼容行为。全局密码登录使用 `/api/auth/login`；全局 person OTP 使用顶层 `/api/auth/send-phone-code`、`/api/auth/send-email-code`、`/api/auth/phone-login`、`/api/auth/email-login`，发送登录验证码时用途为 `PERSON_LOGIN`。旧请求可能先被租户或认证过滤器拦截，不保证固定 HTTP 状态。找回密码、注册联系方式验证和账号联系方式变更验证码不变。参见[登录接口说明](../tenant/usage-guide.md)。
 
 - **SaaS 公共能力重构（0.4.0）：平台作用域 `tenant_id='0'` + 租户覆盖，`__system__` 直接删除，不设过渡期。**
@@ -97,6 +103,7 @@ format: md
 
 ### Fixed
 
+- `docs/sql`：**初始化 SQL 补齐租户开通与渠道模块结构**。`init/{mysql,postgresql}/01-init-structure.sql` 漏了已进实体的 `auth_tenant.provision_attempt`、`auth_tenant.provision_input_json`、`auth_tenant_template.snapshot_json` 以及 8 张 `sys_channel_*` 表（此前只在 `unreleased/16-channel-foundation.sql` 与 H2 测试 schema 里），用 init 新建库后 `TenantDao.selectById` 这类全列查询会直接报 `column "provision_input_json" does not exist`、渠道功能查不到表。同步补 `docs/sql/unreleased/{mysql,postgresql}/22-tenant-provisioning-columns.sql` 给存量库；已在 PostgreSQL 上验证「全新 init 结构 = 旧库按 16~22 补齐后的结构」，并在 `TenantSchemaContractTest` 加契约用例守住这几列/表。
 - `nebula-auth`：**旧邀请入口不再隐式创建 Person**。`POST /api/auth/invitations/accept` 在用户名找不到既有全局 `auth_person` 时不再调用目录建号，而是返回新增 `auth.19034`/`TENANT_INVITATION_GLOBAL_ACCOUNT_REQUIRED`（中英词条），不消费邀请、不写成员关联；已存在且密码匹配、联系方式已验证的全局账号仍兼容接受并建立 `INVITE` 成员。新入口 `accept-for-person` 不变。同步补充企业 OIDC 显式企业代码匿名发现/选择的后端与 Web 登录页聚焦回归（不改生产逻辑）。无 DDL 变更；测试计划 §0.4.5/§0.4.6 记录范围与未重跑的真实基础设施边界。
 - `nebula-auth`：**邀请接受不再把失效邀请误报成“未指定租户”**。`TenantInvitationServiceImpl` 对邀请缺失、非 `PENDING`、过期、联系人/账号条件不满足等统一返回已有 `auth.19013`/`TENANT_INVITATION_INVALID`（中英词条），不再复用 `auth.19001` 并绕过国际化硬编码中文。新增 `auth.19032`/`TENANT_INVITATION_CONFLICT`：同一全局账号在目标企业已有 `person_user` 成员关联时（接受前预检、旧 `/invitations/accept` 预检，以及等待租户 `FOR UPDATE` 锁后 current-read 重验发现的并发关联）明确返回该冲突码，不消费邀请、不合并角色或改绑成员；旧入口与新 `accept-for-person` 语义一致。邀请创建缺少邮箱/手机号、旧入口缺少用户名/密码等请求参数校验返回新增 `auth.19033`/`TENANT_INVITATION_PARAM_INVALID`，同样不再复用 `auth.19001`。同步修正 `auth.10036`、`auth.19030`、`auth.19031` 既有枚举注释与中文词条不一致，`scripts/i18n-check.sh` 现全通过。无 DDL 变更；未为新错误码重跑隔离 PostgreSQL 真实并发，自动化与边界见测试计划 §0.4.4。
 - `nebula-param` / `nebula-storage`：**修掉两处让默认构建全红的缺陷**（此前发布流水线用 `-DskipTests` 绕开，快照通道恢复"测试不过不发布"后暴露）。
@@ -216,8 +223,8 @@ format: md
 
 - `nebula-auth` / `web` / `control` / `mobile` / `docs/sql`：**租户管理员可自助维护企业资料与登录页品牌**。数据平面新增「系统管理 → 企业设置」(`/system/settings/tenant`)，包含基础信息、品牌与登录页、登录与安全、企业标识四个页签；租户可维护名称、简称、Logo、对外联系邮箱/电话、官网、地址、行业、简介、默认语言/时区，以及登录页 Logo、标题、欢迎语、主题色、favicon、背景图。企业代码、域名、状态由平台持有，租户只读。新增 `GET/PUT /api/auth/tenant/profile`，写接口由 `TENANT_PROFILE_QUERY` / `TENANT_PROFILE_UPDATE` 权限码控制并默认授予 `ADMIN`，平台会话调用直接拒绝；保存后清理租户解析缓存。`auth_tenant` 新增 `short_name`、`contact_phone`、`website`、`address`、`industry`、`description`、`locale`、`timezone`、`branding_json`，`/api/frontend/init` 的 `tenant` 节点下发资料与品牌，Web 登录页/布局和移动端「我的」页据此渲染；控制平面保留编辑同样字段的能力，但不写租户审计、不通知租户。移动端只读展示企业信息，不提供编辑入口。
 
-- `control` / `docs/sql` / `web`：**多租户控制平面独立为 `control/` 工程，控制面与数据面解耦**。新增独立 Vite + React + Ant Design SPA，部署在独立域名或端口，只面向超级管理员：登录走独立入口 `/api/auth/platform-login`，直接认证 `auth_person` 中的平台管理员，**只支持账号 + 密码**，不携带租户头、不绑定任何租户；令牌复用同一套不透明令牌缓存，但会话类型为 `PLATFORM`，邮箱/手机号仅作为全局用户信息字段展示，不提供验证码或 OAuth 登录。登录后强制校验 `/api/auth/current-user` 的 `sessionType=PLATFORM` 且 `platformAdmin=true`，非超级管理员立即退出并拒绝进入。控制平面使用独立的 `nebula-control.*` 令牌键，不与数据平面 `nebula-web.*` 混用；页面包含控制台概览、企业管理（创建/编辑/启停/删除/域名/成员邀请）和全局用户查询。后端 `PlatformAdminGuard` 改为只校验平台会话与 `platform_admin` 标记，不再要求默认租户；数据平面不提供平台管理入口。
-  - 初始化数据把默认 `platform_admin` 账号改回纯全局身份：只保留 `auth_person` 的 `superadmin`，删除默认租户内同名 `auth_user`、`SUPERADMIN` 角色、关联与「租户配置」菜单；后端能力标记 `auth_person.platform_admin`、`PlatformAdminGuard` 与 `PLATFORM_ADMIN_REQUIRED` 错误码保持不变。
+- `control` / `docs/sql` / `web`：**多租户控制平面独立为 `control/` 工程，控制面与数据面解耦**。新增独立 Vite + React + Ant Design SPA，部署在独立域名或端口，只面向平台管理员：登录走独立入口 `/api/auth/platform-login`，直接认证 `auth_person` 中的平台管理员，**只支持账号 + 密码**，不携带租户头、不绑定任何租户；令牌复用同一套不透明令牌缓存，但会话类型为 `PLATFORM`，邮箱/手机号仅作为全局用户信息字段展示，不提供验证码或 OAuth 登录。登录后强制校验 `/api/auth/current-user` 的 `sessionType=PLATFORM` 且 `platformAdmin=true`，非平台管理员立即退出并拒绝进入。控制平面使用独立的 `nebula-control.*` 令牌键，不与数据平面 `nebula-web.*` 混用；页面包含控制台概览、企业管理（创建/编辑/启停/删除/域名/成员邀请）和全局用户查询。后端 `PlatformAdminGuard` 改为只校验平台会话与 `platform_admin` 标记，不再要求默认租户；数据平面不提供平台管理入口。
+  - 初始化数据分离两个管理员账号：`platformadmin`（`platform_admin=1`，无 `auth_user` / `auth_person_user` 关联，只用于控制平面）与 `admin`（`platform_admin=0`，通过 `auth_person_user` 绑定默认租户 `ADMIN` 成员，只用于数据平面）；删除默认租户内 `SUPERADMIN` 角色与「租户配置」菜单；后端能力标记 `auth_person.platform_admin`、`PlatformAdminGuard` 与 `PLATFORM_ADMIN_REQUIRED` 错误码保持不变。
   - `docs/spec/12-multitenancy.md` 同步为「控制平面 + 数据平面」双平面模型，补充控制平面登录限制、独立令牌、API 表面与验收矩阵；`README.md`、模板仓 `AGENTS.md`、`rename-project.sh` 与同步工作流 `TEMPLATE_DIRS` 均加入 `control/`。
 
 - `nebula-base` / `nebula-param` / `web`：**敏感字段落库加密（`nebula-base-crypto`）**——数据库里的机密值（SMTP 授权码、初始化密码等）此前只能靠环境变量解决，落库、备份、Binlog、只读副本、缓存里全是明文。本次加一层按行声明的落库加密：`sys_param.is_encrypted = 1` 的行自动加解密，业务代码零改动（`getParamValueByKey` 拿到明文，写接口收明文）。算法只做 AES-256-GCM、**零第三方依赖**（只用 JDK `javax.crypto`），密钥走 `nebula.crypto.keys` 配置（推荐环境变量注入，也可直接写值——框架不校验来源）。
@@ -462,7 +469,7 @@ format: md
 
   `region` 与 `path-style-access` 不再需要：前者由 SDK 从 endpoint 推导，后者是寻址开关，而 OSS 只支持虚拟主机风格；厂商 AK/SK 只走环境变量。漏改会在**启动期**直接失败并列出当前已安装的类型，不会静默降级。`filesystem` / `db` 的取值不变；仍用 `minio` 的请确保依赖中有 `nebula-storage-provider-minio`（`nebula-app-starter` 已默认引入）。
 
-- 按钮权限码需要在 `auth_button` 表中有对应行（并通过 `auth_permission` 授予角色）才能被非超管用户获得；开启 `nebula.auth.permission.enforce-enabled=true` 之前，请先在管理端「按钮管理」建好本批新增的权限码，否则相关接口对 ADMIN / SUPER_ADMIN 之外的角色一律拒绝。本批不包含 `auth_button` 种子数据。
+- 按钮权限码需要在 `auth_button` 表中有对应行（并通过 `auth_permission` 授予角色）才能被非管理员用户获得；开启 `nebula.auth.permission.enforce-enabled=true` 之前，请先在管理端「按钮管理」建好本批新增的权限码，否则相关接口对 ADMIN / SUPER_ADMIN 之外的角色一律拒绝。本批不包含 `auth_button` 种子数据。
 - 应用发布管理接口使用新增权限码 `FRONTEND_APP_RELEASE_QUERY` / `FRONTEND_APP_RELEASE_CREATE` / `FRONTEND_APP_RELEASE_EDIT` / `FRONTEND_APP_RELEASE_DELETE` 与 `FRONTEND_CONFIG_SAVE` / `FRONTEND_CACHE_DELETE`，同样需要先在管理端「按钮管理」建行并授权；前端管理页菜单本批未提供。`POST /api/frontend/app-release/check` 与 `GET /api/frontend/init` 是匿名接口，已登记在 `AuthProperties` 固定放行名单内，无需额外配置。
 - **推送默认关闭**（`nebula.notify.push.enabled=false`），关闭期间设备**注册会被直接拒绝**（`PUSH_DISABLED`）——不留无用 token。要启用需同时具备：开关打开 + `NEBULA_NOTIFY_PUSH_APNS_KEY_ID` / `TEAM_ID` / `PRIVATE_KEY` / `TOPIC` 四个环境变量齐备（APNs 私钥只走环境变量，**禁止入库入仓**，与微信 AppSecret 同一处理）。四者缺任一则不注册发送器，命中时记 `PROVIDER_NOT_CONFIGURED` 并落明细。
 - 本批**只实现 iOS（APNs）**。Android 与鸿蒙客户端注册的设备会因"无对应发送器"投递失败（不静默）；国内 Android 厂商通道在企业内部分发前提下因资质门槛不可实施，独立渠道接入需逐厂商评估。`GET /api/frontend/init` 的 `push.vendors` 会如实反映这一点（没有可用通道时为空数组）。

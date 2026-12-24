@@ -15,14 +15,14 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-export function isSuperAdmin(user: CurrentUser | null): boolean {
+export function isPlatformAdmin(user: CurrentUser | null): boolean {
   return user?.sessionType === 'PLATFORM' && Boolean(user.platformAdmin);
 }
 
 async function loadAuthorizedUser(): Promise<CurrentUser> {
   const user = await authApi.currentUser();
-  if (!isSuperAdmin(user)) {
-    throw new ControlApiError('该账号不是超级管理员，无权登录控制台。', 'SUPERADMIN_REQUIRED');
+  if (!isPlatformAdmin(user)) {
+    throw new ControlApiError('该账号不是平台管理员，无权登录控制台。', 'PLATFORM_ADMIN_REQUIRED');
   }
   return user;
 }
@@ -96,7 +96,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(current);
       setStatus('authenticated');
     } catch (error) {
-      // 非超级管理员即使认证成功也必须立即退出，避免留下可用的控制平面会话。
+      // 非平台管理员即使认证成功也必须立即退出，避免留下可用的控制平面会话。
       try {
         await authApi.logout();
       } catch {
