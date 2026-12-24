@@ -145,8 +145,11 @@ nebula-storage/
 对象存储可以直传，`filesystem` / `db` 永远走服务端中转。
 
 - 直传失败只有错误码 `storage.24041` 才回退中转；配额不足等其它错误必须直接展示，不能悄悄改走中转；
-- 配额上限来自租户的 `storage_limit_bytes`，`0` 表示不限；预留时按 `已用 + 已预留 + 本次大小` 判断，超出报 `storage.24040`；
-- 上传先进入隔离区，HEAD 复核通过后再计入已用。
+- 临时上传（直传任务创建/完成/失败/过期清理）不做租户配额校验，也不占用配额；单文件大小、分片、过期清理等非配额限制仍然生效；
+- 配额上限来自租户的 `storage_limit_bytes`，`0` 表示不限；`storage_quota_usage.is_limited = false` 时跳过上限校验，但仍继续记录 `used_bytes`；
+- 附件绑定为正式文件（新增一条 `storage_file` 记录）时，按记录的 `file_size` 校验并累加 `used_bytes`，即使复用同一物理内容也按记录逐条计量；校验与正式文件落库在同一事务，失败整体回滚，临时任务与临时内容保留可重试；超出报 `storage.24040`；
+- 正式文件释放/删除成功时按对应记录的 `file_size` 扣减 `used_bytes`；未找到或归属不符的记录不扣减；
+- 直传先进入隔离区，HEAD 复核通过后仍是临时文件；历史旧口径多计的用量可执行 `docs/sql/unreleased/{postgresql,mysql}/24-storage-quota-formal-files.sql` 按正式文件记录重算。
 
 ---
 

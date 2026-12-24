@@ -27,7 +27,7 @@ export function formatQuotaBytes(size: number | undefined): string {
  * 租户存储配额条。
  *
  * <p>配额上限由控制平面在 {@code auth_tenant.storage_limit_bytes} 维护，用量与预留由存储模块
- * 原子维护；这里只读展示，{@code limitBytes=0} 表示不限制。</p>
+ * 原子维护；这里只读展示，{@code limited=false} 或 {@code limitBytes=0} 表示不限制。</p>
  */
 export function StorageQuotaBar({ service = appStorageService, translate }: StorageQuotaBarProps) {
   const [quota, setQuota] = useState<StorageQuotaView>();
@@ -56,7 +56,7 @@ export function StorageQuotaBar({ service = appStorageService, translate }: Stor
   if (loading && !quota) return <Skeleton.Input active size="small" />;
   if (!quota) return null;
 
-  const limited = quota.limitBytes > 0;
+  const limited = quota.limited !== false && quota.limitBytes > 0;
   const committed = quota.usedBytes + quota.reservedBytes;
   const percent = limited ? Math.min(100, Math.round((committed / quota.limitBytes) * 100)) : 0;
 

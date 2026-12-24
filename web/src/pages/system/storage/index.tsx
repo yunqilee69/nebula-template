@@ -148,6 +148,7 @@ function StorageFilesTable({ service }: StorageFilesTableProps) {
     {
       title: t('storageManage.columns.fileName'),
       dataIndex: 'fileName',
+      width: 220,
       ellipsis: true,
     },
     {
@@ -243,7 +244,7 @@ function StorageFilesTable({ service }: StorageFilesTableProps) {
       columns={columns}
       request={requestFiles}
       search={{ labelWidth: 'auto', defaultCollapsed: false }}
-      scroll={{ x: 1200 }}
+      scroll={{ x: 1300 }}
     />
   );
 }
@@ -313,11 +314,13 @@ function StorageUploadTasksTable({ service }: StorageUploadTasksTableProps) {
     {
       title: t('storageManage.columns.fileName'),
       dataIndex: 'fileName',
+      width: 220,
       ellipsis: true,
     },
     {
       title: t('storageManage.fields.taskMode'),
       dataIndex: 'taskMode',
+      width: 120,
       valueEnum: {
         simple: { text: t('storageManage.taskModes.simple') },
         chunk: { text: t('storageManage.taskModes.chunk') },
@@ -449,7 +452,7 @@ function StorageUploadTasksTable({ service }: StorageUploadTasksTableProps) {
       columns={columns}
       request={requestTasks}
       search={{ labelWidth: 'auto', defaultCollapsed: false }}
-      scroll={{ x: 2200 }}
+      scroll={{ x: 2520 }}
       toolBarRender={() => [
         <Access key="upload" permission={storageUploadPermission} fallback={null}>
           <NeUpload

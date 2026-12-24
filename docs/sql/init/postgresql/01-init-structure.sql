@@ -1614,7 +1614,6 @@ CREATE TABLE IF NOT EXISTS storage_upload_task (
     upload_user_id CHAR(32),
     last_chunk_time TIMESTAMP,
     upload_mode VARCHAR(16) NOT NULL DEFAULT 'SERVER_PROXY',
-    reserve_bytes BIGINT NOT NULL DEFAULT 0,
     object_key VARCHAR(500),
     expire_time TIMESTAMP,
     create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -1799,11 +1798,24 @@ CREATE TABLE IF NOT EXISTS scheduler_job_param (
 CREATE INDEX IF NOT EXISTS idx_job_param_job ON scheduler_job_param (job_code);
 
 CREATE TABLE IF NOT EXISTS storage_quota_usage (
-    tenant_id CHAR(32) NOT NULL PRIMARY KEY,
+    id CHAR(32) PRIMARY KEY,
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
     used_bytes BIGINT NOT NULL DEFAULT 0,
     reserved_bytes BIGINT NOT NULL DEFAULT 0,
+    is_limited BOOLEAN NOT NULL DEFAULT TRUE,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE UNIQUE INDEX IF NOT EXISTS uk_storage_quota_usage_tenant ON storage_quota_usage (tenant_id);
+
+COMMENT ON TABLE storage_quota_usage IS '租户存储用量';
+COMMENT ON COLUMN storage_quota_usage.id IS '主键，UUID v7';
+COMMENT ON COLUMN storage_quota_usage.tenant_id IS '租户ID';
+COMMENT ON COLUMN storage_quota_usage.used_bytes IS '正式文件占用';
+COMMENT ON COLUMN storage_quota_usage.reserved_bytes IS '预留字节（临时上传不预留，固定为 0）';
+COMMENT ON COLUMN storage_quota_usage.is_limited IS '是否启用配额上限校验';
+COMMENT ON COLUMN storage_quota_usage.create_time IS '创建时间';
+COMMENT ON COLUMN storage_quota_usage.update_time IS '更新时间';
 
 CREATE TABLE IF NOT EXISTS auth_tenant_template (
     id CHAR(32) PRIMARY KEY,

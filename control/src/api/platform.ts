@@ -57,6 +57,7 @@ export interface PlatformStorageQuota {
   tenantId: string;
   limitBytes: number;
   usedBytes: number;
+  /** 兼容字段：临时上传不预留，当前固定为 0。 */
   reservedBytes: number;
 }
 

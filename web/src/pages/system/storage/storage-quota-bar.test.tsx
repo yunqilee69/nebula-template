@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { NebulaProvider } from '@/providers/nebula-provider';
 import { formatQuotaBytes, StorageQuotaBar } from './storage-quota-bar';
 
-function renderBar(quota: { limitBytes: number; usedBytes: number; reservedBytes: number }) {
+function renderBar(quota: { limited: boolean; limitBytes: number; usedBytes: number; reservedBytes: number }) {
   const service = { getQuota: vi.fn().mockResolvedValue(quota) };
   const translate = (key: string) => key;
   render(
@@ -23,7 +23,7 @@ describe('StorageQuotaBar', () => {
   });
 
   it('shows used, reserved and the unlimited marker when the limit is zero', async () => {
-    renderBar({ limitBytes: 0, usedBytes: 2048, reservedBytes: 1024 });
+    renderBar({ limited: true, limitBytes: 0, usedBytes: 2048, reservedBytes: 1024 });
 
     expect(await screen.findByText('storageManage.quota.title')).toBeInTheDocument();
     expect(screen.getByText(/storageManage.quota.used/)).toBeInTheDocument();
@@ -31,8 +31,14 @@ describe('StorageQuotaBar', () => {
   });
 
   it('renders a progress indicator when a limit is configured', async () => {
-    renderBar({ limitBytes: 1024 * 1024, usedBytes: 512 * 1024, reservedBytes: 0 });
+    renderBar({ limited: true, limitBytes: 1024 * 1024, usedBytes: 512 * 1024, reservedBytes: 0 });
 
     expect(await screen.findByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
+  });
+
+  it('shows the unlimited marker when quota enforcement is disabled', async () => {
+    renderBar({ limited: false, limitBytes: 1024 * 1024, usedBytes: 512 * 1024, reservedBytes: 0 });
+
+    expect(await screen.findByText(/storageManage.quota.unlimited/)).toBeInTheDocument();
   });
 });

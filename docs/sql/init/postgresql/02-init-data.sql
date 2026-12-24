@@ -1344,6 +1344,19 @@ ON CONFLICT (tenant_id, param_key) DO UPDATE SET
     update_time = EXCLUDED.update_time;
 
 -- ----------------------------------------------------------------------------
+-- storage / 默认租户用量（不限制上限，但仍记录正式文件用量）
+-- ----------------------------------------------------------------------------
+INSERT INTO storage_quota_usage (
+    id, tenant_id, used_bytes, reserved_bytes, is_limited, create_time, update_time
+) VALUES (
+    '0194f3c8b6b77c0d91a7d9af9c7d0300', current_setting('nebula.default_tenant_id'),
+    0, 0, FALSE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+)
+ON CONFLICT (tenant_id) DO UPDATE SET
+    is_limited = FALSE,
+    update_time = EXCLUDED.update_time;
+
+-- ----------------------------------------------------------------------------
 -- param / 加密标记
 -- ----------------------------------------------------------------------------
 -- 密钥不在库中（只来自环境变量 NEBULA_CRYPTO_KEY_*），这里只声明「哪些参数的值必须加密

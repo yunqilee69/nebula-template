@@ -1056,7 +1056,6 @@ CREATE TABLE IF NOT EXISTS storage_upload_task (
     upload_user_id CHAR(32) DEFAULT NULL COMMENT '上传用户ID',
     last_chunk_time DATETIME DEFAULT NULL COMMENT '最后分片上传时间',
     upload_mode VARCHAR(16) NOT NULL DEFAULT 'SERVER_PROXY' COMMENT '上传模式：SERVER_PROXY/DIRECT',
-    reserve_bytes BIGINT NOT NULL DEFAULT 0 COMMENT '配额预留字节数',
     object_key VARCHAR(500) DEFAULT NULL COMMENT '直传对象键（quarantine 前缀）',
     expire_time DATETIME DEFAULT NULL COMMENT '凭证/任务过期时间',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -1068,11 +1067,15 @@ CREATE TABLE IF NOT EXISTS storage_upload_task (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='存储上传任务表';
 
 CREATE TABLE IF NOT EXISTS storage_quota_usage (
-    tenant_id CHAR(32) NOT NULL COMMENT '租户ID',
+    id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
     used_bytes BIGINT NOT NULL DEFAULT 0 COMMENT '正式文件占用',
-    reserved_bytes BIGINT NOT NULL DEFAULT 0 COMMENT '未完成任务的预留',
+    reserved_bytes BIGINT NOT NULL DEFAULT 0 COMMENT '预留字节（临时上传不预留，固定为 0）',
+    is_limited TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用配额上限校验',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-    PRIMARY KEY (tenant_id)
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_storage_quota_usage_tenant (tenant_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='租户存储用量';
 
 

@@ -81,10 +81,12 @@ export interface DirectUploadTicket {
 
 /** 租户存储配额视图。 */
 export interface StorageQuotaView {
+  /** 是否启用配额上限校验；false 时仍记录用量，但不做超限拦截。 */
+  limited: boolean;
   /** 配额上限，0 表示不限制。 */
   limitBytes: number;
   /** 正式文件占用。 */
   usedBytes: number;
-  /** 未完成任务的预留。 */
+  /** 兼容字段：临时上传不预留，当前固定为 0。 */
   reservedBytes: number;
 }
