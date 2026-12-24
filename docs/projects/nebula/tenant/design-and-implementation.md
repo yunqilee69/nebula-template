@@ -14,7 +14,7 @@
 | `nebula-auth` | 租户解析、绑定、会话、平台/租户管理接口、租户资源初始化 |
 | `nebula-frontend` | `init` 返回当前租户品牌信息 |
 | 各业务模块 | 租户实体继承 `TenantBaseEntity`，按需实现 `TenantStatusListener` |
-| `web` / `mobile` / `packages/client-sdk` | 子域识别、企业码、绑定挑战、企业切换、租户级推送 |
+| `web` / `mobile` / `packages/client-sdk` | 子域识别、企业码、全局登录、企业切换、租户级推送 |
 
 ## 2. 租户解析链路
 
@@ -67,7 +67,7 @@ flowchart TD
 
 因此已认证请求的租户来源**只有令牌**，`X-Tenant-Id` 不会被业务代码信任。
 
-## 3. 租户登录与强制绑定
+## 3. 全局身份登录与企业关联
 
 ### 3.1 登录流程
 
@@ -78,65 +78,40 @@ sequenceDiagram
     participant A as Auth
     participant D as DB
 
-    U->>W: 输入租户用户名/验证码/OAuth
-    W->>A: POST /api/auth/login
-    A->>A: 解析租户 + 校验租户状态与登录方式
-    A->>D: 在当前 tenant_id 认证 auth_user
-    A->>D: 查询 (tenant_id, user_id) 关联
-    alt 关联 ACTIVE 且平台账号 ACTIVE
-        A->>A: 签发租户会话
-        A-->>W: accessToken / refreshToken
-    else 无关联 / PENDING / REVOKED
-        A-->>W: bindingRequired + bindingReason（非 PENDING 才有票据）
+    U->>W: 输入全局用户名密码或个人联系方式验证码
+    W->>A: POST /api/auth/login 或全局 person OTP 顶层端点
+    A->>A: 校验全局 person 凭证并解析登录目标
+    A->>D: 查询 person 的有效 auth_person_user 关联
+    alt 一个可用企业关联
+        A->>A: 签发该企业会话
+        A-->>W: SESSION + accessToken / refreshToken
+    else 多个可用企业关联
+        A-->>W: TENANT_SELECTION + 一次性 selectionTicket
+    else 无可用关联且未指定企业
+        A-->>W: 受限 ACCOUNT_ONLY，不签发企业会话
+    else 显式企业目标无可用关联
+        A-->>W: 通用认证失败
     end
-    W->>U: 展示绑定页
 ```
 
 关键点：
 
-- 绑定判定**只在租户认证成功后**进行；
-- 登录前不查询平台账号，不根据输入的用户名/邮箱/手机号猜测账号是否存在；
-- 没有有效绑定时不签发任何租户令牌；
-- `PENDING` 只返回等待审批，不签发绑定票据，也不允许再建第二条关联。
-- 手机/邮箱验证码与 OAuth 也先在当前租户定位 `auth_user`，再进行平台账号绑定；它们不会通过全局 `person` 猜测租户。
+- 密码登录仅使用全局 person 用户名和密码；手机、邮箱 OTP 仅验证已确认的全局个人联系方式；三者均不得回退至租户 `auth_user` 本地密码或工作联系方式认证。
+- 企业成员关联只决定登录目标的资格，不通过旧绑定挑战补建或重新绑定关联；显式目标无有效关联时拒绝登录，不枚举其他企业。
+- 未指定目标且有多个可用关联时，只返回短时一次性租户选择票据，兑换时再次校验目标企业和关联状态。
+- OAuth 使用独立的作用域、配置与绑定校验流程，不改变密码/Person OTP 的全局身份登录规则。
 
-### 3.2 判定结果
+### 3.2 关联状态与登录结果
 
 | 关联状态 | 平台账号状态 | 结果 |
 | --- | --- | --- |
-| 无记录 | — | `bindingReason=NO_LINK`，签发绑定票据 |
-| `PENDING` | 任意 | `bindingReason=LINK_PENDING`、`pendingApproval=true`，不签发票据 |
-| `REVOKED` | 任意 | `bindingReason=LINK_REVOKED`，签发绑定票据，完成后更新原记录 |
-| `ACTIVE` | `ACTIVE` | 绑定有效，签发租户会话 |
-| `ACTIVE` | `DISABLED`/`LOCKED` | `auth.19012`（`PERSON_DISABLED`），不签发令牌，也不能通过重新绑定绕过 |
+| 无记录、`PENDING` 或 `REVOKED` | — | 不构成可登录的企业关联；显式目标失败，不返回绑定挑战 |
+| `ACTIVE` | person `ACTIVE` | 关联可用于当前目标登录；仍须通过目标企业及登录策略校验 |
+| `ACTIVE` | person `DISABLED`/`LOCKED` | 通用认证失败，不签发令牌，也不能通过重新绑定绕过 |
 
-## 4. 绑定票据与绑定动作
+## 4. 已有绑定挑战流程的范围说明
 
-- 票据缓存在 `bindingTicketCache`（全局缓存），默认 TTL 600 秒，可通过 `nebula.person.binding-ticket-ttl-seconds` 调整；
-- 票据只包含 `tenantId`、`userId`、`loginType`、预填资料等，不包含密码或验证码；
-- 服务端从票据恢复租户与用户，请求体中的 `tenantId` / `userId` 一律忽略；
-- 票据与发起登录的租户绑定，不能拿到其他租户使用；
-- 绑定成功或转为 `PENDING` 后删除票据，避免重放。
-
-绑定页提供两个显式动作：
-
-| 动作 | 行为 |
-| --- | --- |
-| `CREATE_NEW`（默认） | 以租户用户名为建议值创建平台账号；用户名全局冲突返回 `auth.19009` |
-| `BIND_EXISTING` | 服务端独立校验已有平台账号的用户名和密码后建立关联 |
-
-`CREATE_NEW` 的约束：
-
-- 用户名重新格式化与校验：小写、3–32 位、字母开头、只允许 ASCII 字母/数字/`.`/`_`/`-`；
-- 必须设置平台密码，长度按 `nebula.person` 密码配置校验；
-- 平台账号已存在但无本租户关联时，仍然返回 `NO_LINK`，不自动关联；
-- 同一平台账号已关联本租户其他用户时返回 `auth.19018`。
-
-`BIND_EXISTING` 的约束：
-
-- 租户密码、租户验证码、租户 OAuth 结果不能作为平台账号凭据；
-- 已有平台账号的邮箱/手机号不会被租户预填值合并；
-- 平台账号被禁用返回 `auth.19012`。
+历史租户登录绑定挑战（`bindingRequired`、`bindingTicket`、`CREATE_NEW` / `BIND_EXISTING`）不是当前密码或 Person OTP 的登录契约，也不是缺少 ACTIVE 关联时的降级路径。当前关联建立、邀请承接和账号认领应遵循全局身份规范中的独立受控流程；不要将此处旧流程图或旧字段用于新客户端接入。代码中可能仍存在未退役的绑定管理 API，它们不改变上述登录契约。
 
 ## 5. 会话内容与切换
 
@@ -250,7 +225,7 @@ Web 端每个子域独立使用 `localStorage` 存令牌；Mobile 同一时刻�
 
 控制平面 `control/` 通过 `POST /api/auth/platform-login` 认证 ACTIVE 平台管理员，签发不绑定 `tenantId` 或租户用户的 `PLATFORM` 会话。`PlatformAdminGuard` 同时校验会话类型与 `platformAdmin=true`；默认租户的 `TENANT` 令牌不能替代平台令牌。
 
-数据平面的 `POST /api/auth/person-login` 是另一条路径：先检查该平台账号在当前租户的 ACTIVE 关联，再校验平台密码及租户用户状态，成功签发 `TENANT` 会话；没有有效关联返回 `auth.19023`，不会进入绑定挑战。平台账号自助仍使用数据平面的租户会话。不提供跨租户代登录或跨租户换令牌。
+历史的数据平面平台账号租户密码入口 `/api/auth/person-login` 已退役；当前全局用户名密码使用 `POST /api/auth/login`，全局 person 邮箱/手机号验证码使用 `POST /api/auth/send-email-code`、`POST /api/auth/send-phone-code`、`POST /api/auth/email-login` 与 `POST /api/auth/phone-login`。这些 OTP 顶层 URI 不认证租户本地账号。控制平面仍由 `POST /api/auth/platform-login` 签发不绑定 `tenantId` 或租户用户的 `PLATFORM` 会话。平台账号自助仍使用数据平面的租户会话，不提供跨租户代登录或跨租户换令牌。
 
 租户管理员只能操作当前租户；`TenantSettingsController` 允许平台管理员或当前租户 `ADMIN` 角色读写设置。租户 OAuth 配置中，平台管理员可通过查询参数显式指定目标租户，租户管理员只能操作当前租户。
 

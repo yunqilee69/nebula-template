@@ -650,8 +650,8 @@ for (const { channel, send, login, contact, code } of personOtpCases) {
     await send(service, '   ');
     await login(service);
 
-    const sendUrl = `/api/auth/person/send-${channel}-code`;
-    const loginUrl = `/api/auth/person/${channel}-login`;
+    const sendUrl = `/api/auth/send-${channel}-code`;
+    const loginUrl = `/api/auth/${channel}-login`;
     assert.deepEqual(requests.map(({ method, url, body }) => ({ method, url, body })), [
       { method: 'POST', url: sendUrl, body: { ...contact, purpose: 'PERSON_LOGIN', tenantCode: 'acme' } },
       { method: 'POST', url: loginUrl, body: { ...contact, code, tenantCode: 'acme' } },

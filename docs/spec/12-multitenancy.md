@@ -317,7 +317,7 @@ PostgreSQL：`TINYINT` → `SMALLINT` 或 `BOOLEAN`，`DATETIME` → `TIMESTAMP`
 
 - 业务认证只能验证全局 `auth_person` 凭证或已验证个人联系方式 OTP；`auth_user` 工作联系方式和兼容 username 不能登录、找回、验证所有权或自动关联。
 - `auth_person_user` 只由本人全局验证、有效邀请或明确受控认领建立；不能按同名、工作联系方式或第三方属性自动匹配/创建关联。仅有一个固定例外：部署专用 `SeedAdminBootstrapRunner` 可原子认领初始化 SQL 创建的固定默认企业 `admin` person/member 之间、来源为 `ADMIN` 且仍为 `PENDING` 的唯一关联；必须校验固定 person、默认企业和成员 ID/归属，且不得新建、重绑或改动其他状态/来源的关联。该例外不适用于任何普通邀请、新租户或注册流程。
-- `PENDING`、`REVOKED`、禁用关联和状态必须按全局规范处理；旧 `bindingTicket`、`CREATE_NEW`/`BIND_EXISTING`、tenant-local OTP、绑定完成和 handoff 路由即使保留，也只能兼容/升级处理，不能写成目标能力。
+- `PENDING`、`REVOKED`、禁用关联和状态必须按全局规范处理。租户本地 OTP 入口已移除；旧 `bindingTicket`、`CREATE_NEW`/`BIND_EXISTING`、绑定完成和 handoff 均不是目标能力。
 
 ### 5.6 邀请成员（目标）
 
@@ -440,7 +440,7 @@ CREATE TABLE auth_person_user (
 
 业务认证与会话目标详见[全局账号规范](./12-global-identity.md)：全局 username/password 或经验证 person OTP，依据可信入口目标和有效关联建立企业会话、受限个人会话或候选选择。企业 OAuth 仅认证目标企业成员。登录页不得要求/接受租户工作联系方式或 `auth_user` 密码作为认证凭据。
 
-当前代码中，`POST /api/auth/login` 委托全局 person 登录；旧 `/person-login` 和租户本地手机/邮箱验证码入口要求客户端升级。源码保留的私有租户密码登录方法未被调用；它不是降级登录路径。客户端迁移及端到端结果仍须按版本验证。
+`POST /api/auth/login` 使用全局 person 密码认证；全局个人手机号和邮箱验证码发送及登录使用 `/api/auth/send-phone-code`、`/api/auth/send-email-code`、`/api/auth/phone-login` 与 `/api/auth/email-login`。这些顶层路由是全局 person OTP 契约，不是历史租户本地认证语义；旧密码登录别名已移除。客户端迁移及端到端结果仍须按版本验证。
 
 租户会话的 `UserContextDto` 增加：
 
@@ -881,7 +881,7 @@ public final class TenantContext {
 
 ## 11. API 表面
 
-### 11.1 认证接口（目标表面；接线不等于完成）
+### 11.1 认证接口（当前代码契约；接线不等于完成）
 
 ```text
 GET  /api/frontend/init                   Host 或 tenantCode，返回品牌 + 登录配置
@@ -889,17 +889,11 @@ GET  /api/frontend/brand-assets/{slot}    固定品牌资源槽位的匿名图�
 GET  /api/auth/get-auth-config            同上
 GET  /api/auth/tenant-login-entry          query: tenantCode；按企业代码返回企业专属登录页绝对地址
 POST /api/auth/login                      业务密码入口（全局用户名 + 密码）
-POST /api/auth/person-login               旧入口；返回 LOGIN_CLIENT_UPGRADE_REQUIRED
-POST /api/auth/send-phone-code            旧租户验证码入口；返回 LOGIN_CLIENT_UPGRADE_REQUIRED
-POST /api/auth/phone-login                旧租户验证码入口；返回 LOGIN_CLIENT_UPGRADE_REQUIRED
-POST /api/auth/send-email-code            旧租户验证码入口；返回 LOGIN_CLIENT_UPGRADE_REQUIRED
-POST /api/auth/email-login                旧租户验证码入口；返回 LOGIN_CLIENT_UPGRADE_REQUIRED
-POST /api/auth/unified-login              旧密码登录入口；不支持 ACCOUNT_ONLY
 POST /api/auth/tenant-selection/continue   租户选择继续，body: selectionTicket + tenantId（多租户模式）
-POST /api/auth/person/send-phone-code      全局 person 手机 OTP 发送，body: phone + purpose
-POST /api/auth/person/send-email-code      全局 person 邮箱 OTP 发送，body: email + purpose
-POST /api/auth/person/phone-login          全局 person 手机 OTP 登录
-POST /api/auth/person/email-login          全局 person 邮箱 OTP 登录
+POST /api/auth/send-phone-code             全局 person 手机 OTP 发送，body: phone + purpose
+POST /api/auth/send-email-code             全局 person 邮箱 OTP 发送，body: email + purpose
+POST /api/auth/phone-login                 全局 person 手机 OTP 登录
+POST /api/auth/email-login                 全局 person 邮箱 OTP 登录
 POST /api/auth/platform-login             控制平面独立平台账号密码登录
 POST /api/auth/login/binding/complete     旧绑定兼容路由；不属于新目标契约
 POST /api/auth/register                   按注册策略创建全局 person 和目标企业成员关联
@@ -921,10 +915,10 @@ GET  /api/auth/oauth2/{provider}/...      租户 OAuth
 ```text
 POST /api/auth/login                          {username, password, tenantCode?}；username 为全局用户名
 POST /api/auth/tenant-selection/continue       {selectionTicket, tenantId}
-POST /api/auth/person/send-phone-code          {phone, purpose, tenantCode?}
-POST /api/auth/person/send-email-code          {email, purpose, tenantCode?}
-POST /api/auth/person/phone-login              {phone, code, tenantCode?}
-POST /api/auth/person/email-login              {email, code, tenantCode?}
+POST /api/auth/send-phone-code                 {phone, purpose, tenantCode?}
+POST /api/auth/send-email-code                 {email, purpose, tenantCode?}
+POST /api/auth/phone-login                     {phone, code, tenantCode?}
+POST /api/auth/email-login                     {email, code, tenantCode?}
 ```
 
 `REGISTER_CONTACT` 用于验证注册时填写的可选个人联系方式，不能验证租户工作联系方式。独立全局 person 注册路由已延期。`POST /api/auth/platform-login` 是独立控制平面用户名 + 密码入口，不与数据平面统一登录混为一谈。
@@ -1021,8 +1015,8 @@ PUT    /api/auth/oauth2-providers/{id}
 
 - 同一套 SPA 部署在所有租户子域，不承担控制平面职责；
 - 租户 token 存本子域 `localStorage`，key 带租户编码；
+- 全局用户名密码登录仅使用 `/api/auth/login`；经验证的全局个人邮箱/手机号 OTP 使用 `/api/auth/send-phone-code`、`/api/auth/send-email-code`、`/api/auth/phone-login`、`/api/auth/email-login`。这些顶层路由不代表租户本地账号认证。旧 `/api/auth/unified-login` 和 `/api/auth/person-login` 已移除，不能作为兼容或降级入口；
 - 租户登录页不得把旧绑定挑战或 tenant-local 密码作为新契约；全局登录、`ACCOUNT_ONLY`、`SESSION` 与租户选择 UI 是否完成必须按真实客户端版本验收；路由存在不证明页面/调用链完成；
-- 兼容 `/api/auth/person-login` 与旧统一登录路由若仍存在，只能按兼容策略工作，不得被描述为全局契约已交付；
 - 个人详情页 `/profile/info` 在多租户模式下显示「企业个人信息 / 平台个人信息」页签；
 - 「系统管理 → 高级配置」(`/system/config/general`) 是租户管理员自助维护运行期配置的唯一入口，页签依次为「企业信息 / 认证 / 审计、通知、前端等参数页签 / 存储」；「高级配置」菜单下另有「国际化文案」(`/system/config/i18n`，component `I18nMessageManagementPage`) 一个独立子页面；
   - 「企业信息」把企业资料、登录页品牌与企业标识合到一块，企业代码、域名、状态只读；保存走 `PUT /api/auth/tenant/profile`，成功后写回品牌 store，布局与登录页品牌即时生效；
@@ -1049,7 +1043,7 @@ PUT    /api/auth/oauth2-providers/{id}
 独立的 Vite + React + TypeScript + Ant Design 工程，部署在独立域名或独立端口：
 
 - 独立登录页，**只提供账号 + 密码**，不展示邮箱/手机号登录、验证码登录或 OAuth 登录；
-- 登录使用 `/api/auth/platform-login`，只认证 `auth_person` 平台管理员，不携带租户头；数据平面 `/api/auth/unified-login` + selection-ticket 流程已有可调用 HTTP 路由，但控制平面仍使用独立平台管理员登录；`/api/auth/person-login` 仅在租户上下文内兼容登录，不能用作全局入口；
+- 登录使用 `/api/auth/platform-login`，只认证 `auth_person` 平台管理员，不携带租户头；数据平面全局用户名密码登录使用 `/api/auth/login`，多租户候选通过 selection-ticket 流程继续；
 - 登录成功后调用 `/api/auth/current-user`，`sessionType !== 'PLATFORM'` 或 `platformAdmin !== true` 时立即清空令牌并提示无权登录；
 - 本地令牌键为 `nebula-control.access-token` / `nebula-control.refresh-token`，与 `nebula-web.*` 完全隔离；
 - 固定导航：概览、企业管理、全局用户；
@@ -1066,7 +1060,7 @@ PUT    /api/auth/oauth2-providers/{id}
 ### 12.3 Mobile
 
 - 没有子域名，租户来源：构建配置、上次选择、企业码输入、二维码/深链；
-- 当前 Mobile 密码登录调用业务主入口，只保存企业会话结果；不承接 `ACCOUNT_ONLY` 或租户选择。手机/邮箱验证码仍调用要求升级的旧入口；注册仍发送旧 `username/password`，未提交全局账号字段。以上是源码状态，不是设备验收结果。控制面独立登录不属于 Mobile 业务入口；
+- Mobile 密码登录调用 `/api/auth/login`，全局个人手机/邮箱验证码发送与登录调用顶层 `/api/auth/send-phone-code`、`/api/auth/send-email-code`、`/api/auth/phone-login`、`/api/auth/email-login`。企业选择使用 `/api/auth/tenant-selection/continue` 兑换票据；`ACCOUNT_ONLY` 仅在内存保留受限凭据以接受邀请，不写入企业会话存储。注册提交全局账号字段。以上是源码状态，不是设备验收结果；控制面独立登录不属于 Mobile 业务入口；
 - 「我的」页在多租户模式下提供「租户信息 / 平台信息」两个页签；平台信息包含平台资料、我的企业、退出所有企业；租户信息内只读展示 `/api/frontend/init` 下发的企业名称、代码、联系方式、官网、地址、行业与简介，不提供编辑入口；
 - 租户 token 按 `tenantId` 存 Keychain/Keystore；
 - 切换企业：选择租户 → 有 token 直接进入；没有 → 租户登录；
@@ -1189,7 +1183,7 @@ VITE_TENANT_ENTRY_URL_TEMPLATE=https://{code}.app.example.com
 | 使用无效/过期/已消费/不含目标租户的 selectionTicket | 拒绝兑换；不签发令牌，不泄露其他租户 |
 | person OTP 无租户上下文且多个 ACTIVE link | 返回租户选择票据；不签发 token |
 | person OTP 带当前租户上下文但 person 无当前租户 ACTIVE link | 通用认证失败，不枚举其他租户 |
-| 旧 `/api/auth/person-login` 或 tenant-local 密码/OTP | 兼容行为不得作为目标验收；应移除、拒绝升级或适配全局 person 凭证 |
+| 已退役的 `/api/auth/unified-login`、`/api/auth/person-login` | 无 MVC 映射且不在固定匿名白名单中；请求可能先被租户或认证过滤器拦截，不保证固定 HTTP 状态。全局 person OTP 使用顶层 `/api/auth/send-phone-code`、`/api/auth/send-email-code`、`/api/auth/phone-login`、`/api/auth/email-login` |
 | 显式目标企业没有可用关联 | 拒绝，不自动绑定、不列举其他企业；认领须独立完成 |
 | 关联为 `PENDING` / `REVOKED` | 不签发租户令牌；按规范状态处理，不能由旧绑定挑战绕过 |
 | 关联 ACTIVE 但全局 person 已禁用 | 通用认证失败，不签发令牌，不能重新绑定绕过 |

@@ -202,16 +202,15 @@ export interface LoginResp {
   proposedDisplayName?: string;
 }
 
-export interface UnifiedLoginReq {
-  identifier: string;
-  password: string;
-}
-
-export interface PersonPhoneLoginReq extends PhoneLoginReq {
+export interface PersonPhoneLoginReq {
+  phone: string;
+  code: string;
   tenantCode?: string;
 }
 
-export interface PersonEmailLoginReq extends EmailLoginReq {
+export interface PersonEmailLoginReq {
+  email: string;
+  code: string;
   tenantCode?: string;
 }
 
@@ -348,24 +347,6 @@ export interface SendPersonEmailCodeReq {
   tenantCode?: string;
   email: string;
   purpose: 'REGISTER_CONTACT' | 'PERSON_LOGIN';
-}
-
-export interface PhoneLoginReq {
-  phone: string;
-  code: string;
-}
-
-export interface EmailLoginReq {
-  email: string;
-  code: string;
-}
-
-export interface SendPhoneCodeReq {
-  phone: string;
-}
-
-export interface SendEmailCodeReq {
-  email: string;
 }
 
 export interface ForgotPasswordSendCodeReq {

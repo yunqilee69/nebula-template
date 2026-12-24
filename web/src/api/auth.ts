@@ -8,15 +8,11 @@ import type {
   LoginReq,
   LoginResp,
   RegisterReq,
-  PhoneLoginReq,
-  EmailLoginReq,
   ForgotPasswordChangeReq,
   ForgotPasswordChangeResp,
   ForgotPasswordSendCodeReq,
   ForgotPasswordVerifyCodeReq,
   ForgotPasswordVerifyCodeResp,
-  SendPhoneCodeReq,
-  SendEmailCodeReq,
   RefreshTokenReq,
   CurrentUserResp,
   GitHubCallbackReq,
@@ -30,7 +26,6 @@ import type {
   WechatWebPrepareReq,
   WechatWebPrepareResp,
   WechatWebStatusResp,
-  UnifiedLoginReq,
   ContinueTenantSelectionReq,
   SendPersonPhoneCodeReq,
   SendPersonEmailCodeReq,
@@ -48,10 +43,6 @@ export interface AuthService {
   getAuthConfig: (tenantCode?: string) => Promise<AuthInitResp>;
   resolveTenantLoginEntry?: (tenantCode: string) => Promise<TenantLoginEntryResp>;
   login: (data: LoginReq) => Promise<LoginResp>;
-  personLogin: (data: LoginReq) => Promise<LoginResp>;
-  phoneLogin: (data: PhoneLoginReq) => Promise<LoginResp>;
-  emailLogin: (data: EmailLoginReq) => Promise<LoginResp>;
-  unifiedLogin?: (data: UnifiedLoginReq) => Promise<LoginResp>;
   continueTenantSelection?: (data: ContinueTenantSelectionReq) => Promise<LoginResp>;
   acceptInvitationForPerson?: (accountAccessToken: string, token: string) => Promise<TenantInvitation>;
   getAccountOnlyPerson?: (accountAccessToken: string) => Promise<PersonSummary>;
@@ -61,8 +52,6 @@ export interface AuthService {
   register: (data: RegisterReq) => Promise<string>;
   sendPersonPhoneCode?: (data: SendPersonPhoneCodeReq) => Promise<void>;
   sendPersonEmailCode?: (data: SendPersonEmailCodeReq) => Promise<void>;
-  sendPhoneCode: (data: SendPhoneCodeReq) => Promise<void>;
-  sendEmailCode: (data: SendEmailCodeReq) => Promise<void>;
   sendForgotPasswordCode: (data: ForgotPasswordSendCodeReq) => Promise<void>;
   verifyForgotPasswordCode: (data: ForgotPasswordVerifyCodeReq) => Promise<ForgotPasswordVerifyCodeResp>;
   changeForgottenPassword: (data: ForgotPasswordChangeReq) => Promise<ForgotPasswordChangeResp>;
@@ -148,36 +137,6 @@ export const authService: AuthService = {
       _nebulaAnonymous: true,
     }),
 
-  personLogin: (data: LoginReq) =>
-    request<LoginResp>({
-      method: 'POST',
-      url: '/api/auth/person-login',
-      data,
-    }),
-
-  phoneLogin: (data: PhoneLoginReq) =>
-    request<LoginResp>({
-      method: 'POST',
-      url: '/api/auth/phone-login',
-      data,
-    }),
-
-  emailLogin: (data: EmailLoginReq) =>
-    request<LoginResp>({
-      method: 'POST',
-      url: '/api/auth/email-login',
-      data,
-    }),
-
-  unifiedLogin: (data: UnifiedLoginReq) =>
-    request<LoginResp>({
-      method: 'POST',
-      url: '/api/auth/unified-login',
-      data,
-      _nebulaAnonymous: true,
-      _nebulaSkipAuthRefresh: true,
-    }),
-
   continueTenantSelection: (data: ContinueTenantSelectionReq) =>
     request<LoginResp>({
       method: 'POST',
@@ -190,7 +149,7 @@ export const authService: AuthService = {
   personPhoneLogin: (data: PersonPhoneLoginReq) =>
     request<LoginResp>({
       method: 'POST',
-      url: '/api/auth/person/phone-login',
+      url: '/api/auth/phone-login',
       data,
       _nebulaAnonymous: true,
       _nebulaSkipAuthRefresh: true,
@@ -199,7 +158,7 @@ export const authService: AuthService = {
   personEmailLogin: (data: PersonEmailLoginReq) =>
     request<LoginResp>({
       method: 'POST',
-      url: '/api/auth/person/email-login',
+      url: '/api/auth/email-login',
       data,
       _nebulaAnonymous: true,
       _nebulaSkipAuthRefresh: true,
@@ -217,7 +176,7 @@ export const authService: AuthService = {
   sendPersonPhoneCode: (data: SendPersonPhoneCodeReq) =>
     request<void>({
       method: 'POST',
-      url: '/api/auth/person/send-phone-code',
+      url: '/api/auth/send-phone-code',
       data,
       _nebulaAnonymous: true,
       _nebulaSkipAuthRefresh: true,
@@ -226,24 +185,10 @@ export const authService: AuthService = {
   sendPersonEmailCode: (data: SendPersonEmailCodeReq) =>
     request<void>({
       method: 'POST',
-      url: '/api/auth/person/send-email-code',
+      url: '/api/auth/send-email-code',
       data,
       _nebulaAnonymous: true,
       _nebulaSkipAuthRefresh: true,
-    }),
-
-  sendPhoneCode: (data: SendPhoneCodeReq) =>
-    request<void>({
-      method: 'POST',
-      url: '/api/auth/send-phone-code',
-      data,
-    }),
-
-  sendEmailCode: (data: SendEmailCodeReq) =>
-    request<void>({
-      method: 'POST',
-      url: '/api/auth/send-email-code',
-      data,
     }),
 
   sendForgotPasswordCode: (data: ForgotPasswordSendCodeReq) =>

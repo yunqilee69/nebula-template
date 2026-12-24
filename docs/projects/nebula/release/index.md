@@ -10,7 +10,7 @@ date: 2026-08-19 13:30
 
 ## 文档列表
 
-- [变更记录（Changelog）](./changelog.md) - 按 Keep a Changelog 维护的版本变更、破坏性变更与升级注意。
+- [变更记录与升级注意](./changelog.md) - 按 Keep a Changelog 维护版本和破坏性变更；旧登录客户端迁移参见[多租户接入指南](../tenant/usage-guide.md)。
 - [制品仓库与快照通道](./artifact-repositories.md) - 两条发布通道的分工：日常快照进内网 Nexus，正式版进 Maven Central；含 CI 流水线、消费端接入与排障。
 - [发布到 Maven Central 完整流程](./maven-central-publish.md) - 从 `cn.cloudomni` 命名空间申请、GPG 密钥生成与上传，到 `mvn -P release deploy` 发布与消费端验证的完整操作手册。
 

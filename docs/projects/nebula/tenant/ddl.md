@@ -147,7 +147,7 @@ CREATE TABLE auth_person (
 );
 ```
 
-空的 `email_normalized` / `phone_normalized` 写 `NULL`，不能写空串，否则会破坏全局唯一键。只有对应 `email_verified_at` / `phone_verified_at` 非空时，才可作为全局 person OTP 登录标识。当前 Controller 已提供 `/api/auth/person/send-email-code`、`/api/auth/person/send-phone-code`、`/api/auth/person/email-login` 与 `/api/auth/person/phone-login`，多租户启用时接入 person OTP 发送与认证流程；发送验证码仍依赖已配置的发送通道。全局 person 联系方式与租户 `auth_user.email/phone` 工作联系方式分离，不能从工作联系方式、邀请收件人或 OAuth 返回值自动复制或验证。MySQL 初始化表与 PostgreSQL 初始化表使用同名全局唯一索引；未发版迁移应与初始化结构保持一致。
+空的 `email_normalized` / `phone_normalized` 写 `NULL`，不能写空串，否则会破坏全局唯一键。只有对应 `email_verified_at` / `phone_verified_at` 非空时，才可作为全局 person OTP 登录标识。Controller 提供 `/api/auth/send-email-code`、`/api/auth/send-phone-code`、`/api/auth/email-login` 与 `/api/auth/phone-login`；这些顶层路径认证全局 person，发送验证码仍依赖已配置的发送通道。全局 person 联系方式与租户 `auth_user.email/phone` 工作联系方式分离，不能从工作联系方式、邀请收件人或 OAuth 返回值自动复制或验证。MySQL 初始化表与 PostgreSQL 初始化表使用同名全局唯一索引；未发版迁移应与初始化结构保持一致。
 
 ### 2.4 `auth_person_user`：平台账号-租户账号关联
 

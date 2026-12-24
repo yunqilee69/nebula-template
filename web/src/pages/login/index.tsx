@@ -65,7 +65,8 @@ type LoginMethodDescriptor =
   | { key: BuiltInLoginMethodKey; label: string; kind: 'built-in'; method: BuiltInLoginMethodKey }
   | { key: string; label: string; kind: 'extra'; badge: NebulaExtraLoginBadge };
 
-type LoginSuccessHandler = (result: LoginResult, allowTargetedAccountOnly?: boolean) => boolean | Promise<boolean>;
+type LoginResultSource = 'person-otp' | 'wechat';
+type LoginSuccessHandler = (result: LoginResult, source?: LoginResultSource) => boolean | Promise<boolean>;
 type WechatWebSuccessHandler = (result: WechatWebStatusResp) => void | Promise<void>;
 type ExtraSuccessHandler = (result?: ExtraLoginResult) => void | Promise<void>;
 
@@ -84,10 +85,6 @@ function isDirectRedirectOAuthDescriptor(
 } {
   return method.kind === 'built-in'
     && (method.method === 'github' || method.method === 'enterprise-github' || method.method === 'oidc');
-}
-
-function isTenantSession(result: LoginResp): boolean {
-  return result.flowStatus === 'SESSION' && Boolean(result.accessToken);
 }
 
 function clearOwnedBusinessSession(
@@ -346,13 +343,8 @@ export function LoginPage() {
           }
         } catch {
           if (pendingHostHandoff.current === operationGeneration) pendingHostHandoff.current = undefined;
-          if (!isCurrentLogin()) {
-            if (!businessSessionHandedOff.current) {
-              clearOwnedBusinessSession(businessSessionGeneration, businessSessionHandedOff, operationGeneration, businessSessionSnapshot);
-            }
-            return;
-          }
           clearOwnedBusinessSession(businessSessionGeneration, businessSessionHandedOff, operationGeneration, businessSessionSnapshot);
+          if (!isCurrentLogin()) return;
           useAuthStore.getState().clearUser();
           setLoginError('无法初始化登录会话，请重新登录。');
         }
@@ -368,11 +360,11 @@ export function LoginPage() {
   );
 
   const handleLoginSuccess = useCallback(
-    async (result: LoginResult, allowTargetedAccountOnly = false) => {
+    async (result: LoginResult, source?: LoginResultSource) => {
       if (!isCurrentLogin() || finishingOwner.current !== undefined) return false;
       setLoginError(undefined);
       if (result.flowStatus === 'ACCOUNT_ONLY' && hasLoginTokenPair(result)
-        && (!targetTenantCode || allowTargetedAccountOnly || Boolean(pendingInvitationToken))) {
+        && (!targetTenantCode || source === 'wechat' || Boolean(pendingInvitationToken))) {
         loginGeneration.current += 1;
         accountAuthService.current = loginBadge.authService?.acceptInvitationForPerson
           || loginBadge.authService?.getAccountOnlyPerson
@@ -390,7 +382,7 @@ export function LoginPage() {
           return true;
         }
       }
-      if (!isBusinessLoginResult(result, unifiedCredentials)
+      if (!isBusinessLoginResult(result, unifiedCredentials || source === 'person-otp')
         || (targetTenantCode && result.tenantCode && result.tenantCode !== targetTenantCode)) {
         setLoginError(result.flowStatus === 'LOGIN_CLIENT_UPGRADE_REQUIRED' ? '请更新登录客户端后重试。' : '登录结果无效，请重新开始登录。');
         return false;
@@ -443,12 +435,10 @@ export function LoginPage() {
         return true;
       } catch {
         if (pendingHostHandoff.current === operationGeneration) pendingHostHandoff.current = undefined;
+        clearOwnedBusinessSession(businessSessionGeneration, businessSessionHandedOff, operationGeneration, businessSessionSnapshot);
         if (isCurrentLogin()) {
-          clearOwnedBusinessSession(businessSessionGeneration, businessSessionHandedOff, operationGeneration, businessSessionSnapshot);
           useAuthStore.getState().clearUser();
           setLoginError('无法初始化登录会话，请重新登录。');
-        } else if (!businessSessionHandedOff.current) {
-          clearOwnedBusinessSession(businessSessionGeneration, businessSessionHandedOff, operationGeneration, businessSessionSnapshot);
         }
         return false;
       } finally {
@@ -696,7 +686,7 @@ function LoginMethodSwitcher({
   // 微信扫码轮询返回的会话里包着 loginResult，拆包后走统一登录成功处理
   const onWechatWebLoginSuccess = useCallback(
     async (result: WechatWebStatusResp) => {
-      if (!result.loginResult || !await onLoginSuccess(result.loginResult, true)) throw new Error('Invalid WeChat login result');
+      if (!result.loginResult || !await onLoginSuccess(result.loginResult, 'wechat')) throw new Error('Invalid WeChat login result');
     },
     [onLoginSuccess],
   );
@@ -779,7 +769,6 @@ function LoginMethodSwitcher({
         config={config}
         autoLogin={autoLogin}
         onAutoLoginChange={onAutoLoginChange}
-        tenantMode={Boolean(config?.tenantEnabled)}
         tenantCode={tenantCode}
         returnPath={returnPath}
       />
@@ -836,7 +825,6 @@ function LoginMethodSwitcher({
           config={config}
           autoLogin={autoLogin}
           onAutoLoginChange={onAutoLoginChange}
-          tenantMode={Boolean(config?.tenantEnabled)}
           tenantCode={tenantCode}
           returnPath={returnPath}
         />
@@ -885,7 +873,6 @@ interface LoginMethodPanelProps {
   config: AuthInitResp | null;
   autoLogin: boolean;
   onAutoLoginChange: (value: boolean) => void;
-  tenantMode: boolean;
   tenantCode?: string;
   returnPath?: string;
 }
@@ -898,11 +885,9 @@ function LoginMethodPanel({
   config,
   autoLogin,
   onAutoLoginChange,
-  tenantMode,
   tenantCode,
   returnPath,
 }: LoginMethodPanelProps) {
-  const usePersonOtp = Boolean(authService.unifiedCredentials || tenantMode);
   switch (method) {
     case 'password':
       return (
@@ -924,7 +909,6 @@ function LoginMethodPanel({
           authService={authService}
           onSuccess={onSuccess}
           sendInterval={config?.phoneSendIntervalSeconds ?? 60}
-          tenantMode={usePersonOtp}
           tenantCode={tenantCode}
         />
       );
@@ -934,7 +918,6 @@ function LoginMethodPanel({
           authService={authService}
           onSuccess={onSuccess}
           sendInterval={config?.emailSendIntervalSeconds ?? 60}
-          tenantMode={usePersonOtp}
           tenantCode={tenantCode}
         />
       );
@@ -1032,11 +1015,10 @@ interface PhonePanelProps {
   authService: AuthService;
   onSuccess: LoginSuccessHandler;
   sendInterval: number;
-  tenantMode: boolean;
   tenantCode?: string;
 }
 
-function PhonePanel({ authService, onSuccess, sendInterval, tenantMode, tenantCode }: PhonePanelProps) {
+function PhonePanel({ authService, onSuccess, sendInterval, tenantCode }: PhonePanelProps) {
   const [loading, setLoading] = useState(false);
   const [sendingCode, setSendingCode] = useState(false);
   const [countdown, setCountdown] = useState(0);
@@ -1054,7 +1036,7 @@ function PhonePanel({ authService, onSuccess, sendInterval, tenantMode, tenantCo
     const phone = form.getFieldValue('phone');
     if (!phone) return;
 
-    if (tenantMode ? !authService.sendPersonPhoneCode : !authService.sendPhoneCode) {
+    if (!authService.sendPersonPhoneCode) {
       setError('手机号验证码发送暂不可用，请联系管理员。');
       return;
     }
@@ -1062,11 +1044,7 @@ function PhonePanel({ authService, onSuccess, sendInterval, tenantMode, tenantCo
     setSendingCode(true);
     setError(null);
     try {
-      if (tenantMode) {
-        await authService.sendPersonPhoneCode!({ phone, purpose: 'PERSON_LOGIN', ...(tenantCode ? { tenantCode } : {}) });
-      } else {
-        await authService.sendPhoneCode({ phone });
-      }
+      await authService.sendPersonPhoneCode({ phone, purpose: 'PERSON_LOGIN', ...(tenantCode ? { tenantCode } : {}) });
       setCountdown(sendInterval);
     } finally {
       setSendingCode(false);
@@ -1077,18 +1055,12 @@ function PhonePanel({ authService, onSuccess, sendInterval, tenantMode, tenantCo
     setLoading(true);
     setError(null);
     try {
-      if (tenantMode ? !authService.personPhoneLogin : !authService.phoneLogin) {
+      if (!authService.personPhoneLogin) {
         setError('手机号验证码登录暂不可用，请联系管理员。');
         return;
       }
-      const result = tenantMode
-        ? await authService.personPhoneLogin!({ ...values, ...(tenantCode ? { tenantCode } : {}) })
-        : await authService.phoneLogin(values);
-      if (tenantMode && !authService.unifiedCredentials && !isTenantSession(result)) {
-        setError('登录结果无效，请重新开始登录。');
-        return;
-      }
-      await onSuccess(result);
+      const result = await authService.personPhoneLogin({ ...values, ...(tenantCode ? { tenantCode } : {}) });
+      await onSuccess(result, 'person-otp');
     } finally {
       setLoading(false);
     }
@@ -1096,7 +1068,7 @@ function PhonePanel({ authService, onSuccess, sendInterval, tenantMode, tenantCo
 
   return (
     <Form form={form} onFinish={handleSubmit} layout="vertical">
-      {tenantMode && !tenantLoginAvailable ? (
+      {!tenantLoginAvailable ? (
         <Alert type="warning" showIcon title="手机号验证码登录暂不可用，请联系管理员。" />
       ) : null}
       {error ? <Alert type="error" showIcon title={error} /> : null}
@@ -1115,7 +1087,7 @@ function PhonePanel({ authService, onSuccess, sendInterval, tenantMode, tenantCo
           <Button
             onClick={handleSendCode}
             loading={sendingCode}
-            disabled={countdown > 0 || (tenantMode && !tenantLoginAvailable)}
+            disabled={countdown > 0 || !tenantLoginAvailable}
             size="large"
           >
             {countdown > 0 ? `${countdown}s` : '发送验证码'}
@@ -1127,7 +1099,7 @@ function PhonePanel({ authService, onSuccess, sendInterval, tenantMode, tenantCo
           type="primary"
           htmlType="submit"
           loading={loading}
-          disabled={tenantMode && !tenantLoginAvailable}
+          disabled={!tenantLoginAvailable}
           block
           size="large"
         >
@@ -1142,11 +1114,10 @@ interface EmailPanelProps {
   authService: AuthService;
   onSuccess: LoginSuccessHandler;
   sendInterval: number;
-  tenantMode: boolean;
   tenantCode?: string;
 }
 
-function EmailPanel({ authService, onSuccess, sendInterval, tenantMode, tenantCode }: EmailPanelProps) {
+function EmailPanel({ authService, onSuccess, sendInterval, tenantCode }: EmailPanelProps) {
   const [loading, setLoading] = useState(false);
   const [sendingCode, setSendingCode] = useState(false);
   const [countdown, setCountdown] = useState(0);
@@ -1164,7 +1135,7 @@ function EmailPanel({ authService, onSuccess, sendInterval, tenantMode, tenantCo
     const email = form.getFieldValue('email');
     if (!email) return;
 
-    if (tenantMode ? !authService.sendPersonEmailCode : !authService.sendEmailCode) {
+    if (!authService.sendPersonEmailCode) {
       setError('邮箱验证码发送暂不可用，请联系管理员。');
       return;
     }
@@ -1172,11 +1143,7 @@ function EmailPanel({ authService, onSuccess, sendInterval, tenantMode, tenantCo
     setSendingCode(true);
     setError(null);
     try {
-      if (tenantMode) {
-        await authService.sendPersonEmailCode!({ email, purpose: 'PERSON_LOGIN', ...(tenantCode ? { tenantCode } : {}) });
-      } else {
-        await authService.sendEmailCode({ email });
-      }
+      await authService.sendPersonEmailCode({ email, purpose: 'PERSON_LOGIN', ...(tenantCode ? { tenantCode } : {}) });
       setCountdown(sendInterval);
     } finally {
       setSendingCode(false);
@@ -1187,18 +1154,12 @@ function EmailPanel({ authService, onSuccess, sendInterval, tenantMode, tenantCo
     setLoading(true);
     setError(null);
     try {
-      if (tenantMode ? !authService.personEmailLogin : !authService.emailLogin) {
+      if (!authService.personEmailLogin) {
         setError('邮箱验证码登录暂不可用，请联系管理员。');
         return;
       }
-      const result = tenantMode
-        ? await authService.personEmailLogin!({ ...values, ...(tenantCode ? { tenantCode } : {}) })
-        : await authService.emailLogin(values);
-      if (tenantMode && !authService.unifiedCredentials && !isTenantSession(result)) {
-        setError('登录结果无效，请重新开始登录。');
-        return;
-      }
-      await onSuccess(result);
+      const result = await authService.personEmailLogin({ ...values, ...(tenantCode ? { tenantCode } : {}) });
+      await onSuccess(result, 'person-otp');
     } finally {
       setLoading(false);
     }
@@ -1206,7 +1167,7 @@ function EmailPanel({ authService, onSuccess, sendInterval, tenantMode, tenantCo
 
   return (
     <Form form={form} onFinish={handleSubmit} layout="vertical">
-      {tenantMode && !tenantLoginAvailable ? (
+      {!tenantLoginAvailable ? (
         <Alert type="warning" showIcon title="邮箱验证码登录暂不可用，请联系管理员。" />
       ) : null}
       {error ? <Alert type="error" showIcon title={error} /> : null}
@@ -1225,7 +1186,7 @@ function EmailPanel({ authService, onSuccess, sendInterval, tenantMode, tenantCo
           <Button
             onClick={handleSendCode}
             loading={sendingCode}
-            disabled={countdown > 0 || (tenantMode && !tenantLoginAvailable)}
+            disabled={countdown > 0 || !tenantLoginAvailable}
             size="large"
           >
             {countdown > 0 ? `${countdown}s` : '发送验证码'}
@@ -1237,7 +1198,7 @@ function EmailPanel({ authService, onSuccess, sendInterval, tenantMode, tenantCo
           type="primary"
           htmlType="submit"
           loading={loading}
-          disabled={tenantMode && !tenantLoginAvailable}
+          disabled={!tenantLoginAvailable}
           block
           size="large"
         >

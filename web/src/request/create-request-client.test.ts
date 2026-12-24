@@ -113,7 +113,7 @@ describe('createRequestClient', () => {
 
     await client.request({
       method: 'POST',
-      url: '/api/auth/person/phone-login',
+      url: '/api/auth/phone-login',
       headers: { 'X-Tenant-Code': 'untrusted-tenant' },
       _nebulaAnonymous: true,
       _nebulaKeepTenantCode: true,
@@ -132,7 +132,7 @@ describe('createRequestClient', () => {
       { response: makeResponse(config, 401), config, isAxiosError: true, toJSON: () => ({}) },
     )));
 
-    await expect(client.request({ method: 'POST', url: '/api/auth/unified-login', _nebulaAnonymous: true } as NebulaRequestConfig))
+    await expect(client.request({ method: 'POST', url: '/api/auth/login', _nebulaAnonymous: true } as NebulaRequestConfig))
       .rejects.toThrow('Unauthorized');
 
     expect(onUnauthorized).not.toHaveBeenCalled();
@@ -406,7 +406,8 @@ describe('createRequestClient', () => {
       message: 'success',
     }));
 
-    await expect(client.post('/api/auth/send-phone-code', { phone: '13800000000' })).resolves.toBeUndefined();
+    await expect(client.post('/api/auth/send-phone-code', { phone: '13800000000', purpose: 'PERSON_LOGIN' }))
+      .resolves.toBeUndefined();
   });
 
   it('rejects non-zero ApiResult responses, logs them, and shows the returned message', async () => {

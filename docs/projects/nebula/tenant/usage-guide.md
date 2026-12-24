@@ -113,7 +113,7 @@ TenantContext.ignore(() -> outboxDao.listPending());
 5. 平台 OAuth 是独立作用域；服务端平台配置与企业配置分开解析。Web 的 GitHub/微信第三方登录按作用域分为平台入口和独立企业入口：平台按钮使用平台 OAuth；企业入口仅在目标企业拥有完整启用的 GitHub/微信 `WEB` 配置且系统开关开启时展示，登录请求发送 `scope=ENTERPRISE` 并绑定当前目标企业，配置缺失或停用时不会回退平台配置。企业 OIDC 是已落代码的企业作用域登录方式：仅当目标企业有完整启用的 OIDC 配置且系统开关开启时在登录页展示入口，使用 PKCE/nonce、标准 ID Token 验签与准入组策略；平台作用域不展示也不接受 OIDC。其真实 IdP/隔离端到端验收仍未完成。
 6. 控制平面是独立 SPA，仍只接受平台管理员账号+密码。没有从业务 Web 到控制平面的自动会话交接；旧 handoff 片段只清理，不可作为登录方式。
 
-`/login/unified` 是旧 URL 的兼容跳转，不是另一套表单。`/api/auth/person-login`、旧全局 OAuth 绑定/解绑 API 等兼容入口可能直接拒绝并提示升级；不要把这些遗留 API 描述为仍可工作的全局认证或绑定路径。当前登录基线不含跨 Host 自动令牌传递。
+`/login/unified` 是旧页面 URL 的安全重定向，不是另一套表单。旧 `/api/auth/unified-login` 与 `/api/auth/person-login` 已移除；密码登录使用 `/api/auth/login`，全局个人邮箱/手机号 OTP 使用下方四个顶层接口（登录用途为 `PERSON_LOGIN`）。这些路径不认证租户 `auth_user` 本地密码或工作联系方式。旧全局 OAuth 绑定/解绑 API 属于独立接口边界，不能替代当前登录契约。当前登录基线不含跨 Host 自动令牌传递。
 
 ### 3.1 识别租户
 
@@ -168,7 +168,7 @@ window.location.assign(url);
 
 - 后端明确 `tenantEnabled=false`（单租户）时登录页不显示企业代码输入框；多租户或配置未知（含 `init` 被 `auth.19001` 拦截、`loginConfig` 缺失）时保留输入框，可由深链 / 二维码带入后留空；
 - 深链只接受显式 `?tenantCode=`，统一转小写；
-- 当前用户名密码入口将所选企业代码放进请求体的 `tenantCode`，不依赖网关透传 `X-Tenant-Code`；仍依赖该请求头的旧接口须通过实际入口另行核对，不应当作已完成的全局验证码流程；
+- 当前用户名密码入口将所选企业代码放进请求体的 `tenantCode`，个人 OTP 请求也可按目标租户传入 `tenantCode`；不依赖网关透传 `X-Tenant-Code`；
 - 同一时刻只保留一个租户会话；
 - 切换企业时先注销当前租户推送，再清理会话并以新企业代码登录；
 - 推送设备按租户注册，切换/退出时重注册或注销。
@@ -181,10 +181,10 @@ window.location.assign(url);
 GET  /api/frontend/init                    当前租户品牌与启动配置
 GET  /api/auth/get-auth-config             读取公开登录配置（可提供 tenantCode）
 POST /api/auth/login                       全局用户名密码登录（可提供 tenantCode）
-POST /api/auth/person/send-phone-code      发送个人手机号验证码
-POST /api/auth/person/send-email-code      发送个人邮箱验证码
-POST /api/auth/person/phone-login          已验证个人手机号登录
-POST /api/auth/person/email-login          已验证个人邮箱登录
+POST /api/auth/send-phone-code             发送全局个人手机号验证码
+POST /api/auth/send-email-code             发送全局个人邮箱验证码
+POST /api/auth/phone-login                 全局个人手机号 OTP 登录
+POST /api/auth/email-login                 全局个人邮箱 OTP 登录
 POST /api/auth/tenant-selection/continue   确认候选企业并兑换会话
 POST /api/auth/register                    租户内自助注册
 POST /api/auth/refresh                     续期当前租户会话

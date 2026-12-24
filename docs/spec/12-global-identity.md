@@ -13,7 +13,7 @@
 
 - `GET /api/auth/get-auth-config` 接受可选公开 `tenantCode`，返回由可信 Host 确认的 `lockedTenantCode`；裸域不猜默认品牌或登录目标。登录、验证码发送和 OAuth 发起使用一致的显式业务目标字段；不依赖网关会剥离的外部企业编码请求头。
 - 可信企业 Host 锁定目标；冗余字段同值可兼容，冲突、未知、停用或未完成开通的目标直接拒绝。显式选择只检查指定企业，不能因拒绝而枚举其它成员关系。单租户部署固定默认企业，仍验证有效企业关联。
-- 业务登录表单的密码请求使用 `POST /api/auth/login`，只接受全局用户名 + 密码；个人手机/邮箱分别使用 `POST /api/auth/person/phone-login`、`POST /api/auth/person/email-login` 验证一次性验证码。联系方式不接受密码。旧入口只能无歧义适配相同全局验证，否则拒绝并要求升级，不能回退查 `auth_user` 本地凭证。`/login/unified` 只作为安全重定向入口。
+- 业务登录表单的密码请求使用 `POST /api/auth/login`，只接受全局用户名 + 密码；全局 person 手机/邮箱分别使用 `POST /api/auth/phone-login`、`POST /api/auth/email-login` 验证一次性验证码，对应发送端点为 `POST /api/auth/send-phone-code`、`POST /api/auth/send-email-code`。四个 OTP 路径为全局个人联系方式认证契约，不使用租户工作联系方式，也不得回退查 `auth_user` 本地凭证。`/login/unified` 只作为 Web 安全重定向入口，不是 API。
 - 目标未指定时，全局认证成功后按符合本次登录策略的有效成员关系返回：零个为 `ACCOUNT_ONLY`，一个为 `SESSION`，多个为 `TENANT_SELECTION`。`ACCOUNT_ONLY` 是受限个人范围，不是企业或管理员会话，只允许本人资料/凭证、接受邀请和退出等端点；不得写入企业 token 槽或访问企业业务。`TENANT_SELECTION` 只携带短时一次性票据与服务端确认的候选，不签发企业令牌；兑换重查租户状态、关联和登录策略。不得用 URL 或持久化中转传递访问令牌。若无资格是显式目标拒绝，不返回其它候选。
 - 每个服务端会话显式记录认证范围、`personId`、必要时的 `tenantId/userId`、来源、验证时间以及 OAuth 所需的绑定/配置上下文。租户会话所有权取自后端会话而非后续 Host/请求头。企业 OAuth 不升级为全局或 Control 会话；刷新保留原范围并重新验证该范围要求的账号、成员关联、状态、Provider 和绑定。Control `control/` 只独立使用平台管理员账号 + 密码登录，不签发或兑换业务 handoff。
 
@@ -33,7 +33,7 @@
 
 ## 实现与验收边界
 
-- `POST /api/auth/login` 使用全局 person 认证；旧 `/person-login` 和租户本地 OTP 入口返回 `LOGIN_CLIENT_UPGRADE_REQUIRED`。遗留私有方法 `loginWithTenantUser` 未被调用，不是登录降级路径。
+- 旧密码别名 `/api/auth/unified-login`、`/api/auth/person-login` 不再注册，也不在固定匿名白名单中，不提供兼容、升级提示或降级登录。四个顶层 OTP 路由 `/api/auth/send-phone-code`、`/api/auth/send-email-code`、`/api/auth/phone-login`、`/api/auth/email-login` 保留为全局 person 联系方式认证端点，不承载旧租户本地认证语义。对已移除的旧密码别名，请求可能在到达 MVC 前被租户或认证过滤器拦截，不保证固定 HTTP 状态。
 - 自助注册服务创建全局 person 与目标企业成员关联，不把密码写入 `auth_user`；Web 表单在单租户和多租户下均提交全局账号字段。两种模式的注册请求与运行结果须分别验收；具体字段见[多租户规范](./12-multitenancy.md#1111-全局认证接口请求字段)。
 - `/api/auth/forgot-password/*` 调用全局 person 找回服务，改密成功仅返回 `RESET_COMPLETE`，不签发会话；Web 显示重置完成并提示重新登录。这里只确认静态调用链，不代表运行环境、客户端或端到端用例通过。
 

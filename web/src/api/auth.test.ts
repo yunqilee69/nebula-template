@@ -17,14 +17,10 @@ import type {
   LoginReq,
   LoginResp,
   RegisterReq,
-  PhoneLoginReq,
-  EmailLoginReq,
   ForgotPasswordChangeReq,
   ForgotPasswordSendCodeReq,
   ForgotPasswordVerifyCodeReq,
   ForgotPasswordVerifyCodeResp,
-  SendPhoneCodeReq,
-  SendEmailCodeReq,
   RefreshTokenReq,
   CurrentUserResp,
   GitHubRedirectPrepareResp,
@@ -101,23 +97,6 @@ describe('authService', () => {
     });
   });
 
-  it('unifiedLogin calls POST /api/auth/unified-login with platform identifier and password', async () => {
-    const data = { identifier: 'yunqi', password: 'secret' };
-    const mockResp = { flowStatus: 'TENANT_SELECTION', selectionTicket: 'ticket-1', expiresIn: 300, tenants: [] };
-    mockedRequest.mockResolvedValueOnce(mockResp);
-
-    const result = await authService.unifiedLogin!(data);
-
-    expect(result).toBe(mockResp);
-    expect(mockedRequest).toHaveBeenCalledWith({
-      method: 'POST',
-      url: '/api/auth/unified-login',
-      data,
-      _nebulaAnonymous: true,
-      _nebulaSkipAuthRefresh: true,
-    });
-  });
-
   it('continues a ticket-authorized tenant selection without sending credentials or tokens', async () => {
     const data = { selectionTicket: 'ticket-1', tenantId: 'tenant-1' };
     const mockResp = { flowStatus: 'SESSION', accessToken: 'tenant-token', tenantCode: 'acme' };
@@ -146,14 +125,14 @@ describe('authService', () => {
 
     expect(mockedRequest).toHaveBeenNthCalledWith(1, {
       method: 'POST',
-      url: '/api/auth/person/phone-login',
+      url: '/api/auth/phone-login',
       data: loginData,
       _nebulaAnonymous: true,
       _nebulaSkipAuthRefresh: true,
     });
     expect(mockedRequest).toHaveBeenNthCalledWith(2, {
       method: 'POST',
-      url: '/api/auth/person/send-phone-code',
+      url: '/api/auth/send-phone-code',
       data: codeData,
       _nebulaAnonymous: true,
       _nebulaSkipAuthRefresh: true,
@@ -171,14 +150,14 @@ describe('authService', () => {
 
     expect(mockedRequest).toHaveBeenNthCalledWith(1, {
       method: 'POST',
-      url: '/api/auth/person/email-login',
+      url: '/api/auth/email-login',
       data: loginData,
       _nebulaAnonymous: true,
       _nebulaSkipAuthRefresh: true,
     });
     expect(mockedRequest).toHaveBeenNthCalledWith(2, {
       method: 'POST',
-      url: '/api/auth/person/send-email-code',
+      url: '/api/auth/send-email-code',
       data: codeData,
       _nebulaAnonymous: true,
       _nebulaSkipAuthRefresh: true,
@@ -275,68 +254,6 @@ describe('authService', () => {
     });
   });
 
-  it('personLogin calls POST /api/auth/person-login and returns LoginResp', async () => {
-    const mockResp: LoginResp = {
-      accessToken: 'person-access',
-      refreshToken: 'person-refresh',
-      accessTokenExpiresIn: 7200,
-      refreshTokenExpiresIn: 604800,
-    };
-    mockedRequest.mockResolvedValueOnce(mockResp);
-
-    const data: LoginReq = { username: 'platform_admin', password: '123456' };
-    const result = await authService.personLogin(data);
-
-    expect(result).toBe(mockResp);
-    expect(mockedRequest).toHaveBeenCalledWith({
-      method: 'POST',
-      url: '/api/auth/person-login',
-      data,
-    });
-  });
-
-  it('phoneLogin calls POST /api/auth/phone-login and returns LoginResp', async () => {
-    const mockResp: LoginResp = {
-      accessToken: 'phone-access',
-      refreshToken: 'phone-refresh',
-      accessTokenExpiresIn: 7200,
-      refreshTokenExpiresIn: 604800,
-    };
-    mockedRequest.mockResolvedValueOnce(mockResp);
-
-    const data: PhoneLoginReq = { phone: '13800000000', code: '1234' };
-    const result = await authService.phoneLogin(data);
-
-    expect(result).toBe(mockResp);
-    expect(result.accessToken).toBe('phone-access');
-    expect(mockedRequest).toHaveBeenCalledWith({
-      method: 'POST',
-      url: '/api/auth/phone-login',
-      data,
-    });
-  });
-
-  it('emailLogin calls POST /api/auth/email-login and returns LoginResp', async () => {
-    const mockResp: LoginResp = {
-      accessToken: 'email-access',
-      refreshToken: 'email-refresh',
-      accessTokenExpiresIn: 7200,
-      refreshTokenExpiresIn: 604800,
-    };
-    mockedRequest.mockResolvedValueOnce(mockResp);
-
-    const data: EmailLoginReq = { email: 'a@b.com', code: '5678' };
-    const result = await authService.emailLogin(data);
-
-    expect(result).toBe(mockResp);
-    expect(result.accessToken).toBe('email-access');
-    expect(mockedRequest).toHaveBeenCalledWith({
-      method: 'POST',
-      url: '/api/auth/email-login',
-      data,
-    });
-  });
-
   it('register sends the target in the body with global credentials, not in a tenant header', async () => {
     mockedRequest.mockResolvedValueOnce(undefined);
 
@@ -354,32 +271,6 @@ describe('authService', () => {
       data,
       _nebulaAnonymous: true,
       _nebulaSkipAuthRefresh: true,
-    });
-  });
-
-  it('sendPhoneCode calls POST /api/auth/send-phone-code with phone', async () => {
-    mockedRequest.mockResolvedValueOnce(undefined);
-
-    const data: SendPhoneCodeReq = { phone: '13800000000' };
-    await authService.sendPhoneCode(data);
-
-    expect(mockedRequest).toHaveBeenCalledWith({
-      method: 'POST',
-      url: '/api/auth/send-phone-code',
-      data,
-    });
-  });
-
-  it('sendEmailCode calls POST /api/auth/send-email-code with email', async () => {
-    mockedRequest.mockResolvedValueOnce(undefined);
-
-    const data: SendEmailCodeReq = { email: 'a@b.com' };
-    await authService.sendEmailCode(data);
-
-    expect(mockedRequest).toHaveBeenCalledWith({
-      method: 'POST',
-      url: '/api/auth/send-email-code',
-      data,
     });
   });
 

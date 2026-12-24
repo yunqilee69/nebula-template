@@ -3,7 +3,7 @@
  *
  * <p>字段与服务端 DTO 严格一致，来源：
  * `LoginResp`、`CurrentUserResp`、`MenuTreeResp`、`LoginReq`、`RegisterReq`、
- * `RefreshTokenReq`、`PhoneLoginReq`、`EmailLoginReq`。</p>
+ * `RefreshTokenReq`、person 手机/邮箱验证码登录请求。</p>
  */
 
 /** 登录响应。 */
@@ -57,13 +57,6 @@ export type UnifiedLoginResult =
   | (LoginTokenPair & { flowStatus: 'ACCOUNT_ONLY' })
   | { flowStatus: 'TENANT_SELECTION'; selectionTicket: string; expiresIn: number; tenants: UnifiedLoginTenant[] }
   | { flowStatus: 'LOGIN_CLIENT_UPGRADE_REQUIRED' };
-
-/** 使用全局用户名登录；企业代码只指定本次登录目标。 */
-export interface UnifiedLoginReq {
-  identifier: string;
-  password: string;
-  tenantCode?: string;
-}
 
 export interface ContinueTenantSelectionReq {
   selectionTicket: string;

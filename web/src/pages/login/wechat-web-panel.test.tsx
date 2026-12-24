@@ -22,12 +22,7 @@ function createAuthService(overrides: Partial<AuthService> = {}): AuthService {
   return {
     getAuthConfig: vi.fn(),
     login: vi.fn(),
-    personLogin: vi.fn(),
-    phoneLogin: vi.fn(),
-    emailLogin: vi.fn(),
     register: vi.fn(),
-    sendPhoneCode: vi.fn(),
-    sendEmailCode: vi.fn(),
     sendForgotPasswordCode: vi.fn(),
     verifyForgotPasswordCode: vi.fn(),
     changeForgottenPassword: vi.fn(),
