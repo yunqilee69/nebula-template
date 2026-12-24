@@ -172,6 +172,29 @@ describe('CategoryManagementPage', () => {
     expect(service.deleteNotifyCategory).not.toHaveBeenCalled();
   });
 
+  it('resets a tenant override back to the platform category default', async () => {
+    const user = userEvent.setup();
+    const overrideCategory: NotifyCategoryResp = {
+      ...BUILTIN_CATEGORY,
+      source: 'OVERRIDDEN',
+      platformCategoryId: 'platform-cat-security',
+      overrideId: 'cat-security-override',
+      resetable: true,
+      deletable: false,
+    };
+    const service = renderPage(createService({
+      pageNotifyCategories: vi.fn().mockResolvedValue({ data: [overrideCategory], total: 1 }),
+    }));
+
+    await screen.findByText('SECURITY');
+    expect(screen.queryByRole('button', { name: '删除 SECURITY' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '恢复默认 SECURITY' }));
+    expect(await screen.findByText('确定恢复平台默认类别吗？')).toBeInTheDocument();
+    await confirmPopover(/恢复默认/);
+
+    await waitFor(() => expect(service.deleteNotifyCategory).toHaveBeenCalledWith('cat-security-override'));
+  });
+
   it('deletes a custom category through confirmation', async () => {
     const user = userEvent.setup();
     const service = renderPage();

@@ -270,11 +270,34 @@ export function TemplateManagementPage({
     }
   }, [notice, service]);
 
-  const columns = useMemo(() => createTemplateColumns({ openDetail, openEditForm, removeTemplate, categoryOptions }), [
+  const resetTemplate = useCallback(async (record: NotifyTemplateResp) => {
+    const overrideId = record.overrideId;
+    if (!overrideId) return;
+    try {
+      await service.deleteNotifyTemplate(overrideId);
+      notice.success('已恢复平台默认模板');
+      await actionRef.current?.reload();
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        notice.error('恢复默认通知模板失败');
+        return;
+      }
+      throw error;
+    }
+  }, [notice, service]);
+
+  const columns = useMemo(() => createTemplateColumns({
+    openDetail,
+    openEditForm,
+    removeTemplate,
+    resetTemplate,
+    categoryOptions,
+  }), [
     categoryOptions,
     openDetail,
     openEditForm,
     removeTemplate,
+    resetTemplate,
   ]);
 
   return (

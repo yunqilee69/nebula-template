@@ -12,6 +12,8 @@ export type NotifyCategoryCode = string;
 export type AnnouncementStatus = 0 | 1 | 2;
 export type AnnouncementTargetType = 'ALL' | 'USER' | 'ROLE' | 'ORG';
 export type NotifySendStatus = 'SUCCESS' | 'FAILED';
+/** 管理端合并视图的来源：平台内置 / 租户自建 / 租户覆盖平台默认。 */
+export type NotifyConfigSource = 'PLATFORM' | 'TENANT' | 'OVERRIDDEN';
 export type ReceiverSourceType = Exclude<AnnouncementTargetType, 'ALL'>;
 
 export interface ReceiverItem {
@@ -104,6 +106,14 @@ export interface NotifyTemplateDto {
   readonly remark?: string;
   /** 通知类别 code，为空表示归入 DEFAULT 类别 */
   readonly categoryCode?: string;
+  /** 合并视图来源：PLATFORM 平台内置、TENANT 租户自建、OVERRIDDEN 租户覆盖平台默认。 */
+  readonly source?: NotifyConfigSource;
+  readonly platformTemplateId?: string;
+  /** 租户覆盖行 id；存在时删除它会恢复平台默认。 */
+  readonly overrideId?: string;
+  readonly editable?: boolean;
+  readonly deletable?: boolean;
+  readonly resetable?: boolean;
   readonly createTime?: string;
   readonly updateTime?: string;
 }
@@ -333,6 +343,14 @@ export interface NotifyCategoryDto {
   readonly allowedChannels?: readonly string[];
   /** 内置类别不可删除，编码不可修改。 */
   readonly builtin?: boolean;
+  /** 合并视图来源：PLATFORM 平台内置、TENANT 租户自建、OVERRIDDEN 租户覆盖平台默认。 */
+  readonly source?: NotifyConfigSource;
+  readonly platformCategoryId?: string;
+  /** 租户覆盖行 id；存在时删除它会恢复平台默认。 */
+  readonly overrideId?: string;
+  readonly editable?: boolean;
+  readonly deletable?: boolean;
+  readonly resetable?: boolean;
   /** 停用后不出现在消息设置页，也不能被新模板选中。 */
   readonly enabled?: boolean;
   readonly remark?: string;

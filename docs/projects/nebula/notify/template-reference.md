@@ -15,9 +15,9 @@ tags: [nebula, notify, guide]
 | 内容类型 | 引擎模式 | 后缀/来源 | 典型用途 |
 | --- | --- | --- | --- |
 | 纯文本 | `TemplateMode.TEXT` | 数据库字段 `subject_template` / `content_template` | SITE、群机器人、PUSH JSON、EMAIL 纯文本兜底 |
-| HTML | `TemplateMode.HTML` | 数据库字段 `html_content_template`，或事务邮件的 `.html` 文件 | EMAIL 富文本正文 |
+| HTML | `TemplateMode.HTML` | 数据库字段 `html_content_template` | EMAIL 富文本正文 |
 
-模板在**创建/更新时**校验语法，语法错误直接返回 `common.01040002`，不会把坏模板存进库；事务邮件的 resources 模板还会在应用启动时校验（`nebula.template.validate-on-startup=true`）。
+模板在**创建/更新时**校验语法，语法错误直接返回 `common.01040002`，不会把坏模板存进库。认证/租户事务邮件也已改用数据库模板，使用同一套写入校验与发送时渲染。
 
 ## 2. 模板语法
 
@@ -119,3 +119,18 @@ ${notify.channelType} -> [(${notify.channelType})]
 3. 最后跑「残留复核」，确认剩下的 `${...}` 都是有意保留的普通文本。
 
 注意：脚本只转换 `[A-Za-z_][A-Za-z0-9_.]*` 形态的占位符；混合在普通文本里的其它 `${...}` 会保持原样，需要人工确认。
+
+## 7. 内置模板与事务邮件
+
+「系统管理 → 通知管理 → 模板管理」管理全部数据库模板（`sys_notify_template`）。初始化 SQL 内置的平台模板包括：
+
+| 模板编码 | 用途 | 字段 | 变体 |
+| --- | --- | --- | --- |
+| `PASSWORD_RESET` | 管理员重置密码通知（历史通知事件，无生产邮件发送方） | `userId`、`username`、`nickname` | SITE、EMAIL |
+| `TENANT_INVITATION` | 成员邀请邮件 | `tenantName`、`expiresInDays`、`entryUrl`、`hasEntryUrl`、`invitationToken`、`hasInvitationToken`、`invitationLink`、`hasInvitationLink` | EMAIL |
+| `TENANT_JOINED` | 加入企业欢迎邮件 | `tenantName`、`entryUrl`、`hasEntryUrl` | EMAIL |
+| `EMAIL_VERIFICATION_CODE` | 平台账号邮箱验证码 | `code`、`expireMinutes` | EMAIL |
+
+认证/租户事务邮件统一由 `BuiltinAuthTemplateEmailSender` 读取数据库模板的 EMAIL 变体，复用通知模块的渲染器与 SMTP 通道同步发送，不写 `sys_notify_record` / `sys_site_message`。数据平面使用当前租户覆盖后的有效模板与 `notify.email.*`，控制平面使用平台模板与 `nebula.tenant.email.*`；模板、EMAIL 变体缺失或未启用时返回 `auth.10037`。模板可在管理端查看、覆盖与恢复默认，不再需要改代码。
+
+旧 classpath 模板 `templates/email/auth/*` 与 `templates/email/notify/verification-code-*` 已删除；`BuiltinEmailVerificationCodeSender` 一并移除，短信等扩展验证码通道仍通过 `VerificationCodeSender` SPI 接入。

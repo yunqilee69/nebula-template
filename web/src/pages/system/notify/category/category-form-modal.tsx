@@ -100,10 +100,16 @@ export function CategoryFormModal({
           <Form.Item
             name="mandatory"
             label="强制类别"
-            tooltip={fieldTooltip('开启后忽略用户偏好、始终放行，消息设置页整组置灰不可关闭；仅账号安全类提醒应开启。', '强制类别')}
+            tooltip={fieldTooltip('开启后忽略用户偏好、始终放行，消息设置页整组置灰不可关闭；仅账号安全类提醒应开启。平台内置类别是否强制由平台决定，租户不可修改。', '强制类别')}
+            extra={editing && formState.mandatoryLocked ? '平台内置类别是否强制由平台决定，租户不可修改' : undefined}
             valuePropName="checked"
           >
-            <Switch aria-label="强制类别" checkedChildren="是" unCheckedChildren="否" />
+            <Switch
+              aria-label="强制类别"
+              disabled={disabled || (editing && formState.mandatoryLocked === true)}
+              checkedChildren="是"
+              unCheckedChildren="否"
+            />
           </Form.Item>
           <Form.Item
             name="defaultEnabled"

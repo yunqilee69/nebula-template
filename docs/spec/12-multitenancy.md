@@ -404,28 +404,29 @@ CREATE TABLE auth_person_user (
 - 控制平面配置是部署级配置，不落 `sys_param`，不在租户参数页面展示或修改；
 - SMTP 是同步调用，两套内置发送器共用同一传输实现，固定设置连接 5s、读 10s、写 10s 超时，避免请求线程被不可达服务器占住；
 - 邮件中的企业链接由 `nebula.tenant.entry-url-template` 生成，支持 `{code}`、`{domain}` 占位符；未配置时按租户主域名或 `base-domains` 拼装。该模板是部署级入口配置，不是租户 SMTP 参数；
-- 事务邮件文案不再写死在代码中，统一由 Thymeleaf 模板渲染：
+- 事务邮件文案不再写死在代码中，统一存放在 `sys_notify_template` 的 EMAIL 变体，由通知模块的渲染器和 `BuiltinAuthTemplateEmailSender` 同步发送：
 
-| 场景 | 模板名（相对模板目录） | 模板来源 |
+| 场景 | 模板编码 | 字段 |
 |---|---|---|
-| 邮箱验证码 | `email/notify/verification-code-subject`、`email/notify/verification-code-body` | resources |
- | 密码/凭证通知（不能替代全局凭证找回） | 历史 `email/auth/password-reset-*` 模板 | resources |
-| 成员邀请 | `email/auth/invitation-subject`、`email/auth/invitation-body` | resources |
-| 加入企业欢迎 | `email/auth/joined-tenant-subject`、`email/auth/joined-tenant-body` | resources |
+| 平台账号邮箱验证码 | `EMAIL_VERIFICATION_CODE` | `code`、`expireMinutes` |
+| 成员邀请 | `TENANT_INVITATION` | `tenantName`、`expiresInDays`、`entryUrl`、`hasEntryUrl`、`invitationToken`、`hasInvitationToken`、`invitationLink`、`hasInvitationLink` |
+| 加入企业欢迎 | `TENANT_JOINED` | `tenantName`、`entryUrl`、`hasEntryUrl` |
+| 密码/凭证通知（历史通知事件，不能替代全局凭证找回） | `PASSWORD_RESET` | `userId`、`username`、`nickname` |
 
-- 模板目录、后缀、编码和缓存由 `nebula.template.*` 配置，默认 `classpath:/templates/`；业务方把自己的目录放在前面即可覆盖内置模板，无需改代码；
+- 事务邮件模板可在「系统管理 → 通知管理 → 模板管理」查看、租户覆盖与恢复默认；数据平面使用租户有效模板，控制平面只使用平台模板。模板或 EMAIL 变体缺失/未启用返回 `auth.10037`；
+- 模板目录、后缀、编码和缓存由 `nebula.template.*` 配置，默认 `classpath:/templates/`；渲染器仍保留 resources 模板能力，业务方可以把自定义资源目录放在前面，但认证/租户事务邮件不再使用 classpath 模板；
 - 纯文本模板使用 Thymeleaf TEXT 语法，如 `[(${username})]`、`[(${notify.currentDateTime})]`、`[# th:if="${hasValue}"]...[/]`；HTML 模板使用 `th:text`、`th:if`、`th:href`，变量默认自动转义；
-- 控制平面邮件统一发送 HTML 正文，纯文本作为不支持 HTML 客户端的兜底；控制平面 HTML 模板缺失视为配置错误，不静默降级；
+- EMAIL 变体可选 `html_content_template`：配置后发送 `multipart/alternative`（纯文本 + HTML），未配置时只发纯文本；
 - 通知中心模板仍存 `sys_notify_template_variant`，使用同一个渲染器。`EMAIL` 变体可选 `html_content_template`，配置后发送 `multipart/alternative`（纯文本 + HTML）；其他渠道配置 HTML 会被拒绝；
 - 模板字段编码只允许 `^[A-Za-z_][A-Za-z0-9_]*$`，且不能使用保留变量 `notify`；旧语法 `${key}` 不再兼容，存量模板必须按 `docs/sql/unreleased/*/05-notify-template-thymeleaf-html.sql` 迁移为 `[(${key})]`；
 - 发送事件与失败策略：
 
 | 事件 | 收件人 | 配置来源 | 失败策略 |
 |---|---|---|---|
-| 租户成员通知（不代表全局密码重置） | `auth_user.email` | 当前租户 `sys_param` | 按相应业务事件的配置策略处理；租户管理员不得借此重置 person 密码 |
-| 生成成员邀请（租户管理） | `invitation.email` | 当前租户 `sys_param` | 通道开启但配置缺失/发送失败 → 回滚邀请并返回 `auth.10030` |
-| 生成成员邀请（控制平面） | `invitation.email` | `nebula.tenant.email.*` | 配置缺失返回 `auth.10031`，发送失败返回 `auth.10032`，回滚邀请 |
-| 接受邀请、加入企业 | `auth_user.email` | 目标租户 `sys_param` | 尽力发送；失败只记日志，不阻断加入 |
+| 平台账号邮箱验证码 | 全局 person 邮箱 | `nebula.tenant.email.*`（部署级） | 匿名请求发送失败可跳过；通道开启但配置缺失返回 `auth.10037` 或认证邮件配置错误 |
+| 生成成员邀请（租户管理） | `invitation.email` | 当前租户 `notify.email.*` 与有效 `TENANT_INVITATION` 模板 | 通道开启但配置缺失/发送失败 → 回滚邀请并返回 `auth.10030`；模板不可用返回 `auth.10037` |
+| 生成成员邀请（控制平面） | `invitation.email` | `nebula.tenant.email.*` | 配置缺失返回 `auth.10031`，发送失败返回 `auth.10032`，模板不可用返回 `auth.10037`，回滚邀请 |
+| 接受邀请、加入企业 | `auth_user.email` | 当前租户 `notify.email.*` 与有效 `TENANT_JOINED` 模板 | 尽力发送；失败只记日志，不阻断加入 |
 
 - 不发送或记录全局密码明文/临时共享密码；旧成员密码重置服务返回客户端升级错误，不能作为全局找回方式；
 - 收件人为空、邀请只填手机号、或对应通道为 `none` 时跳过发信，主业务继续；

@@ -10,7 +10,7 @@ tags: [nebula, notify, configuration]
 
 1. **静态配置** `nebula.notify.*`（`NotifyProperties`）：运行模式、缓存、推送。
 2. **系统参数** `notify.email.*`：邮件发送配置，运行期从参数中心读取。
-3. **模板渲染配置** `nebula.template.*`：模板目录、后缀、编码、缓存与启动校验，与事务邮件共用。
+3. **模板渲染配置** `nebula.template.*`：模板目录、后缀、编码、缓存与启动校验，与通知/事务邮件共用。
 4. **远程配置** `nebula.notify.remote.*`：微服务消费者使用。
 5. **跨服务依赖配置**：`nebula.internal-auth.*`（服务间内部调用签名）与 `nebula.crypto.keys`（落库加密密钥，钉钉加签密钥的前置条件），见 §5、§6。
 
@@ -118,7 +118,7 @@ nebula:
 
 ## 3. 模板渲染配置（`nebula.template.*`）
 
-通知模板本身存数据库，但渲染器与事务邮件共用 `nebula.template.*`。以下配置影响所有模板渲染：
+通知与事务邮件模板均存数据库，渲染器共用 `nebula.template.*`。以下配置影响所有基于 `TextTemplateRenderer` 的渲染：
 
 ```yaml
 nebula:

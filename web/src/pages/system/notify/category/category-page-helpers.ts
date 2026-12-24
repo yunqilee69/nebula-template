@@ -47,7 +47,7 @@ export interface CategoryFormValues {
 
 export type CategoryFormState =
   | Readonly<{ mode: 'create' }>
-  | Readonly<{ mode: 'update'; categoryId: string; builtin: boolean }>;
+  | Readonly<{ mode: 'update'; categoryId: string; builtin: boolean; mandatoryLocked?: boolean }>;
 
 export function buildNotifyCategoryPageReq(
   params: CategoryTableQuery & Partial<NebulaPageReq>,

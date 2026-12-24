@@ -52,6 +52,7 @@ tags: [nebula, notify, usage]
 - 模板正文使用 Thymeleaf 语法（纯文本 `[(${orderNo})]`、HTML `th:text="${orderNo}"`），支持条件块；完整写法见[模板语法与变量](./template-reference)。
 - `EMAIL` 变体可选配置 HTML 正文（`htmlContentTemplate`），配置后同时发送纯文本与 HTML（`multipart/alternative`）。
 - 为模板设置**通知类别**（`categoryCode`，即消息设置页里的开关分组），新增与编辑都可改；留空即归入「其他通知」（`DEFAULT`）。
+- 列表/详情同时展示**平台内置模板**与租户模板，并以 `source` 标记 `PLATFORM` / `TENANT` / `OVERRIDDEN`。平台模板不可删除；编辑平台模板会生成租户覆盖行（`platformTemplateId`），删除覆盖行（`overrideId`）即恢复平台默认。租户自建模板带完整增删改查。
 
 **不能做什么**
 
@@ -75,7 +76,8 @@ tags: [nebula, notify, usage]
 
 - 新增、修改、删除、查询、分页通知类别；提供 `GET /api/notify/categories/list` 供模板表单下拉使用（只回**启用中**的类别，按 `sort` 升序）。
 - 每个类别可配置：`code`（唯一，创建后不可改）、`name`、`description`、`mandatory`（强制：忽略用户偏好始终放行）、`defaultEnabled`（用户无记录时的默认开关）、`sort`、`allowedChannels`（`SITE` / `EMAIL` / `PUSH` 的子集）、`enabled`、`remark`。
-- 初始化脚本预置 5 个**内置类别**：`SECURITY`（强制）/ `TODO` / `BUSINESS` / `ANNOUNCEMENT` / `DEFAULT`。
+- 初始化脚本预置 5 个**平台内置类别**：`SECURITY`（强制）/ `TODO` / `BUSINESS` / `ANNOUNCEMENT` / `DEFAULT`（只在平台行 `tenant_id='0'`）。
+- 列表/详情合并展示平台内置类别与租户自建/覆盖类别：`source=PLATFORM` 的类别不能删除，可以编辑；编辑后生成租户覆盖行（`platformCategoryId`），删除覆盖行（`overrideId`）恢复平台默认。租户自建类别 `source=TENANT`、`builtin=false`，可按原规则删除。
 
 **不能做什么**
 

@@ -33,9 +33,9 @@ sys_notify_template (1)
 2. **发送时渲染**：按渠道取变体 → 组装上下文（`templateParams` + 自动注入的 `notify.*`）→ 渲染 `subjectTemplate` / `contentTemplate`；EMAIL 且配置了 `html_content_template` 时再渲染 HTML。
 3. **投递**：`NotifyEmailSender` 在纯文本 + HTML 同时存在时组装 `multipart/alternative`，否则按纯文本或 HTML 单发；SITE / PUSH / 群机器人只使用渲染后的纯文本（PUSH 还需通过 JSON 解析）。
 
-渲染器按 `nebula.template.locations` 顺序查找 resources 模板（业务方目录可覆盖内置模板），数据库模板则直接渲染字符串。内置变量与语法见[模板语法与变量](./template-reference)。
+渲染器仍保留 resources 模板能力，按 `nebula.template.locations` 顺序查找（业务方目录可覆盖资源模板）；通知与事务邮件模板均存在数据库，直接渲染字符串。内置变量与语法见[模板语法与变量](./template-reference)。
 
-事务邮件（验证码、密码重置、成员邀请、加入企业欢迎）走同一套机制，但模板来自 resources；控制平面邮件强制发送 HTML 正文并以纯文本兜底，HTML 模板缺失视为配置错误。
+事务邮件（邮箱验证码、成员邀请、加入企业欢迎，以及保留的密码重置模板）同样使用数据库模板，由 `BuiltinAuthTemplateEmailSender` 读取 EMAIL 变体并复用通知的渲染器与邮件通道；控制平面使用平台模板与 `nebula.tenant.email.*`。EMAIL 变体可选 `html_content_template`，配置后发送 `multipart/alternative`（纯文本 + HTML），未配置时只发纯文本；模板或 EMAIL 变体缺失/未启用返回 `auth.10037`。
 
 ## 2. 渠道分发结构
 

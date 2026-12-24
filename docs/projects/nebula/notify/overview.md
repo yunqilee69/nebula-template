@@ -169,11 +169,18 @@ nebula:
 
 ## 9. 平台行与租户覆盖
 
-通知模板的平台默认写在 `tenant_id='0'`。发送时按模板编码合并：
+通知模板与通知类别的平台默认写在 `tenant_id='0'`。初始化 SQL 的 5 个内置类别与平台模板（`PASSWORD_RESET`、`TENANT_INVITATION`、`TENANT_JOINED`、`EMAIL_VERIFICATION_CODE`）只落平台行，不再给每个租户复制一份。
 
 - 租户没有同编码模板时，整份使用平台模板，来源 `PLATFORM`；
 - 租户有同编码模板时来源 `OVERRIDDEN`：字段按 `platform_field_id` 对齐，渠道变体按 `platform_variant_id` 再按 `channel_type` 对齐，租户文案胜出；
 - 租户把某个渠道变体停用后，不再回退平台文案，该渠道按停用发送。
+
+管理端模板与类别列表、详情按同一套合并视图展示，平台默认也可见：
+
+- DTO 新增 `source`（`PLATFORM` / `TENANT` / `OVERRIDDEN`）、`platformTemplateId` / `platformCategoryId`、`overrideId`、`editable`、`deletable`、`resetable`；
+- 平台行不可删除（直接传平台 id 返回 `TEMPLATE_PLATFORM_READONLY` / `CATEGORY_PLATFORM_READONLY`，`notify.22050` / `notify.22051`）；第一次编辑平台模板或类别会在租户侧自动落一条覆盖行，后续编辑改覆盖行；
+- 删除覆盖行（`DELETE /api/notify/templates/{overrideId}` 或 `DELETE /api/notify/categories/{overrideId}`）即恢复平台默认，对应 `resetable=true`；
+- 租户自建模板/类别的来源为 `TENANT`，可正常编辑与删除；创建时与平台同编码会被判重，不会隐式变成覆盖行。
 
 ---
 

@@ -85,7 +85,9 @@ export function CategoryManagementPage({
   }, [form]);
 
   const openEditForm = useCallback(async (record: NotifyCategoryResp) => {
-    setFormState({ mode: 'update', categoryId: record.id, builtin: record.builtin === true });
+    const mandatoryLocked = record.source === 'PLATFORM' || record.source === 'OVERRIDDEN'
+      || Boolean(record.platformCategoryId);
+    setFormState({ mode: 'update', categoryId: record.id, builtin: record.builtin === true, mandatoryLocked });
     form.resetFields();
     setFormOpen(true);
     setDetailLoading(true);
@@ -146,6 +148,22 @@ export function CategoryManagementPage({
     }
   }, [notice, service]);
 
+  const resetCategory = useCallback(async (record: NotifyCategoryResp) => {
+    const overrideId = record.overrideId;
+    if (!overrideId) return;
+    try {
+      await service.deleteNotifyCategory(overrideId);
+      notice.success('已恢复平台默认类别');
+      await actionRef.current?.reload();
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        notice.error('恢复默认通知类别失败');
+        return;
+      }
+      throw error;
+    }
+  }, [notice, service]);
+
   const columns = useMemo<NebulaProColumns<NotifyCategoryResp>[]>(() => [
     {
       title: '类别编码',
@@ -158,6 +176,8 @@ export function CategoryManagementPage({
         <Space size={4}>
           <span>{record.code}</span>
           {record.builtin ? <Tag color="blue">内置</Tag> : null}
+          {record.source === 'OVERRIDDEN' ? <Tag color="blue">已覆盖</Tag> : null}
+          {record.source === 'TENANT' ? <Tag>自建</Tag> : null}
         </Space>
       ),
     },
@@ -219,38 +239,58 @@ export function CategoryManagementPage({
       width: 180,
       valueType: 'option',
       search: false,
-      render: (_, record) => [
-        <Access key="edit" permission="NOTIFY_CATEGORY_EDIT" fallback={null}>
-          <Button type="link" icon={<EditOutlined />} aria-label={`编辑 ${record.code}`} onClick={() => void openEditForm(record)}>
-            编辑
-          </Button>
-        </Access>,
-        record.builtin ? (
-          <Access key="delete" permission="NOTIFY_CATEGORY_DELETE" fallback={null}>
-            <Tooltip key="builtin-delete" title="内置类别不可删除，可改为停用">
-              <Button type="link" danger disabled icon={<DeleteOutlined />} aria-label={`删除 ${record.code}`}>
-                删除
+      render: (_, record) => {
+        const editable = record.editable !== false;
+        const canDelete = record.deletable === true
+          || (record.deletable === undefined && record.builtin !== true);
+        return [
+          editable ? (
+            <Access key="edit" permission="NOTIFY_CATEGORY_EDIT" fallback={null}>
+              <Button type="link" icon={<EditOutlined />} aria-label={`编辑 ${record.code}`} onClick={() => void openEditForm(record)}>
+                编辑
               </Button>
-            </Tooltip>
-          </Access>
-        ) : (
-          <Access key="delete" permission="NOTIFY_CATEGORY_DELETE" fallback={null}>
-            <Popconfirm
-              title="确定删除该通知类别吗？"
-              description="被模板引用的类别无法删除，可先调整模板或改为停用。"
-              okText="删除"
-              cancelText="取消"
-              onConfirm={() => void removeCategory(record)}
-            >
-              <Button type="link" danger icon={<DeleteOutlined />} aria-label={`删除 ${record.code}`}>
-                删除
-              </Button>
-            </Popconfirm>
-          </Access>
-        ),
-      ],
+            </Access>
+          ) : null,
+          record.resetable && record.overrideId ? (
+            <Access key="reset" permission="NOTIFY_CATEGORY_DELETE" fallback={null}>
+              <Popconfirm
+                title="确定恢复平台默认类别吗？"
+                okText="恢复默认"
+                cancelText="取消"
+                onConfirm={() => void resetCategory(record)}
+              >
+                <Button type="link" aria-label={`恢复默认 ${record.code}`}>
+                  恢复默认
+                </Button>
+              </Popconfirm>
+            </Access>
+          ) : canDelete ? (
+            <Access key="delete" permission="NOTIFY_CATEGORY_DELETE" fallback={null}>
+              <Popconfirm
+                title="确定删除该通知类别吗？"
+                description="被模板引用的类别无法删除，可先调整模板或改为停用。"
+                okText="删除"
+                cancelText="取消"
+                onConfirm={() => void removeCategory(record)}
+              >
+                <Button type="link" danger icon={<DeleteOutlined />} aria-label={`删除 ${record.code}`}>
+                  删除
+                </Button>
+              </Popconfirm>
+            </Access>
+          ) : (
+            <Access key="delete" permission="NOTIFY_CATEGORY_DELETE" fallback={null}>
+              <Tooltip key="builtin-delete" title="平台内置类别不可删除，可改为停用">
+                <Button type="link" danger disabled icon={<DeleteOutlined />} aria-label={`删除 ${record.code}`}>
+                  删除
+                </Button>
+              </Tooltip>
+            </Access>
+          ),
+        ];
+      },
     },
-  ], [openEditForm, removeCategory]);
+  ], [openEditForm, removeCategory, resetCategory]);
 
   return (
     <>

@@ -337,4 +337,32 @@ describe('TemplateManagementPage', () => {
       );
     });
   });
+
+  it('shows reset instead of delete for a tenant override and restores the platform template', async () => {
+    const user = userEvent.setup();
+    const overrideTemplate: NotifyTemplateResp = {
+      id: 'template-builtin',
+      templateCode: 'SYSTEM_ALERT',
+      templateName: '系统提醒（租户改）',
+      source: 'OVERRIDDEN',
+      platformTemplateId: 'platform-template-builtin',
+      overrideId: 'template-builtin-override',
+      resetable: true,
+      deletable: false,
+      editable: true,
+    };
+    const service = createService({
+      pageNotifyTemplates: vi.fn().mockResolvedValue(createPage([overrideTemplate])),
+    });
+    renderPage(service);
+
+    const row = await waitFor(() => getRow('SYSTEM_ALERT'));
+    expect(within(row).queryByRole('button', { name: /删除/ })).not.toBeInTheDocument();
+    await user.click(within(row).getByRole('button', { name: '恢复默认' }));
+    expect(await screen.findByText('确定恢复平台默认模板吗？')).toBeInTheDocument();
+    const popover = await screen.findByRole('tooltip');
+    await user.click(within(popover).getByRole('button', { name: /恢复默认/ }));
+
+    await waitFor(() => expect(service.deleteNotifyTemplate).toHaveBeenCalledWith('template-builtin-override'));
+  });
 });
