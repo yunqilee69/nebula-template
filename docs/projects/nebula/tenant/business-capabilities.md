@@ -25,7 +25,7 @@
 - **移动端**：没有子域名，使用构建配置、上次选择、企业码输入或深链 `?tenantCode=acme`；
 - **登录页手动输入**：通过 `X-Tenant-Code` 请求头传递企业代码。
 
-租户识别成功后，`GET /api/frontend/init` 与 `GET /api/auth/get-auth-config` 返回该租户的品牌信息和登录方式开关。租户状态不是 `ACTIVE` 时，登录与业务请求都会被拒绝。
+租户识别成功后，`GET /api/frontend/init` 返回该租户的品牌信息和 `loginConfig` 登录方式开关。租户状态不是 `ACTIVE` 时，登录与业务请求都会被拒绝。
 
 ## 3. 平台账号与租户账号
 

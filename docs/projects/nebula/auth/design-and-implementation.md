@@ -86,7 +86,7 @@
 - `/api/auth/login`
 - `/api/auth/register`
 - `/api/auth/refresh`
-- `/api/auth/get-auth-config`
+- `/api/frontend/init`
 - 微信登录相关公开接口
 - Swagger 文档路径
 - 额外配置的开放路径

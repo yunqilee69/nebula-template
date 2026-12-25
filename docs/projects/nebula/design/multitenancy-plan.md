@@ -270,7 +270,7 @@ nebula-auth/nebula-auth-local/src/main/java/cn/cloudomni/nebula/auth/filter/Tena
 
 职责：
 
-- 只处理匿名路径：`/api/frontend/init`、`/api/auth/get-auth-config`、`/api/auth/login`、`/api/auth/register`、`/api/auth/person/login`、`/api/auth/person/register`、OAuth prepare/callback；
+- 只处理匿名路径：`/api/frontend/init`、`/api/auth/login`、`/api/auth/register`、`/api/auth/person/login`、`/api/auth/person/register`、OAuth prepare/callback；
 - 从 Host 或 `X-Tenant-Code` 解析 `tenantCode`；
 - 调用 `TenantResolver` 得到 `tenantId`，校验状态；
 - 设置 `TenantContext`；

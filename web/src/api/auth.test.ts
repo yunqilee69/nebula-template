@@ -12,7 +12,6 @@ import { request } from '@/request/request';
 import { applyI18nOverridesFromInit } from '@/i18n/overrides';
 import { authService } from './auth';
 import type {
-  AuthInitResp,
   FrontendInitResp,
   LoginReq,
   LoginResp,
@@ -164,21 +163,23 @@ describe('authService', () => {
     });
   });
 
-  it('requests login configuration anonymously for an explicit optional target', async () => {
-    const loginConfig: AuthInitResp = {
-      usernameEnabled: true,
-      phoneEnabled: false,
-      emailEnabled: true,
-      githubEnabled: false,
-    };
-    mockedRequest.mockResolvedValueOnce(loginConfig);
+  it('loads tenant-specific login configuration from frontend init', async () => {
+    const init = {
+      loginConfig: {
+        usernameEnabled: true,
+        phoneEnabled: false,
+        emailEnabled: true,
+        githubEnabled: false,
+      },
+    } as FrontendInitResp;
+    mockedRequest.mockResolvedValueOnce(init);
 
-    const result = await authService.getAuthConfig('acme');
+    const result = await authService.getInit('acme');
 
-    expect(result).toBe(loginConfig);
+    expect(result).toBe(init);
     expect(mockedRequest).toHaveBeenCalledWith({
       method: 'GET',
-      url: '/api/auth/get-auth-config',
+      url: '/api/frontend/init',
       _nebulaTenantCode: 'acme',
       _nebulaAnonymous: true,
       _nebulaSilent: true,

@@ -273,14 +273,15 @@ export function LoginPage() {
     const loadConfig = async () => {
       let bareConfig: AuthInitResp | undefined;
       try {
-        const initial = await authService.getAuthConfig(gateCode);
+        const initialInit = await authService.getInit(gateCode);
+        const initial = initialInit.loginConfig ?? {};
         if (cancelled) return;
         // 先由服务端判定 Host；只有未锁定的多租户登录页才恢复本标签页的选择。
         if (previousSelection && initial.tenantEnabled && !initial.lockedTenantCode) {
           bareConfig = initial;
-          const init = await authService.getTenantLoginInit?.(previousSelection);
+          const init = await authService.getInit(previousSelection);
           if (cancelled) return;
-          const restored = init?.loginConfig ?? await authService.getAuthConfig(previousSelection);
+          const restored = init.loginConfig ?? {};
           if (cancelled) return;
           applyTenantSelection(previousSelection, restored, init?.tenant);
         } else {
@@ -539,7 +540,7 @@ export function LoginPage() {
     );
   }
 
-  const tenantTarget = unifiedCredentials && config?.lockedTenantCode ? (
+  const tenantTarget = unifiedCredentials && config?.tenantEnabled && config.lockedTenantCode ? (
     <Typography.Text>登录企业：{config.lockedTenantCode}</Typography.Text>
   ) : null;
 
@@ -622,12 +623,14 @@ export function LoginPage() {
   }
 
   const showTenantLoginEntry = unifiedCredentials && config?.tenantEnabled && !config.lockedTenantCode && !selectedTenantCode
-    && (typeof authService.resolveTenantLoginEntry === 'function' || typeof authService.getTenantLoginInit === 'function');
+    && (typeof authService.resolveTenantLoginEntry === 'function' || typeof authService.getInit === 'function');
 
   return (
     <AuthShell>
       <Flex vertical gap={16}>
-        {unifiedCredentials && targetTenantCode && <Typography.Text>登录企业：{targetTenantCode}</Typography.Text>}
+        {unifiedCredentials && config?.tenantEnabled && targetTenantCode && (
+          <Typography.Text>登录企业：{targetTenantCode}</Typography.Text>
+        )}
         {unifiedCredentials && configLoadFailed && (
           <Alert type="warning" title="无法加载登录配置。" showIcon
             action={<Button onClick={reloadConfig}>重试</Button>} />

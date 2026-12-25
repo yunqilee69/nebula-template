@@ -48,16 +48,25 @@ vi.mock('./tenant-login-navigation', () => ({
   redirectToTenantLogin: redirectToTenantLoginMock,
 }));
 
-function createMockAuthService(partial?: Partial<AuthService> & { unifiedCredentials?: true }): AuthService {
+type AuthServiceTestOverrides = Partial<AuthService> & {
+  unifiedCredentials?: true;
+  loginConfigLoader?: (tenantCode?: string) => Promise<AuthInitResp>;
+};
+
+function createMockAuthService(partial?: AuthServiceTestOverrides): AuthService & { getInit: ReturnType<typeof vi.fn> } {
+  const loginConfigLoader = vi.fn(partial?.loginConfigLoader ?? (async () => passwordOnlyConfig));
+  const getInit = partial?.getInit ?? vi.fn(async (tenantCode?: string) => {
+    return { loginConfig: await loginConfigLoader(tenantCode) };
+  });
   const service = {
     unifiedCredentials: partial?.unifiedCredentials,
     acceptInvitationForPerson: partial?.acceptInvitationForPerson,
     getAccountOnlyPerson: partial?.getAccountOnlyPerson,
     setAccountOnlyPassword: partial?.setAccountOnlyPassword,
-    getAuthConfig: partial?.getAuthConfig ?? vi.fn(),
-    resolveTenantLoginEntry: partial?.resolveTenantLoginEntry ?? vi.fn(),
-    getTenantLoginInit: partial?.getTenantLoginInit,
-    getInit: partial?.getInit ?? vi.fn(),
+    getInit,
+    resolveTenantLoginEntry: partial && Object.hasOwn(partial, 'resolveTenantLoginEntry')
+      ? partial.resolveTenantLoginEntry
+      : vi.fn(),
     login: partial?.login ?? vi.fn(),
     personPhoneLogin: partial?.personPhoneLogin,
     personEmailLogin: partial?.personEmailLogin,
@@ -80,7 +89,7 @@ function createMockAuthService(partial?: Partial<AuthService> & { unifiedCredent
     completeWechatWebCallback: partial?.completeWechatWebCallback ?? vi.fn(),
     claimWechatWebToken: partial?.claimWechatWebToken ?? vi.fn(),
   };
-  return service;
+  return service as AuthService & { getInit: ReturnType<typeof vi.fn> };
 }
 
 const fullConfig: AuthInitResp = {
@@ -169,7 +178,7 @@ function renderLoginPage(
 
 function createPasswordLoginAuthService(): AuthService {
   return createMockAuthService({
-    getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+    loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
     login: vi.fn().mockResolvedValue(loginResp),
     getCurrentUser: vi.fn().mockResolvedValue(currentUserResp),
   });
@@ -217,7 +226,7 @@ describe('LoginPage', () => {
   it('shows username, phone, and email login tabs with concise labels', async () => {
     const user = userEvent.setup();
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue(fullConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(fullConfig),
     });
 
     renderLoginPage({ authService });
@@ -245,7 +254,7 @@ describe('LoginPage', () => {
 
     expect(phoneTab).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('textbox', { name: '手机号' })).toBeInTheDocument();
-    expect(authService.getAuthConfig).toHaveBeenCalledOnce();
+    expect(authService.getInit).toHaveBeenCalledOnce();
 
     await user.click(emailTab);
 
@@ -274,7 +283,7 @@ describe('LoginPage', () => {
     const user = userEvent.setup();
     const authService = createMockAuthService({
       unifiedCredentials: true,
-      getAuthConfig: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true }),
+      loginConfigLoader: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true }),
       login: vi.fn().mockResolvedValue({ ...loginResp, flowStatus: 'SESSION' }),
     });
     renderLoginPage({ authService, initialEntry: '/login' });
@@ -291,7 +300,7 @@ describe('LoginPage', () => {
   it('RES-05: shows a server-locked target without an editable input', async () => {
     const authService = createMockAuthService({
       unifiedCredentials: true,
-      getAuthConfig: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true, lockedTenantCode: 'acme' }),
+      loginConfigLoader: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true, lockedTenantCode: 'acme' }),
     });
     renderLoginPage({ authService, initialEntry: '/login' });
 
@@ -299,12 +308,28 @@ describe('LoginPage', () => {
     expect(screen.queryByLabelText('企业代码（选填）')).not.toBeInTheDocument();
   });
 
+  it('does not show tenant branding details on the single-tenant login page', async () => {
+    renderLoginPage({
+      authService: createMockAuthService({
+        unifiedCredentials: true,
+        loginConfigLoader: vi.fn().mockResolvedValue({
+          ...passwordOnlyConfig, tenantEnabled: false, lockedTenantCode: 'default',
+        }),
+      }),
+      initialEntry: '/login',
+    });
+
+    expect(await screen.findByRole('textbox', { name: '用户名' })).toBeInTheDocument();
+    expect(screen.queryByText('登录企业：default')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '企业登录' })).not.toBeInTheDocument();
+  });
+
   it('shows an enterprise login entry on the bare multi-tenant host without replacing direct login', async () => {
     const user = userEvent.setup();
     renderLoginPage({
       authService: createMockAuthService({
         unifiedCredentials: true,
-        getAuthConfig: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true }),
+        loginConfigLoader: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true }),
       }),
       initialEntry: '/login',
     });
@@ -327,7 +352,7 @@ describe('LoginPage', () => {
     renderLoginPage({
       authService: createMockAuthService({
         unifiedCredentials: true,
-        getAuthConfig: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true }),
+        loginConfigLoader: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true }),
         resolveTenantLoginEntry,
       }),
       initialEntry: '/login',
@@ -344,7 +369,7 @@ describe('LoginPage', () => {
     renderLoginPage({
       authService: createMockAuthService({
         unifiedCredentials: true,
-        getAuthConfig: vi.fn().mockResolvedValue({
+        loginConfigLoader: vi.fn().mockResolvedValue({
           ...passwordOnlyConfig, tenantEnabled: true, lockedTenantCode: 'acme',
         }),
       }),
@@ -365,7 +390,7 @@ describe('LoginPage', () => {
     renderLoginPage({
       authService: createMockAuthService({
         unifiedCredentials: true,
-        getAuthConfig: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true }),
+        loginConfigLoader: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true }),
         resolveTenantLoginEntry,
       }),
       initialEntry: '/login?redirect=%2Fdashboard',
@@ -394,7 +419,7 @@ describe('LoginPage', () => {
     renderLoginPage({
       authService: createMockAuthService({
         unifiedCredentials: true,
-        getAuthConfig: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true }),
+        loginConfigLoader: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true }),
         resolveTenantLoginEntry,
       }),
       initialEntry: '/login',
@@ -416,7 +441,7 @@ describe('LoginPage', () => {
     renderLoginPage({
       authService: createMockAuthService({
         unifiedCredentials: true,
-        getAuthConfig: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true }),
+        loginConfigLoader: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true }),
         resolveTenantLoginEntry,
       }),
       initialEntry: '/login',
@@ -435,19 +460,20 @@ describe('LoginPage', () => {
 
   it('resolves a dedicated login entry after aggregate init before returning to unified login', async () => {
     const user = userEvent.setup();
-    const getTenantLoginInit = vi.fn().mockResolvedValue({
-      tenant: { code: 'acme', name: 'Acme' },
-      loginConfig: { ...passwordOnlyConfig, tenantEnabled: true, lockedTenantCode: 'acme' },
-    });
-    const getAuthConfig = vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true });
+    const getInit = vi.fn(async (tenantCode?: string) => tenantCode
+      ? {
+          tenant: { code: 'acme', name: 'Acme' },
+          loginConfig: { ...passwordOnlyConfig, tenantEnabled: true, lockedTenantCode: 'acme' },
+        }
+      : { loginConfig: { ...passwordOnlyConfig, tenantEnabled: true } });
     const resolveTenantLoginEntry = vi.fn().mockResolvedValue({
       tenantCode: 'acme',
       tenantName: 'Acme',
       loginUrl: 'https://acme.app.example.com/login',
     });
-    const authService = Object.assign(createMockAuthService({
-      unifiedCredentials: true, getAuthConfig, resolveTenantLoginEntry,
-    }), { getTenantLoginInit });
+    const authService = createMockAuthService({
+      unifiedCredentials: true, getInit, resolveTenantLoginEntry,
+    });
     renderLoginPage({ authService, initialEntry: '/login' });
 
     await user.click(await screen.findByRole('button', { name: '企业登录' }));
@@ -455,33 +481,32 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('button', { name: '下一步' }));
 
     expect(await screen.findByRole('button', { name: '前往企业登录页' })).toBeInTheDocument();
-    expect(getTenantLoginInit).toHaveBeenCalledExactlyOnceWith('acme');
-    expect(getAuthConfig).not.toHaveBeenCalledWith('acme');
+    expect(getInit).toHaveBeenNthCalledWith(1, undefined);
+    expect(getInit).toHaveBeenNthCalledWith(2, 'acme');
     expect(resolveTenantLoginEntry).toHaveBeenCalledExactlyOnceWith('acme');
   });
 
   it('uses aggregate init without a resolver and keeps only host-independent branding on the bare host', async () => {
     const user = userEvent.setup();
-    const getAuthConfig = vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true });
-    const getTenantLoginInit = vi.fn().mockResolvedValue({
-      tenant: {
-        code: 'acme',
-        name: 'Acme',
-        logo: '/api/frontend/brand-assets/logo?v=1',
-        branding: {
-          loginTitle: 'Welcome to Acme',
-          themeColor: '#123456',
-          favicon: '/api/frontend/brand-assets/favicon?v=1',
-          loginBackground: '/api/frontend/brand-assets/login-background?v=1',
-        },
-      },
-      loginConfig: { ...passwordOnlyConfig, tenantEnabled: true, lockedTenantCode: 'acme' },
+    const getInit = vi.fn(async (tenantCode?: string) => tenantCode
+      ? {
+          tenant: {
+            code: 'acme',
+            name: 'Acme',
+            logo: '/api/frontend/brand-assets/logo?v=1',
+            branding: {
+              loginTitle: 'Welcome to Acme',
+              themeColor: '#123456',
+              favicon: '/api/frontend/brand-assets/favicon?v=1',
+              loginBackground: '/api/frontend/brand-assets/login-background?v=1',
+            },
+          },
+          loginConfig: { ...passwordOnlyConfig, tenantEnabled: true, lockedTenantCode: 'acme' },
+        }
+      : { loginConfig: { ...passwordOnlyConfig, tenantEnabled: true } });
+    const authService = createMockAuthService({
+      unifiedCredentials: true, getInit, resolveTenantLoginEntry: undefined,
     });
-    const authService = {
-      ...createMockAuthService({ unifiedCredentials: true, getAuthConfig, getTenantLoginInit }),
-      unifiedCredentials: true,
-      resolveTenantLoginEntry: undefined,
-    } satisfies AuthService;
     renderLoginPage({ authService, initialEntry: '/login' });
 
     await user.click(await screen.findByRole('button', { name: '企业登录' }));
@@ -489,8 +514,8 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('button', { name: '下一步' }));
 
     expect(await screen.findByText('登录企业：acme')).toBeInTheDocument();
-    expect(getTenantLoginInit).toHaveBeenCalledExactlyOnceWith('acme');
-    expect(getAuthConfig).toHaveBeenCalledExactlyOnceWith(undefined);
+    expect(getInit).toHaveBeenNthCalledWith(1, undefined);
+    expect(getInit).toHaveBeenNthCalledWith(2, 'acme');
     expect(useTenantBrandStore.getState().tenant).toEqual({
       code: 'acme',
       name: 'Acme',
@@ -507,7 +532,7 @@ describe('LoginPage', () => {
     renderLoginPage({
       authService: createMockAuthService({
         unifiedCredentials: true,
-        getAuthConfig: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true }),
+        loginConfigLoader: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true }),
         resolveTenantLoginEntry,
       }),
       initialEntry: '/login',
@@ -526,13 +551,13 @@ describe('LoginPage', () => {
 
   it('revalidates an explicitly selected fallback tenant after remounting the login page', async () => {
     const user = userEvent.setup();
-    const getAuthConfig = vi.fn().mockResolvedValue({
+    const loginConfigLoader = vi.fn().mockResolvedValue({
       ...passwordOnlyConfig, tenantEnabled: true,
     });
     const resolveTenantLoginEntry = vi.fn()
       .mockRejectedValue(new NebulaBusinessError('auth.19035', '没有专属登录域名'));
     const login = vi.fn().mockResolvedValue({ ...loginResp, flowStatus: 'SESSION', tenantCode: 'acme' });
-    const authService = createMockAuthService({ unifiedCredentials: true, getAuthConfig, resolveTenantLoginEntry, login });
+    const authService = createMockAuthService({ unifiedCredentials: true, loginConfigLoader, resolveTenantLoginEntry, login });
     const view = renderLoginPage({ authService });
     await user.click(await screen.findByRole('button', { name: '企业登录' }));
     await user.type(await screen.findByLabelText('企业代码'), 'acme');
@@ -540,24 +565,24 @@ describe('LoginPage', () => {
     expect(await screen.findByText('登录企业：acme')).toBeInTheDocument();
 
     view.unmount();
-    getAuthConfig.mockClear();
+    loginConfigLoader.mockClear();
     renderLoginPage({ authService });
 
     expect(await screen.findByText('登录企业：acme')).toBeInTheDocument();
-    expect(getAuthConfig).toHaveBeenNthCalledWith(1, undefined);
-    expect(getAuthConfig).toHaveBeenNthCalledWith(2, 'acme');
+    expect(loginConfigLoader).toHaveBeenNthCalledWith(1, undefined);
+    expect(loginConfigLoader).toHaveBeenNthCalledWith(2, 'acme');
     await submitPasswordLogin(user);
     expect(login).toHaveBeenCalledWith({ username: 'admin', password: 'password123', tenantCode: 'acme' });
   });
 
   it('does not infer an explicit login target from the legacy tenant cache', async () => {
     saveTenantCode('previous');
-    const getAuthConfig = vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true });
+    const loginConfigLoader = vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true });
     const login = vi.fn().mockResolvedValue({ ...loginResp, flowStatus: 'SESSION' });
-    renderLoginPage({ authService: createMockAuthService({ unifiedCredentials: true, getAuthConfig, login }) });
+    renderLoginPage({ authService: createMockAuthService({ unifiedCredentials: true, loginConfigLoader, login }) });
 
     await submitPasswordLogin(userEvent.setup());
-    expect(getAuthConfig).toHaveBeenCalledExactlyOnceWith(undefined);
+    expect(loginConfigLoader).toHaveBeenCalledExactlyOnceWith(undefined);
     expect(login).toHaveBeenCalledWith({ username: 'admin', password: 'password123' });
   });
 
@@ -570,7 +595,7 @@ describe('LoginPage', () => {
     renderLoginPage({
       authService: createMockAuthService({
         unifiedCredentials: true,
-        getAuthConfig: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true }),
+        loginConfigLoader: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true }),
         resolveTenantLoginEntry,
       }),
       initialEntry: '/login',
@@ -587,7 +612,7 @@ describe('LoginPage', () => {
   it('rejects a session for a different tenant than the locked target', async () => {
     const authService = createMockAuthService({
       unifiedCredentials: true,
-      getAuthConfig: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true, lockedTenantCode: 'acme' }),
+      loginConfigLoader: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true, lockedTenantCode: 'acme' }),
       login: vi.fn().mockResolvedValue({ ...loginResp, flowStatus: 'SESSION', tenantCode: 'other' }),
     });
     const { onLoginSuccess } = renderLoginPage({ authService });
@@ -606,7 +631,7 @@ describe('LoginPage', () => {
   ])('WEB-04/08: %s without a usable tenant session never writes business tokens', async (flowStatus, feedback) => {
     const authService = createMockAuthService({
       unifiedCredentials: true,
-      getAuthConfig: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true }),
+      loginConfigLoader: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true }),
       login: vi.fn().mockResolvedValue({ ...loginResp, flowStatus, platformHandoffTicket: 'obsolete' }),
     });
     const { onLoginSuccess } = renderLoginPage({ authService, initialEntry: '/login' });
@@ -626,7 +651,7 @@ describe('LoginPage', () => {
     const setAccountOnlyPassword = vi.fn().mockResolvedValue(undefined);
     const authService = Object.assign(createMockAuthService({
       unifiedCredentials: true,
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
       login: vi.fn().mockResolvedValue({
         flowStatus: 'ACCOUNT_ONLY', accessToken: 'account-only-access', refreshToken: 'account-only-refresh',
       }),
@@ -656,7 +681,7 @@ describe('LoginPage', () => {
     const acceptInvitationForPerson = vi.fn().mockResolvedValue({ id: 'invite-1', tenantId: 'tenant-1', status: 'ACCEPTED' });
     const authService = createMockAuthService({
       unifiedCredentials: true,
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
       login: vi.fn().mockResolvedValue({
         flowStatus: 'ACCOUNT_ONLY', accessToken: 'account-only-access', refreshToken: 'account-only-refresh',
       }),
@@ -697,7 +722,7 @@ describe('LoginPage', () => {
     const acceptInvitationForPerson = vi.fn().mockResolvedValue({ id: 'invite-1', tenantId: 'tenant-1', status: 'ACCEPTED' });
     const authService = createMockAuthService({
       unifiedCredentials: true,
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
       login: vi.fn().mockResolvedValue({
         flowStatus: 'ACCOUNT_ONLY', accessToken: 'account-only-access', refreshToken: 'account-only-refresh',
       }),
@@ -732,7 +757,7 @@ describe('LoginPage', () => {
     const acceptInvitationForPerson = vi.fn().mockResolvedValue({ id: 'invite-1', tenantId: 'tenant-1', status: 'ACCEPTED' });
     const authService = createMockAuthService({
       unifiedCredentials: true,
-      getAuthConfig: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, lockedTenantCode: 'acme' }),
+      loginConfigLoader: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, lockedTenantCode: 'acme' }),
       login: vi.fn().mockResolvedValue({
         flowStatus: 'ACCOUNT_ONLY', accessToken: 'account-only-access', refreshToken: 'account-only-refresh',
       }),
@@ -764,7 +789,7 @@ describe('LoginPage', () => {
       .mockResolvedValueOnce({ id: 'invite-1', tenantId: 'tenant-1', status: 'ACCEPTED' });
     const authService = createMockAuthService({
       unifiedCredentials: true,
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
       login: vi.fn().mockResolvedValue({
         flowStatus: 'ACCOUNT_ONLY', accessToken: 'account-only-access', refreshToken: 'account-only-refresh',
       }),
@@ -800,7 +825,7 @@ describe('LoginPage', () => {
     });
     const authService = createMockAuthService({
       unifiedCredentials: true,
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
       login: vi.fn().mockResolvedValue({
         flowStatus: 'ACCOUNT_ONLY', accessToken: 'account-only-access', refreshToken: 'account-only-refresh',
       }),
@@ -824,7 +849,7 @@ describe('LoginPage', () => {
     const originalAccept = vi.fn().mockResolvedValue({ id: 'invite-1', tenantId: 'tenant-1', status: 'ACCEPTED' });
     const originalService = createMockAuthService({
       unifiedCredentials: true,
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
       login: vi.fn().mockResolvedValue({
         flowStatus: 'ACCOUNT_ONLY', accessToken: 'account-only-access', refreshToken: 'account-only-refresh',
       }),
@@ -832,7 +857,7 @@ describe('LoginPage', () => {
     });
     const replacementAccept = vi.fn();
     const replacementService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
       acceptInvitationForPerson: replacementAccept,
     });
     const view = renderLoginPage({ authService: originalService });
@@ -860,7 +885,7 @@ describe('LoginPage', () => {
     }));
     const originalService = createMockAuthService({
       unifiedCredentials: true,
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
       login: vi.fn().mockResolvedValue({
         flowStatus: 'ACCOUNT_ONLY', accessToken: 'account-only-access', refreshToken: 'account-only-refresh',
       }),
@@ -868,7 +893,7 @@ describe('LoginPage', () => {
     });
     const replacementAccept = vi.fn();
     const replacementService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
       acceptInvitationForPerson: replacementAccept,
     });
     const view = renderLoginPage({ authService: originalService });
@@ -884,7 +909,7 @@ describe('LoginPage', () => {
         </NebulaProvider>
       </MemoryRouter>,
     );
-    await waitFor(() => expect(replacementService.getAuthConfig).toHaveBeenCalled());
+    await waitFor(() => expect(replacementService.getInit).toHaveBeenCalled());
     await act(async () => resolveAcceptance?.({ id: 'invite-1', tenantId: 'tenant-1', status: 'ACCEPTED' }));
 
     expect(await screen.findByRole('textbox', { name: '用户名' })).toBeInTheDocument();
@@ -901,7 +926,7 @@ describe('LoginPage', () => {
     }));
     const authService = createMockAuthService({
       unifiedCredentials: true,
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
       login: vi.fn().mockResolvedValue({
         flowStatus: 'ACCOUNT_ONLY', accessToken: 'account-only-access', refreshToken: 'account-only-refresh',
       }),
@@ -928,13 +953,13 @@ describe('LoginPage', () => {
     }));
     const serviceA = createMockAuthService({
       unifiedCredentials: true,
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
       login: loginA,
       acceptInvitationForPerson: vi.fn(),
     });
     const serviceB = createMockAuthService({
       unifiedCredentials: true,
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
       login: vi.fn().mockResolvedValue({
         flowStatus: 'ACCOUNT_ONLY', accessToken: 'replacement-access', refreshToken: 'replacement-refresh',
       }),
@@ -954,7 +979,7 @@ describe('LoginPage', () => {
         </NebulaProvider>
       </MemoryRouter>,
     );
-    await waitFor(() => expect(serviceB.getAuthConfig).toHaveBeenCalled());
+    await waitFor(() => expect(serviceB.getInit).toHaveBeenCalled());
     await act(async () => resolveLogin?.({
       flowStatus: 'ACCOUNT_ONLY', accessToken: 'stale-account-access', refreshToken: 'stale-account-refresh',
     }));
@@ -979,12 +1004,12 @@ describe('LoginPage', () => {
       resolveUser = resolve;
     }));
     const serviceA = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
       login: vi.fn().mockResolvedValue(loginResp),
       getCurrentUser: staleGetCurrentUser,
     });
     const serviceB = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
       login: vi.fn().mockResolvedValue(loginResp),
       getCurrentUser: vi.fn().mockResolvedValue({ ...currentUserResp, id: 'user-b', username: 'bobby' }),
     });
@@ -1002,7 +1027,7 @@ describe('LoginPage', () => {
         </NebulaProvider>
       </MemoryRouter>,
     );
-    await waitFor(() => expect(serviceB.getAuthConfig).toHaveBeenCalled());
+    await waitFor(() => expect(serviceB.getInit).toHaveBeenCalled());
 
     await act(async () => resolveUser?.(currentUserResp));
 
@@ -1018,12 +1043,12 @@ describe('LoginPage', () => {
       rejectUser = reject;
     }));
     const serviceA = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
       login: vi.fn().mockResolvedValue(loginResp),
       getCurrentUser: staleGetCurrentUser,
     });
     const serviceB = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
       login: vi.fn().mockResolvedValue(loginResp),
       getCurrentUser: vi.fn().mockResolvedValue({ ...currentUserResp, id: 'user-b', username: 'bobby' }),
     });
@@ -1104,7 +1129,7 @@ describe('LoginPage', () => {
         </NebulaProvider>
       </MemoryRouter>,
     );
-    await waitFor(() => expect(serviceB.getAuthConfig).toHaveBeenCalled());
+    await waitFor(() => expect(serviceB.getInit).toHaveBeenCalled());
     const replacementSession = captureAuthTokenSnapshot();
     saveAuthTokens({ accessToken: 'replacement-access', refreshToken: 'replacement-refresh' });
     const newReplacementSession = captureAuthTokenSnapshot();
@@ -1120,11 +1145,11 @@ describe('LoginPage', () => {
     const user = userEvent.setup();
     let resolvePrepare: ((value: { authorizeUrl: string; loginId: string; pollToken: string }) => void) | undefined;
     const serviceA = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue({ ...fullConfig, tenantEnabled: true }),
+      loginConfigLoader: vi.fn().mockResolvedValue({ ...fullConfig, tenantEnabled: true }),
       prepareGitHubRedirect: vi.fn().mockImplementation(() => new Promise((resolve) => { resolvePrepare = resolve; })),
     });
     const serviceB = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue({ ...fullConfig, tenantEnabled: true }),
+      loginConfigLoader: vi.fn().mockResolvedValue({ ...fullConfig, tenantEnabled: true }),
       prepareGitHubRedirect: vi.fn().mockResolvedValue({ authorizeUrl: 'https://github.test/b', loginId: 'b', pollToken: 'b-token' }),
     });
     const view = renderLoginPage({ authService: serviceA });
@@ -1138,7 +1163,7 @@ describe('LoginPage', () => {
         </NebulaProvider>
       </MemoryRouter>,
     );
-    await waitFor(() => expect(serviceB.getAuthConfig).toHaveBeenCalled());
+    await waitFor(() => expect(serviceB.getInit).toHaveBeenCalled());
     await act(async () => resolvePrepare?.({ authorizeUrl: 'https://github.test/a', loginId: 'a', pollToken: 'a-token' }));
 
     expect(redirectToAuthorizeUrlMock).not.toHaveBeenCalled();
@@ -1149,12 +1174,12 @@ describe('LoginPage', () => {
     let resolveConfig: ((value: AuthInitResp) => void) | undefined;
     const serviceA = createMockAuthService({
       unifiedCredentials: true,
-      getAuthConfig: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true, lockedTenantCode: 'alpha' }),
+      loginConfigLoader: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true, lockedTenantCode: 'alpha' }),
       login: vi.fn().mockResolvedValue({ ...loginResp, flowStatus: 'SESSION', tenantCode: 'alpha' }),
     });
     const serviceB = createMockAuthService({
       unifiedCredentials: true,
-      getAuthConfig: vi.fn().mockImplementation(() => new Promise((resolve) => { resolveConfig = resolve; })),
+      loginConfigLoader: vi.fn().mockImplementation(() => new Promise((resolve) => { resolveConfig = resolve; })),
       login: vi.fn().mockResolvedValue({ ...loginResp, flowStatus: 'SESSION', tenantCode: 'beta' }),
     });
     const view = renderLoginPage({ authService: serviceA });
@@ -1181,7 +1206,7 @@ describe('LoginPage', () => {
   ])('does not open invitation acceptance for ACCOUNT_ONLY with an invalid token pair', async (tokens) => {
     const authService = createMockAuthService({
       unifiedCredentials: true,
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
       login: vi.fn().mockResolvedValue({ flowStatus: 'ACCOUNT_ONLY', ...tokens }),
       acceptInvitationForPerson: vi.fn(),
     });
@@ -1200,7 +1225,7 @@ describe('LoginPage', () => {
   it('uses the primary account form for tenant-mode hosts without a separate platform login', async () => {
     const user = userEvent.setup();
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true }),
+      loginConfigLoader: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true }),
       login: vi.fn().mockResolvedValue(loginResp),
     });
     const onLoginSuccess = vi.fn();
@@ -1217,7 +1242,7 @@ describe('LoginPage', () => {
 
   it('does not offer platform account login outside tenant mode', async () => {
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
     });
 
     renderLoginPage({ authService });
@@ -1239,7 +1264,7 @@ describe('LoginPage', () => {
     const personPhoneLogin = vi.fn().mockResolvedValue({ ...loginResp, flowStatus: 'SESSION', ...target });
     const sendPersonPhoneCode = vi.fn().mockResolvedValue(undefined);
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue({ ...fullConfig, tenantEnabled, lockedTenantCode }),
+      loginConfigLoader: vi.fn().mockResolvedValue({ ...fullConfig, tenantEnabled, lockedTenantCode }),
       personPhoneLogin,
       sendPersonPhoneCode,
     });
@@ -1267,7 +1292,7 @@ describe('LoginPage', () => {
     const personEmailLogin = vi.fn().mockResolvedValue({ ...loginResp, flowStatus: 'SESSION', ...target });
     const sendPersonEmailCode = vi.fn().mockResolvedValue(undefined);
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue({ ...fullConfig, tenantEnabled, lockedTenantCode }),
+      loginConfigLoader: vi.fn().mockResolvedValue({ ...fullConfig, tenantEnabled, lockedTenantCode }),
       personEmailLogin,
       sendPersonEmailCode,
     });
@@ -1293,7 +1318,7 @@ describe('LoginPage', () => {
   it.each(['手机号', '邮箱'])('rejects untagged person OTP results from a custom service: %s', async (channel) => {
     const user = userEvent.setup();
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue({ ...fullConfig, tenantEnabled: true }),
+      loginConfigLoader: vi.fn().mockResolvedValue({ ...fullConfig, tenantEnabled: true }),
       personPhoneLogin: vi.fn().mockResolvedValue(loginResp), sendPersonPhoneCode: vi.fn(),
       personEmailLogin: vi.fn().mockResolvedValue(loginResp), sendPersonEmailCode: vi.fn(),
     });
@@ -1315,7 +1340,7 @@ describe('LoginPage', () => {
     };
     const authService = createMockAuthService({
       unifiedCredentials: true,
-      getAuthConfig: vi.fn().mockResolvedValue({ ...fullConfig, tenantEnabled: true }),
+      loginConfigLoader: vi.fn().mockResolvedValue({ ...fullConfig, tenantEnabled: true }),
       personPhoneLogin: vi.fn().mockResolvedValue(result), sendPersonPhoneCode: vi.fn(),
     });
     renderPasswordLoginRoutes('/login', authService);
@@ -1341,7 +1366,7 @@ describe('LoginPage', () => {
     const user = userEvent.setup();
     const personPhoneLogin = vi.fn().mockResolvedValue({ ...loginResp, flowStatus: 'TENANT_SELECTION' });
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue({ ...fullConfig, tenantEnabled: true }),
+      loginConfigLoader: vi.fn().mockResolvedValue({ ...fullConfig, tenantEnabled: true }),
       personPhoneLogin,
       sendPersonPhoneCode: vi.fn().mockResolvedValue(undefined),
     });
@@ -1362,7 +1387,7 @@ describe('LoginPage', () => {
   it('fails closed when person phone OTP APIs are unavailable', async () => {
     const user = userEvent.setup();
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue(fullConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(fullConfig),
       personPhoneLogin: undefined,
       sendPersonPhoneCode: undefined,
     });
@@ -1378,7 +1403,7 @@ describe('LoginPage', () => {
 
   it('renders extra login badges from NebulaProvider loginBadge.extraLoginBadges', async () => {
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
     });
 
     renderLoginPage({
@@ -1402,7 +1427,7 @@ describe('LoginPage', () => {
 
   it('shows loading state while config is loading', () => {
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockReturnValue(new Promise(() => {})),
+      loginConfigLoader: vi.fn().mockReturnValue(new Promise(() => {})),
     });
 
     renderLoginPage({ authService });
@@ -1414,7 +1439,7 @@ describe('LoginPage', () => {
   it('shows backend startup hint after three seconds while config is loading', async () => {
     vi.useFakeTimers();
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockReturnValue(new Promise(() => {})),
+      loginConfigLoader: vi.fn().mockReturnValue(new Promise(() => {})),
     });
 
     renderLoginPage({ authService });
@@ -1432,7 +1457,7 @@ describe('LoginPage', () => {
   it('does not show backend startup hint when config loads before three seconds', async () => {
     vi.useFakeTimers();
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockImplementation(
+      loginConfigLoader: vi.fn().mockImplementation(
         () => new Promise<AuthInitResp>((resolve) => {
           setTimeout(() => resolve(passwordOnlyConfig), 1000);
         }),
@@ -1509,7 +1534,7 @@ describe('LoginPage', () => {
 
   it('falls back to password login if config loading fails', async () => {
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockRejectedValue(new Error('Stack trace: database password leaked')),
+      loginConfigLoader: vi.fn().mockRejectedValue(new Error('Stack trace: database password leaked')),
     });
 
     renderLoginPage({ authService });
@@ -1525,7 +1550,7 @@ describe('LoginPage', () => {
 
   it('uses project-configured default login methods when config loading fails', async () => {
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockRejectedValue(new Error('config unavailable')),
+      loginConfigLoader: vi.fn().mockRejectedValue(new Error('config unavailable')),
     });
 
     renderLoginPage({ authService, defaultLoginMethods: ['phone'] });
@@ -1541,7 +1566,7 @@ describe('LoginPage', () => {
 
   it('ignores a retired platform login key from an older host fallback configuration', async () => {
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockRejectedValue(new Error('config unavailable')),
+      loginConfigLoader: vi.fn().mockRejectedValue(new Error('config unavailable')),
     });
     const defaultLoginMethods = ['password', 'person'] as BuiltInLoginMethodKey[];
 
@@ -1553,10 +1578,10 @@ describe('LoginPage', () => {
 
   it('asks for a tenant code on a bare host and retries after it is entered', async () => {
     const user = userEvent.setup();
-    const getAuthConfig = vi.fn()
+    const loginConfigLoader = vi.fn()
       .mockRejectedValueOnce(new NebulaBusinessError('auth.19001', '未指定租户'))
       .mockResolvedValueOnce(passwordOnlyConfig);
-    const authService = createMockAuthService({ getAuthConfig });
+    const authService = createMockAuthService({ loginConfigLoader });
 
     renderLoginPage({ authService });
 
@@ -1568,13 +1593,13 @@ describe('LoginPage', () => {
 
     expect(await screen.findByRole('textbox', { name: '用户名' })).toBeInTheDocument();
     expect(getStoredTenantCode()).toBe('acme');
-    expect(getAuthConfig).toHaveBeenCalledTimes(2);
+    expect(loginConfigLoader).toHaveBeenCalledTimes(2);
   });
 
   it('password login calls onLoginSuccess with LoginResp', async () => {
     const user = userEvent.setup();
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
       login: vi.fn().mockResolvedValue(loginResp),
     });
     const onLoginSuccess = vi.fn();
@@ -1602,7 +1627,7 @@ describe('LoginPage', () => {
   it('saves auth tokens after password login', async () => {
     const user = userEvent.setup();
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
       login: vi.fn().mockResolvedValue(loginResp),
     });
 
@@ -1624,7 +1649,7 @@ describe('LoginPage', () => {
   it('defaults to auto login and persists tokens in session storage when unchecked', async () => {
     const user = userEvent.setup();
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
       login: vi.fn().mockResolvedValue(loginResp),
     });
 
@@ -1653,7 +1678,7 @@ describe('LoginPage', () => {
   it('does not render inline password login errors because request errors are shown globally', async () => {
     const user = userEvent.setup();
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
       login: vi.fn().mockRejectedValue(new Error('invalid credentials')),
     });
 
@@ -1680,7 +1705,7 @@ describe('LoginPage', () => {
   it('extra badge onSuccess(response) forwards response to onLoginSuccess', async () => {
     const user = userEvent.setup();
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
     });
     const onLoginSuccess = vi.fn();
 
@@ -1723,7 +1748,7 @@ describe('LoginPage', () => {
   it('extra badge onSuccess() without response does not call onLoginSuccess', async () => {
     const user = userEvent.setup();
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
     });
     const onLoginSuccess = vi.fn();
 
@@ -1761,7 +1786,7 @@ describe('LoginPage', () => {
   it('saves auth tokens after extra badge login with token response', async () => {
     const user = userEvent.setup();
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
     });
 
     const extraResp: LoginResp = {
@@ -1801,7 +1826,7 @@ describe('LoginPage', () => {
   it('does not save auth tokens when extra badge succeeds without a response', async () => {
     const user = userEvent.setup();
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
     });
 
     renderLoginPage({
@@ -1837,7 +1862,7 @@ describe('LoginPage', () => {
     const user = userEvent.setup();
     useAuthStore.getState().clearUser();
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue(passwordOnlyConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(passwordOnlyConfig),
       login: vi.fn().mockResolvedValue(loginResp),
       getCurrentUser: vi.fn().mockResolvedValue(currentUserResp),
     });
@@ -1920,7 +1945,7 @@ describe('LoginPage', () => {
   it('directly starts GitHub redirect login with the backend authorize URL when GitHub is enabled', async () => {
     const user = userEvent.setup();
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, githubEnabled: true }),
+      loginConfigLoader: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, githubEnabled: true }),
       prepareGitHubRedirect: vi.fn().mockResolvedValue({
         loginId: 'github-login',
         state: 'github-state',
@@ -1945,7 +1970,7 @@ describe('LoginPage', () => {
     const user = userEvent.setup();
     const authService = createMockAuthService({
       unifiedCredentials: true,
-      getAuthConfig: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, githubEnabled: true, lockedTenantCode: 'acme' }),
+      loginConfigLoader: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, githubEnabled: true, lockedTenantCode: 'acme' }),
       prepareGitHubRedirect: vi.fn().mockResolvedValue({
         authorizeUrl: 'https://github.com/login/oauth/authorize', loginId: 'github-locked', pollToken: 'browser-poll',
       }),
@@ -1967,7 +1992,7 @@ describe('LoginPage', () => {
     const user = userEvent.setup();
     const authService = createMockAuthService({
       unifiedCredentials: true,
-      getAuthConfig: vi.fn().mockResolvedValue({
+      loginConfigLoader: vi.fn().mockResolvedValue({
         ...passwordOnlyConfig, oidcEnabled: true, lockedTenantCode: 'acme',
       }),
       prepareOidcRedirect: vi.fn().mockResolvedValue({
@@ -1992,7 +2017,7 @@ describe('LoginPage', () => {
     const user = userEvent.setup();
     const authService = createMockAuthService({
       unifiedCredentials: true,
-      getAuthConfig: vi.fn().mockResolvedValue({
+      loginConfigLoader: vi.fn().mockResolvedValue({
         ...passwordOnlyConfig,
         githubEnabled: true,
         enterpriseGithubEnabled: true,
@@ -2023,7 +2048,7 @@ describe('LoginPage', () => {
     const user = userEvent.setup();
     const authService = createMockAuthService({
       unifiedCredentials: true,
-      getAuthConfig: vi.fn().mockResolvedValue({
+      loginConfigLoader: vi.fn().mockResolvedValue({
         ...passwordOnlyConfig,
         enterpriseWechatWebEnabled: true,
         lockedTenantCode: 'acme',

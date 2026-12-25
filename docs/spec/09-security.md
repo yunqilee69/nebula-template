@@ -840,7 +840,6 @@ public SecurityFilterChain protectedSecurityFilterChain(HttpSecurity http,
 
 | 接口 | 说明 |
 |---|---|
-| `/api/auth/get-auth-config` | 认证配置获取 |
 | `/api/auth/login` | 登录接口 |
 | `/api/auth/register` | 注册接口 |
 | `/api/auth/refresh` | Token 刷新 |

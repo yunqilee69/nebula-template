@@ -4,7 +4,7 @@ import {
   AccountOnlyLoginError,
   BindingRequiredError,
   createLoginService,
-  createTargetedAuthConfigLoader,
+  createInitLoginConfigLoader,
   getEffectiveAuthTenantCode,
   getEnabledFormLoginMethods,
   isEmailLoginEnabled,
@@ -553,38 +553,25 @@ test('CLIENT-02: logout invalidates an in-flight login before its response can c
   assert.equal(session.get(), null);
 });
 
-test('mobile fetches auth config with a normalized explicit tenant and bypasses stale tenant headers', async () => {
-  const session = createSessionManager(createInMemoryTokenStorage());
-  const { request, calls } = fakeRequest(() => ({
-    usernameEnabled: true,
-    phoneEnabled: false,
-    lockedTenantCode: 'host-tenant',
-  }));
-  const service = createLoginService({ request, session });
-
-  const config = await service.fetchAuthConfig(' ACME ');
-  assert.deepEqual(calls[0], {
-    method: 'GET',
-    url: '/api/auth/get-auth-config',
-    headers: { 'X-Tenant-Code': 'acme' },
-    skipAuthRefresh: true,
-    skipAuthorization: true,
-    skipTenantHeader: true,
-  });
-  assert.equal(config?.usernameEnabled, true);
-  assert.equal(config?.lockedTenantCode, 'host-tenant');
-});
-
-test('mobile ignores an auth config response for an older tenant target', async () => {
-  const pending: Array<(value: { usernameEnabled: boolean; lockedTenantCode?: string }) => void> = [];
-  const loader = createTargetedAuthConfigLoader(() => new Promise((resolve) => pending.push(resolve)));
+test('mobile login config loader uses init loginConfig and ignores stale tenant responses', async () => {
+  const pending: Array<(value: { loginConfig?: { usernameEnabled: boolean; lockedTenantCode?: string } }) => void> = [];
+  const loader = createInitLoginConfigLoader(() => new Promise((resolve) => pending.push(resolve)));
 
   const first = loader.load('alpha');
   const second = loader.load('beta');
-  pending[1]!({ usernameEnabled: false });
-  assert.deepEqual(await second, { tenantCode: 'beta', config: { usernameEnabled: false } });
-  pending[0]!({ usernameEnabled: true, lockedTenantCode: 'alpha' });
+  pending[1]!({ loginConfig: { usernameEnabled: false, lockedTenantCode: 'beta' } });
+  assert.deepEqual(await second, {
+    tenantCode: 'beta',
+    config: { usernameEnabled: false, lockedTenantCode: 'beta' },
+    init: { loginConfig: { usernameEnabled: false, lockedTenantCode: 'beta' } },
+  });
+  pending[0]!({ loginConfig: { usernameEnabled: true, lockedTenantCode: 'alpha' } });
   assert.equal(await first, null);
+});
+
+test('mobile init login config loader treats missing init config as unavailable', async () => {
+  const loader = createInitLoginConfigLoader(async () => ({}));
+  assert.deepEqual(await loader.load(' ACME '), { tenantCode: 'acme', config: null, init: {} });
 });
 
 test('mobile locked auth tenant takes precedence over an editable tenant draft', () => {

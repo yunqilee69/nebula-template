@@ -108,7 +108,7 @@ C 的做法：在 `LoginServiceImpl#getAuthConfig` 中对四个门各打一条 `
 企业设置页 Alert 增加生效前提说明，并通过既有接口读取全局开关状态后实时呈现。
 
 - 前提文案固定为：微信登录需同时满足「系统设置 → 高级配置 → 通用配置 → 第三方登录（OAuth2）」中 OAuth2 总开关与微信登录开关为开启，且企业配置记录的「启用」为开启、必填项完整。
-- 全局开关状态来源：复用 `GET /api/auth/get-auth-config`（`LoginController.java:141`），读取 `oauth2Enabled` 与 `wechatEnabled`。该接口需登录态，企业设置页满足条件。
+- 全局开关状态来源：读取 `GET /api/frontend/init` 的 `loginConfig.oauth2Enabled` 与 `loginConfig.wechatEnabled`。该初始化接口按当前租户返回公开登录配置，企业设置页满足条件。
 - 若全局前提未满足，Alert 转为 `warning` 并列出未满足项；不影响页面其余功能。
 
 ### 3.3 「一条记录只对应一个渠道」的显式化
@@ -201,7 +201,7 @@ C 的做法：在 `LoginServiceImpl#getAuthConfig` 中对四个门各打一条 `
 ### 前端任务 F2：Alert 前提说明与全局状态
 
 - 输入：第 3.2 节。
-- 产出：`web/src/pages/tenant/settings/oauth-providers.tsx` Alert 改造，新增前提文案与全局开关状态展示；新增数据获取逻辑调用 `GET /api/auth/get-auth-config`。
+- 产出：`web/src/pages/tenant/settings/oauth-providers.tsx` Alert 改造，新增前提文案与全局开关状态展示；新增数据获取逻辑读取 `GET /api/frontend/init` 的 `loginConfig`。
 - 完成判据：新增 `oauth-providers.test.tsx` 用例——mock 全局开关为 `false` 时渲染出 warning 与未满足项文案；为 `true` 时不出现 warning。
 
 ### 前端任务 F3：列表「凭据状态」列与渠道标识
@@ -350,7 +350,7 @@ cd web && npm run typecheck
 | `TenantOAuth2ProviderServiceImpl.java:118-144` | `private void validateEnabledCompleteness(...)` | 保存期必填校验（含 MINI 三端点、WEB 回调与 Scope） |
 | `WechatOAuth2Controller.java:61` | `private static final String MINI_CHANNEL = "mini";` | 小写字面量（`WEB_CHANNEL = "WEB"` 在 64 行） |
 | `OAuth2MiniTenantResolverImpl.java:28-36` | `public String resolveTenantId(...)` … `listEnabledByClientId(providerId, channel, appId.trim())` | 入口到 DAO 调用，全程无归一化 |
-| `LoginController.java:141` | `public ApiResult<AuthInitResp> getAuthConfig()` | 类级 `@RequestMapping("/api/auth")` + `@GetMapping("/get-auth-config")` |
+| `FrontendServiceImpl.getInit()` | `FrontendInitDto.loginConfig` | 由认证模块生成并聚合到 `GET /api/frontend/init` |
 | `01-init-structure.sql:105-125` | `CREATE TABLE IF NOT EXISTS auth_tenant_oauth2_provider (` … `idx_tenant_oauth2_tenant` | 表结构与索引，无字段变更需求 |
 | `docs/projects/nebula/auth/configuration.md` 268-278 / 279-306 | `### 3.4 微信登录运行时开关（系统参数）` / `### 3.5 YAML 是「无企业记录时」的默认配置` | 章节起止行一致（307 行才是分隔符） |
 | `docs/projects/nebula/tenant/usage-guide.md` §5.3 | 222 行为 `### 5.3 租户设置与 OAuth` | 一致 |
@@ -450,7 +450,7 @@ mvn -pl nebula-auth/nebula-auth-oauth2-provider-wechat -am test -Dtest=WechatOAu
 
 以下任务全部属于「前端表单改造」，因不再使用页面在线配置而移出本次范围：
 
-- **F2 全局前提提示**（第 3.2 节）：企业设置页 Alert 增加「系统参数两个开关必须同时为 true」文案，并实时读取 `GET /api/auth/get-auth-config` 的 `oauth2Enabled` / `wechatEnabled` 渲染 warning 与未满足项；
+- **F2 全局前提提示**（第 3.2 节）：企业设置页 Alert 增加「系统参数两个开关必须同时为 true」文案，并实时读取 `GET /api/frontend/init` 的 `loginConfig.oauth2Enabled` / `loginConfig.wechatEnabled` 渲染 warning 与未满足项；
 - **渠道联动与表单说明**（第 3.3 节）：渠道下拉下方常驻「一个渠道一条配置」说明、选择 Provider 后的渠道联动；
 - **F4 停用二次确认**（第 3.4 节方案 C）：由「启用」改为「停用」时的二次确认弹窗与警告文案。
 

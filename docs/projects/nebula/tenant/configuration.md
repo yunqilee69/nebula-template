@@ -205,7 +205,7 @@ personBindCodeSendTimestampCache
 - **统一登录**：单实例也须配置 Redis；多实例须共用 Redis，以共享登录限流、验证码和一次性交接票据。邮箱验证码使用 `nebula.tenant.email.*`；手机号验证码需要可用的全局短信发送通道。控制台交接使用 `VITE_CONTROL_PLANE_URL`；未配置时仍可从控制台独立登录；
 - **默认租户**：`default-tenant-id` 必须与初始化 SQL 一致；启动时会校验该租户存在且为 `ACTIVE`，不一致直接启动失败；
 - **网关**：外部请求不要透传 `X-Tenant-Id`。仓库内置 Gateway 始终移除 `X-Tenant-Id`，仅为
-  `GET /api/frontend/init`、`GET /api/auth/get-auth-config`、`GET /api/auth/tenant-login-entry`
+  `GET /api/frontend/init`、`GET /api/auth/tenant-login-entry`
   保留 `X-Tenant-Code`；其他路径和方法（含品牌资源）均删除该头。确保部署实际使用这套
   精确路径策略，并验证租户子域的 Host 正确到达 Auth；
 - **反向代理**：确保 Host 正确传递，且只信任可信代理的 `Host` / `X-Forwarded-Host`；

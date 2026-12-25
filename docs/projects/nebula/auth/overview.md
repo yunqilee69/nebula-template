@@ -99,7 +99,7 @@ nebula-auth/
 - `POST /api/auth/refresh`
 - `POST /api/auth/logout`
 - `GET /api/auth/current-user`
-- `GET /api/auth/get-auth-config`
+- `GET /api/frontend/init`
 - `POST /api/auth/online-users/page`
 - `POST /api/auth/online-users/{cacheKey}/kick-out`
 

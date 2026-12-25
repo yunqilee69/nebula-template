@@ -399,7 +399,7 @@ else:
 | `allowedAlgorithms` | 可选；默认 `RS256`、`ES256`，只允许 `RS256/RS384/RS512/ES256/ES384/ES512`，拒绝 `none`、HMAC 或未登记算法 |
 | `tokenAuthMethod` | 可选，默认 `client_secret_basic`，只允许 `client_secret_basic` / `client_secret_post` |
 
-运行时系统开关为 `login.oauth2.enabled`（总开关）和 `login.oauth2.provider.oidc.enabled`（默认 `false`，由 PostgreSQL/MySQL 初始化 SQL 种子提供）。`GET /api/auth/get-auth-config` 的 `oidcEnabled` 只在真实企业上下文、总开关与 OIDC 开关同时开启、注册器存在 `oidc` provider，且该企业存在完整启用的 OIDC 配置时为 `true`；平台作用域、空上下文和缺少企业配置均为 `false`。同一布尔由 `AuthInitDto`/`AuthInitResp` 与 `/api/frontend/init` 的 `loginConfig`（`FrontendLoginConfigResp`）下发，SDK 登录配置类型同步声明该字段；它只是 Web 企业 OIDC 入口开关，不代表平台 OIDC 或匿名 Provider 发现能力。
+运行时系统开关为 `login.oauth2.enabled`（总开关）和 `login.oauth2.provider.oidc.enabled`（默认 `false`，由 PostgreSQL/MySQL 初始化 SQL 种子提供）。`GET /api/frontend/init` 响应中 `loginConfig.oidcEnabled` 只在真实企业上下文、总开关与 OIDC 开关同时开启、注册器存在 `oidc` provider，且该企业存在完整启用的 OIDC 配置时为 `true`；平台作用域、空上下文和缺少企业配置均为 `false`。该布尔由 `AuthInitDto`/`AuthInitResp` 映射到 `FrontendLoginConfigResp` 并通过 `loginConfig` 下发，SDK 登录配置类型同步声明该字段；它只是 Web 企业 OIDC 入口开关，不代表平台 OIDC 或匿名 Provider 发现能力。
 
 企业 GitHub/微信 Web 登录使用同一目标企业的 `auth_tenant_oauth2_provider` 配置（`provider_id=github`/`wechat`，`channel=WEB`）。`AuthInitDto`/`AuthInitResp` 与 `/api/frontend/init` 的 `loginConfig` 下发 `enterpriseGithubEnabled` 与 `enterpriseWechatWebEnabled`（SDK 类型同步）：仅在真实非平台企业上下文、`login.oauth2.enabled` 开启、对应 provider 系统开关与注册器可用且企业自有 `WEB` 配置完整时为 `true`；配置缺失或停用不回退平台配置，平台作用域始终为 `false`。Web 登录页按这两个布尔值展示独立的「企业 GitHub」「企业微信扫码」入口，并以 `scope=ENTERPRISE` 发起 prepare；原有平台 GitHub/微信按钮继续使用 `PLATFORM`。这两个字段只控制入口可见性，不包含任何凭据；当前只有自动化测试，真实 OAuth 提供商、隔离端到端与浏览器验收尚未完成。
 
@@ -470,7 +470,7 @@ else:
 
 说明：
 
-- `GET /api/auth/get-auth-config` 返回给前端的初始化配置，主要就是基于这些动态参数拼装出来的
+- `GET /api/frontend/init` 返回给前端的 `loginConfig` 初始化配置，主要就是基于这些动态参数拼装出来的
 - 如果这些参数缺失，登录初始化或相关登录流程会抛出参数缺失异常
 
 ---
@@ -483,7 +483,7 @@ else:
 
 框架固定放行的认证接口包括：
 
-- `/api/auth/get-auth-config`
+- `/api/frontend/init`
 - `/api/auth/login`
 - `/api/auth/wechat/mini-login`
 - `/api/auth/wechat/web/redirect/prepare`

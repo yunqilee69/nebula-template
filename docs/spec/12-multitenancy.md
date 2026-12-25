@@ -202,9 +202,9 @@ acme 页面点击“切换到 beta”
   > App/构建配置
 ```
 
-匿名企业发现只允许以下三个精确的 **GET** 路径接收受控的 `X-Tenant-Code`：
-`/api/frontend/init`、`/api/auth/get-auth-config` 和
-`/api/auth/tenant-login-entry`。`/api/frontend/init` 可一次返回租户公开品牌与登录配置；
+匿名企业发现只允许以下两个精确的 **GET** 路径接收受控的 `X-Tenant-Code`：
+`/api/frontend/init` 和 `/api/auth/tenant-login-entry`。
+`/api/frontend/init` 可一次返回租户公开品牌与登录配置（包括 `loginConfig`）；
 其他 HTTP 方法、相近路径和所有普通业务路径都必须剥离该请求头。固定品牌资源
 `/api/frontend/brand-assets/{slot}` 仍是公开匿名资源路径，但不接受企业码请求头，租户仅按可信 Host 或该资源接口既有的品牌兜底规则解析。
 上述发现路径的解析顺序为：
@@ -876,7 +876,7 @@ public final class TenantContext {
 ### 10.5 Feign / 网关
 
 - 内部传播 `X-Tenant-Id`、`X-Tenant-Code`；
-- 网关始终剥离外部 `X-Tenant-Id`，仅对 `/api/frontend/init`、`/api/auth/get-auth-config`、`/api/auth/tenant-login-entry` 的精确 GET 请求保留外部 `X-Tenant-Code`；
+- 网关始终剥离外部 `X-Tenant-Id`，仅对 `/api/frontend/init`、`/api/auth/tenant-login-entry` 的精确 GET 请求保留外部 `X-Tenant-Code`；
 - 已认证请求只从令牌取租户；
 - 匿名发现请求只允许上述受控 `X-Tenant-Code` 用于选择租户和登录方式，普通匿名请求不得携带该头；
 - 浏览器不发送 `X-Tenant-Id`。
@@ -890,7 +890,6 @@ public final class TenantContext {
 ```text
 GET  /api/frontend/init                   Host 或 X-Tenant-Code，聚合返回品牌 + 登录配置
 GET  /api/frontend/brand-assets/{slot}    固定品牌资源槽位的匿名图片响应
-GET  /api/auth/get-auth-config            X-Tenant-Code；返回登录配置
 GET  /api/auth/tenant-login-entry          X-Tenant-Code；按企业代码返回企业专属登录页绝对地址
 POST /api/auth/login                      业务密码入口（全局用户名 + 密码）
 POST /api/auth/tenant-selection/continue   租户选择继续，body: selectionTicket + tenantId（多租户模式）

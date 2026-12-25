@@ -132,7 +132,7 @@ frontend 模块当前最核心的设计，不是把所有前端配置都塞到�
 核心流程可以概括为：
 
 1. 先调用 `getFrontendConfig()` 读取平台配置
-2. 调用 `loginService.getAuthConfig()` 读取登录页配置
+2. 调用 `loginService.getAuthConfig(tenantCode)` 读取登录页配置（内部聚合逻辑；浏览器、移动端与 SDK 只访问 `/api/frontend/init`，remote 模式由前端初始化服务通过签名内部路由获取该配置）
 3. 构建默认偏好 DTO
 4. 根据默认主题编码，从内置主题列表中查找默认主题
 5. 返回组合后的初始化对象

@@ -20,7 +20,6 @@ const prepareResp: WechatWebPrepareResp = {
 
 function createAuthService(overrides: Partial<AuthService> = {}): AuthService {
   return {
-    getAuthConfig: vi.fn(),
     login: vi.fn(),
     register: vi.fn(),
     sendForgotPasswordCode: vi.fn(),

@@ -96,8 +96,8 @@ nebula:
 
 推荐流程：
 
-1. 前端先调用 `/api/auth/get-auth-config`
-2. 根据返回值决定展示用户名登录、微信登录或其他第三方登录入口
+1. 前端先调用 `/api/frontend/init`，读取响应中的 `loginConfig`
+2. 根据 `loginConfig` 决定展示用户名登录、微信登录或其他第三方登录入口
 3. 用户登录成功后拿到 `accessToken` 和 `refreshToken`
 4. 使用 `accessToken` 调用 `/api/auth/current-user`
 5. 用返回的菜单、角色和权限编码初始化前端权限状态

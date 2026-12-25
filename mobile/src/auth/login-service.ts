@@ -5,6 +5,7 @@ import {
   type BindingChallenge,
   type ContinueTenantSelectionReq,
   type EmailLoginReq,
+  type FrontendInitResp,
   type FrontendLoginConfigResp,
   type LoginReq,
   type LoginResp,
@@ -19,7 +20,7 @@ import type { RequestConfig } from '../request/types.ts';
 import { acceptInvitationForPerson } from './person-invitation-service.ts';
 
 /**
- * 登录 / 注册 / 登出 / 登录配置服务。
+ * 登录 / 注册 / 登出服务。
  *
  * <p>语义要点：
  * <ul>
@@ -27,8 +28,7 @@ import { acceptInvitationForPerson } from './person-invitation-service.ts';
  *       落盘失败（响应缺 token）视为登录失败，不留下半份会话；</li>
  *   <li>登出先尽力调用服务端 `/api/auth/logout`（使服务端失效），
  *       <b>无论成败</b>都清空本地会话——否则用户会卡在「已登出但本地还能用」的状态；</li>
- *   <li>登录页配置来自 `GET /api/auth/get-auth-config`，与 `init.loginConfig` 同构，
- *       便于 `init` 兜底后仍能拿到权威开关；</li>
+ *   <li>登录页配置与启动配置均来自 `GET /api/frontend/init` 的 `loginConfig`；</li>
  *   <li>手机号 / 邮箱验证码登录只验证全局账号已验证的个人联系方式，不自动注册。</li>
  * </ul></p>
  *
@@ -91,23 +91,29 @@ export function getEffectiveAuthTenantCode(
     || undefined;
 }
 
-/** Only the latest target-config response may update the login screen. */
-export function createTargetedAuthConfigLoader(
-  fetchConfig: (tenantCode?: string) => Promise<MobileLoginConfig | null>,
+/** Only the latest init response for a tenant target may update the login screen. */
+export function createInitLoginConfigLoader(
+  fetchInit: (tenantCode?: string) => Promise<FrontendInitResp>,
 ) {
   let generation = 0;
   return {
-    async load(tenantCode?: string): Promise<{ tenantCode?: string; config: MobileLoginConfig | null } | null> {
+    async load(tenantCode?: string): Promise<{
+      tenantCode?: string;
+      config: MobileLoginConfig | null;
+      init?: FrontendInitResp;
+    } | null> {
       const requestGeneration = ++generation;
       const normalizedTenantCode = tenantCode?.trim().toLowerCase() || undefined;
       let config: MobileLoginConfig | null;
+      let init: FrontendInitResp | undefined;
       try {
-        config = await fetchConfig(normalizedTenantCode);
+        init = await fetchInit(normalizedTenantCode);
+        config = (init.loginConfig as MobileLoginConfig | undefined) ?? null;
       } catch {
         config = null;
       }
       return requestGeneration === generation
-        ? { ...(normalizedTenantCode ? { tenantCode: normalizedTenantCode } : {}), config }
+        ? { ...(normalizedTenantCode ? { tenantCode: normalizedTenantCode } : {}), config, ...(init ? { init } : {}) }
         : null;
     },
     invalidate() {
@@ -137,8 +143,6 @@ export interface LoginService {
   register(credentials: RegisterCredentials): Promise<string>;
   /** 登出：服务端失效尽力而为，本地会话必清。 */
   logout(): Promise<void>;
-  /** 拉取权威登录开关（含验证码/OAuth2 等）。 */
-  fetchAuthConfig(tenantCode?: string): Promise<MobileLoginConfig | null>;
 }
 
 /** Safe, non-secret display information returned by a multi-tenant login. */
@@ -651,16 +655,5 @@ export function createLoginService(deps: LoginServiceDeps): LoginService {
       }
     },
 
-    fetchAuthConfig(tenantCode) {
-      const normalizedTenantCode = tenantCode?.trim().toLowerCase();
-      return deps.request<MobileLoginConfig>({
-        method: 'GET',
-        url: AUTH_ENDPOINTS.getAuthConfig,
-        ...(normalizedTenantCode ? { headers: { 'X-Tenant-Code': normalizedTenantCode } } : {}),
-        skipAuthRefresh: true,
-        skipAuthorization: true,
-        skipTenantHeader: true,
-      });
-    },
   };
 }

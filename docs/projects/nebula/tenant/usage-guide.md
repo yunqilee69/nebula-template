@@ -132,7 +132,7 @@ headers.set('X-Tenant-Code', tenantCode);
 
 已登录请求不要发送 `X-Tenant-Id`；租户由令牌决定。
 
-内置 Gateway 仅在 `GET /api/frontend/init`、`GET /api/auth/get-auth-config` 和 `GET /api/auth/tenant-login-entry` 保留 `X-Tenant-Code`，其他路径与方法均移除。匿名登录、验证码和绑定请求仍需经可信 Host 或登录目标字段解析租户；应通过实际部署入口验证，不能假定所有请求都会透传企业码头。
+内置 Gateway 仅在 `GET /api/frontend/init` 和 `GET /api/auth/tenant-login-entry` 保留 `X-Tenant-Code`，其他路径与方法均移除。匿名登录、验证码和绑定请求仍需经可信 Host 或登录目标字段解析租户；应通过实际部署入口验证，不能假定所有请求都会透传企业码头。
 
 ### 3.2 存储令牌
 
@@ -178,8 +178,7 @@ window.location.assign(url);
 ### 5.1 租户公开接口
 
 ```text
-GET  /api/frontend/init                    当前租户品牌与启动配置
-GET  /api/auth/get-auth-config             读取公开登录配置（可提供 X-Tenant-Code）
+GET  /api/frontend/init                    当前租户品牌、启动配置与 loginConfig（可提供 X-Tenant-Code）
 POST /api/auth/login                       全局用户名密码登录（可提供 tenantCode）
 POST /api/auth/send-phone-code             发送全局个人手机号验证码
 POST /api/auth/send-email-code             发送全局个人邮箱验证码

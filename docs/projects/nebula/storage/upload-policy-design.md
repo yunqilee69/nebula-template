@@ -276,11 +276,11 @@ init 响应中的实际形状：
 > **本地模式零成本**：单体（`architecture.mode=local` + `storage.mode=local`，即 omni-wms 当前形态）下这是进程内调用，与 `loginService.getAuthConfig()` 一样。
 > **远程模式**下会多一次 Feign 往返——但这与既有 `getAuthConfig()` 的处境完全相同，属于本框架聚合 init 的固有代价，不因本次改动而新增问题类别。
 
-### 5.2 前端消费方式（当前实现需要一并调整）
+### 5.2 前端消费方式
 
-现状：`web/src/api/auth.ts` 的 `authService.getAuthConfig()` 调了 `/api/frontend/init`，但**只取 `loginConfig`、丢弃其余字段**；且该调用只出现在登录页与注册页，没有全局缓存。
+当前 Web 登录页与注册页均通过 `authService.getInit()` 调用 `/api/frontend/init`，并从同一响应读取 `loginConfig` 与 `storage`；auth 配置不再有单独的公开客户端端点。后端保留 `LoginService.getAuthConfig(tenantCode)` 作为初始化聚合使用的内部服务逻辑。
 
-要让「不额外发请求」真正成立，需调整为：
+「不额外发请求」通过以下方式成立：
 
 1. `web/src/types/auth.ts` 的 `FrontendInitResp` 增加嵌套字段，键名为驼峰（§5.1.1）：
 

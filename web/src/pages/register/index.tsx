@@ -53,10 +53,10 @@ export function RegisterPage() {
     setTenantError(null);
     const tenantCode = resolveTenantHost().tenantCode ? undefined : getTenantCode();
     const authService = loginBadge.authService;
-    const request = tenantCode ? authService.getAuthConfig(tenantCode) : authService.getAuthConfig();
-    request
-      .then((resp) => {
+    authService.getInit(tenantCode)
+      .then((init) => {
         if (!cancelled) {
+          const resp = init.loginConfig ?? {};
           const target = resp.lockedTenantCode ?? tenantCode;
           setConfig(resp);
           setTargetTenantCode(target);

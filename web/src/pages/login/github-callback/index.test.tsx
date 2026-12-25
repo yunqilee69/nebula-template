@@ -31,7 +31,6 @@ vi.mock('@/utils/auth/token-session', () => ({
 function createMockAuthService(partial?: Partial<AuthService>): AuthService {
   return {
     unifiedCredentials: partial?.unifiedCredentials,
-    getAuthConfig: partial?.getAuthConfig ?? vi.fn(),
     getInit: partial?.getInit ?? vi.fn(),
     login: partial?.login ?? vi.fn(),
     acceptInvitationForPerson: partial?.acceptInvitationForPerson,

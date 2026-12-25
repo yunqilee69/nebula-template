@@ -46,14 +46,12 @@ export function TenantLoginEntryPanel({
     setLoading(true);
     setError(undefined);
     setEntryUrl(undefined);
-    let resolvedInit: Awaited<ReturnType<NonNullable<AuthService['getTenantLoginInit']>>> | undefined;
+    let resolvedInit: Awaited<ReturnType<AuthService['getInit']>> | undefined;
     let resolvedConfig: AuthInitResp | undefined;
     try {
-      resolvedInit = authService.getTenantLoginInit
-        ? await authService.getTenantLoginInit(normalizedCode)
-        : undefined;
+      resolvedInit = await authService.getInit(normalizedCode);
       if (!mounted.current || !isCurrentAuthScope()) return;
-      resolvedConfig = resolvedInit?.loginConfig ?? await authService.getAuthConfig(normalizedCode);
+      resolvedConfig = resolvedInit.loginConfig ?? {};
       if (!mounted.current || !isCurrentAuthScope()) return;
       if (authService.resolveTenantLoginEntry) {
         const entry = await authService.resolveTenantLoginEntry(normalizedCode);

@@ -9,10 +9,16 @@ import type { AuthInitResp } from '@/types/auth';
 import { clearTenantCode } from '@/utils/tenant/tenant-host';
 import { RegisterPage } from './index';
 
-function createMockAuthService(partial?: Partial<AuthService>): AuthService {
+type LegacyRegisterAuthServiceOverrides = Partial<AuthService> & {
+  loginConfigLoader?: (tenantCode?: string) => Promise<AuthInitResp>;
+};
+
+function createMockAuthService(partial?: LegacyRegisterAuthServiceOverrides): AuthService {
+  const legacyConfigLoader = partial?.loginConfigLoader;
   return {
-    getAuthConfig: partial?.getAuthConfig ?? vi.fn(),
-    getInit: partial?.getInit ?? vi.fn(),
+    getInit: partial?.getInit ?? vi.fn(async (tenantCode?: string) => ({
+      loginConfig: legacyConfigLoader ? await legacyConfigLoader(tenantCode) : defaultConfig,
+    })),
     login: partial?.login ?? vi.fn(),
     continueTenantSelection: partial?.continueTenantSelection ?? vi.fn(),
     sendPersonPhoneCode: partial?.sendPersonPhoneCode ?? vi.fn(),
@@ -72,7 +78,7 @@ describe('RegisterPage', () => {
     const sendPersonPhoneCode = vi.fn().mockResolvedValue(undefined);
     const sendPersonEmailCode = vi.fn().mockResolvedValue(undefined);
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue(defaultConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(defaultConfig),
       register,
       sendPersonPhoneCode,
       sendPersonEmailCode,
@@ -123,7 +129,7 @@ describe('RegisterPage', () => {
     const user = userEvent.setup();
     const register = vi.fn().mockResolvedValue('user-1');
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue({
+      loginConfigLoader: vi.fn().mockResolvedValue({
         ...defaultConfig,
         tenantEnabled: true,
         lockedTenantCode: 'acme',
@@ -150,7 +156,7 @@ describe('RegisterPage', () => {
 
   it('shows alert when usernameRegisterAllowed is false', async () => {
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue({
+      loginConfigLoader: vi.fn().mockResolvedValue({
         ...defaultConfig,
         usernameRegisterAllowed: false,
       }),
@@ -180,7 +186,7 @@ describe('RegisterPage', () => {
 
   it('shows alert if config loading fails', async () => {
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockRejectedValue(new Error('Stack trace: internal host leaked')),
+      loginConfigLoader: vi.fn().mockRejectedValue(new Error('Stack trace: internal host leaked')),
     });
 
     renderRegisterPage({ authService });
@@ -196,12 +202,12 @@ describe('RegisterPage', () => {
     const user = userEvent.setup();
     const register = vi.fn().mockResolvedValue('member-1');
     const sendPersonEmailCode = vi.fn().mockResolvedValue(undefined);
-    const getAuthConfig = vi.fn()
+    const loginConfigLoader = vi.fn()
       .mockResolvedValueOnce({ ...defaultConfig, tenantEnabled: true })
       .mockResolvedValueOnce({ ...defaultConfig, tenantEnabled: true });
 
     try {
-      renderRegisterPage({ authService: createMockAuthService({ getAuthConfig, register, sendPersonEmailCode }) });
+      renderRegisterPage({ authService: createMockAuthService({ loginConfigLoader, register, sendPersonEmailCode }) });
 
       const tenantCodeInput = await screen.findByLabelText('企业代码');
       expect(screen.queryByLabelText('全局用户名')).not.toBeInTheDocument();
@@ -209,7 +215,7 @@ describe('RegisterPage', () => {
       await user.click(screen.getByRole('button', { name: '进入企业' }));
 
       expect(await screen.findByLabelText('全局用户名')).toBeInTheDocument();
-      expect(getAuthConfig).toHaveBeenLastCalledWith('acme');
+      expect(loginConfigLoader).toHaveBeenLastCalledWith('acme');
       await user.type(screen.getByLabelText('全局用户名'), 'alice');
       await user.type(screen.getByLabelText('全局显示名称'), 'Alice');
       await user.type(screen.getByLabelText('全局密码'), 'person-secret');
@@ -228,8 +234,8 @@ describe('RegisterPage', () => {
   });
 
   it('does not ask for a different tenant code when the tenant is disabled', async () => {
-    const getAuthConfig = vi.fn().mockRejectedValue(new NebulaBusinessError('auth.19003', '租户已停用'));
-    renderRegisterPage({ authService: createMockAuthService({ getAuthConfig }) });
+    const loginConfigLoader = vi.fn().mockRejectedValue(new NebulaBusinessError('auth.19003', '租户已停用'));
+    renderRegisterPage({ authService: createMockAuthService({ loginConfigLoader }) });
 
     expect(await screen.findByText('加载认证配置失败')).toBeInTheDocument();
     expect(screen.queryByLabelText('企业代码')).not.toBeInTheDocument();
@@ -238,7 +244,7 @@ describe('RegisterPage', () => {
   it('validates global password confirmation mismatch', async () => {
     const user = userEvent.setup();
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue(defaultConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(defaultConfig),
     });
 
     renderRegisterPage({ authService });
@@ -261,7 +267,7 @@ describe('RegisterPage', () => {
   it('calls authService.register with global credentials and onRegisterSuccess after success', async () => {
     const user = userEvent.setup();
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue(defaultConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(defaultConfig),
       register: vi.fn().mockResolvedValue(undefined),
     });
     const onRegisterSuccess = vi.fn();
@@ -292,7 +298,7 @@ describe('RegisterPage', () => {
   it('requires the global display name in addition to the username and password', async () => {
     const user = userEvent.setup();
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue({
+      loginConfigLoader: vi.fn().mockResolvedValue({
         ...defaultConfig,
         usernamePasswordMinLength: 6,
       }),
@@ -313,7 +319,7 @@ describe('RegisterPage', () => {
 
   it('renders login link pointing to loginPath', async () => {
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue(defaultConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(defaultConfig),
     });
 
     renderRegisterPage({ authService });
@@ -330,7 +336,7 @@ describe('RegisterPage', () => {
   it('navigates back to login after successful registration when no custom callback redirects', async () => {
     const user = userEvent.setup();
     const authService = createMockAuthService({
-      getAuthConfig: vi.fn().mockResolvedValue(defaultConfig),
+      loginConfigLoader: vi.fn().mockResolvedValue(defaultConfig),
       register: vi.fn().mockResolvedValue(undefined),
     });
 

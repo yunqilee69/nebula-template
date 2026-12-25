@@ -85,7 +85,6 @@ function renderLayoutWithoutRightContent(initialPath = '/') {
 
 function createMockAuthService(partial?: Partial<AuthService>): AuthService {
   return {
-    getAuthConfig: partial?.getAuthConfig ?? vi.fn(),
     getInit: partial?.getInit ?? vi.fn(),
     login: partial?.login ?? vi.fn(),
     register: partial?.register ?? vi.fn(),

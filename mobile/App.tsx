@@ -32,7 +32,7 @@ import {
   AccountOnlyLoginError,
   BindingRequiredError,
   createLoginService,
-  createTargetedAuthConfigLoader,
+  createInitLoginConfigLoader,
   getEffectiveAuthTenantCode,
   isUsernameRegisterAllowed,
   shouldShowTenantCodeInput,
@@ -211,33 +211,30 @@ export default function App() {
   const accountCredentialLeaseRef = useRef<ReturnType<typeof createAccountOnlyInvitationFlow> | null>(null);
   const lockedTenantCodeRef = useRef<string | undefined>(undefined);
   const bootGeneration = useRef(0);
-  const authConfigLoader = useMemo(
-    () => createTargetedAuthConfigLoader((target) => loginService.fetchAuthConfig(target)),
+  const initLoginConfigLoader = useMemo(
+    () => createInitLoginConfigLoader((target) => request.request<FrontendInitResp>({
+      method: 'GET',
+      url: FRONTEND_ENDPOINTS.init,
+      params: {
+        platform: appConfig.platform,
+        ...(appConfig.channel ? { channel: appConfig.channel } : {}),
+      },
+      ...(target ? { headers: { 'X-Tenant-Code': target } } : {}),
+      skipTenantHeader: true,
+    })),
     [],
   );
   const initI18nGeneration = useRef(0);
 
-  /** 保留 init 的语言初始化，同时从权威 auth-config 接口按业务目标取登录开关。 */
+  /** 登录开关和语言配置都从同一次 frontend init 响应读取。 */
   const fetchLoginConfig = useCallback(async (target?: string) => {
     const generation = ++initI18nGeneration.current;
-    const configRequest = authConfigLoader.load(target);
-    try {
-      const init = await request.request<FrontendInitResp>({
-        method: 'GET',
-        url: FRONTEND_ENDPOINTS.init,
-        params: {
-          platform: appConfig.platform,
-          ...(appConfig.channel ? { channel: appConfig.channel } : {}),
-        },
-      });
-      if (generation === initI18nGeneration.current) {
-        await applyInitI18n(init).catch(() => undefined);
-      }
-    } catch {
-      // Auth config remains authoritative and can still succeed when init is tenant-gated.
+    const loaded = await initLoginConfigLoader.load(target);
+    if (loaded?.init && generation === initI18nGeneration.current) {
+      await applyInitI18n(loaded.init).catch(() => undefined);
     }
-    return configRequest;
-  }, [authConfigLoader]);
+    return loaded;
+  }, [initLoginConfigLoader]);
 
   const updateTenantCode = useCallback((value: string) => {
     if (lockedTenantCodeRef.current) return;

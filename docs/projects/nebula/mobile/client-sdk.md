@@ -58,7 +58,7 @@ export const CLIENT_TYPES: readonly ClientType[] = [/* 全部合法取值 */];
 | `ANONYMOUS_ENDPOINTS` | 匿名白名单端点列表 |
 | `isAnonymousEndpoint(url)` | 判断路径是否属于匿名白名单（精确匹配，忽略查询串） |
 
-匿名白名单包含登录、刷新、注册、忘记密码、`get-auth-config`、`init` 与版本检查——这些端点**不带 `Authorization`**。
+匿名白名单包含登录、刷新、注册、忘记密码、`init` 与版本检查——这些端点**不带 `Authorization`**；登录配置统一从 `init.loginConfig` 读取。
 
 ## 5. Token 会话规则（`token-session.ts`）
 

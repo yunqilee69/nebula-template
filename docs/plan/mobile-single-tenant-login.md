@@ -40,7 +40,7 @@
 | --- | --- | --- |
 | `nebula-auth/nebula-auth-core/src/main/java/cn/cloudomni/nebula/auth/service/impl/LoginServiceImpl.java` | 第 813 行 | `dto.setTenantEnabled(tenantProperties.isEnabled())`：`getAuthConfig()` 恒定写入 `AuthInitDto.tenantEnabled`。这是全后端**唯一**的赋值源，值直接取自部署开关 `nebula.tenant.enabled`，不按 Web / Mobile 或任何客户端做分支。 |
 | `nebula-auth/nebula-auth-api/src/main/java/cn/cloudomni/nebula/auth/model/dto/AuthInitDto.java` | 第 11–12 行 | `@Schema(description = "是否启用多租户模式；启用后额外提供独立的平台账号登录方式")` + `private Boolean tenantEnabled;` |
-| `nebula-auth/nebula-auth-local/src/main/java/cn/cloudomni/nebula/auth/model/resp/AuthInitResp.java` | 第 11–12 行 | 同上 `@Schema` 描述与 `Boolean tenantEnabled`，由 `GET /api/auth/get-auth-config` 暴露。 |
+| `nebula-auth/nebula-auth-local/src/main/java/cn/cloudomni/nebula/auth/model/resp/AuthInitResp.java` | 第 11–12 行 | 同上 `@Schema` 描述与 `Boolean tenantEnabled`，映射到 `GET /api/frontend/init` 的 `loginConfig` 字段。 |
 | `nebula-frontend/nebula-frontend-local/src/main/java/cn/cloudomni/nebula/frontend/model/resp/FrontendLoginConfigResp.java` | 第 13–14 行 | 同上 `@Schema` 描述与 `Boolean tenantEnabled`，由 `GET /api/frontend/init` 的 `loginConfig` 暴露（Web 与 Mobile 同源）。 |
 | 生成式转换器 `FrontendLocalConverterImpl`（`target/generated-sources`） | 第 352 行 | `frontendLoginConfigResp.setTenantEnabled(authInitDto.getTenantEnabled())` 已透传，无字段丢失。 |
 | `nebula-auth/nebula-auth-core/src/main/java/cn/cloudomni/nebula/auth/service/impl/TenantBrandingServiceImpl.java` | 第 24–34 行 | `tenantProperties.isEnabled()` 关闭、或 `TenantContext` 无租户、或租户不存在时返回 `null`。**说明**：`init.tenant` 缺失 ≠ 单租户，多租户首启同样缺失，不能拿它当隐藏依据。 |

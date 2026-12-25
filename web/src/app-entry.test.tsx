@@ -127,8 +127,6 @@ describe('app entry wiring', () => {
                   githubEnabled: false,
                 },
               };
-            case '/api/auth/get-auth-config':
-              return { usernameEnabled: true, tenantEnabled: false };
             case '/api/auth/login':
               return {
                 flowStatus: 'SESSION',

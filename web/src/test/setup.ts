@@ -3,6 +3,14 @@ import { configure } from '@testing-library/react';
 
 configure({ asyncUtilTimeout: 10000 });
 
+const NativeRequest = globalThis.Request;
+globalThis.Request = class extends NativeRequest {
+  constructor(input: RequestInfo | URL, init?: RequestInit) {
+    // React Router's jsdom AbortController signal is from a different realm than Node's Request.
+    super(input, { ...init, signal: undefined });
+  }
+};
+
 const localStorageItems = new Map<string, string>();
 Object.defineProperty(window, 'localStorage', {
   configurable: true,

@@ -39,7 +39,7 @@ import {
 import { useI18n } from '../i18n/use-i18n.ts';
 
 export interface LoginScreenProps {
-  /** 登录开关（get-auth-config 或 init 兜底）。 */
+  /** 登录开关，由 frontend init 响应提供。 */
   loginConfig?: FrontendLoginConfigResp | null;
   configLoading?: boolean;
   /** 用户名密码登录。 */
