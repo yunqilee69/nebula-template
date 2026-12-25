@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS auth_tenant (
 
 CREATE TABLE IF NOT EXISTS auth_tenant_domain (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     domain VARCHAR(255) NOT NULL COMMENT '租户子域名（小写）',
     primary_domain TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否主域名',
     status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE' COMMENT '状态：ACTIVE/DISABLED',
@@ -95,7 +95,7 @@ CREATE TABLE IF NOT EXISTS auth_person (
 CREATE TABLE IF NOT EXISTS auth_person_user (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
     person_id CHAR(32) NOT NULL COMMENT '平台账号ID',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     user_id CHAR(32) NOT NULL COMMENT '租户用户ID',
     link_status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE' COMMENT '关联状态：PENDING/ACTIVE/REVOKED',
     link_source VARCHAR(20) NOT NULL COMMENT '关联来源：INVITE/FIRST_LOGIN/BIND_EXISTING/ADMIN/OAUTH2/CLAIM/TENANT_BOOTSTRAP',
@@ -129,7 +129,7 @@ CREATE TABLE IF NOT EXISTS auth_oauth2_provider (
 
 CREATE TABLE IF NOT EXISTS auth_tenant_oauth2_provider (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     provider_id CHAR(32) NOT NULL COMMENT '提供商ID',
     channel VARCHAR(20) NOT NULL COMMENT '渠道：WEB/MINI/APP',
     enabled TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
@@ -153,7 +153,7 @@ CREATE TABLE IF NOT EXISTS auth_tenant_oauth2_provider (
 
 CREATE TABLE IF NOT EXISTS auth_tenant_invitation (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     email VARCHAR(100) COMMENT '受邀邮箱',
     phone VARCHAR(32) COMMENT '受邀手机号',
     role_id CHAR(32) COMMENT '预分配角色ID',
@@ -214,9 +214,9 @@ CREATE TABLE IF NOT EXISTS auth_tenant_template_apply (
 
 CREATE TABLE IF NOT EXISTS auth_external_identity (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    namespace_type VARCHAR(32) COLLATE utf8mb4_0900_bin NOT NULL CHECK (namespace_type <> '') COMMENT '命名空间类型',
-    namespace_id VARCHAR(255) COLLATE utf8mb4_0900_bin NOT NULL CHECK (namespace_id <> '') COMMENT '命名空间标识',
-    external_subject VARCHAR(255) COLLATE utf8mb4_0900_bin NOT NULL CHECK (external_subject <> '') COMMENT '外部主体',
+    namespace_type VARCHAR(32) COLLATE utf8mb4_0900_bin NOT NULL COMMENT '命名空间类型' CHECK (namespace_type <> ''),
+    namespace_id VARCHAR(255) COLLATE utf8mb4_0900_bin NOT NULL COMMENT '命名空间标识' CHECK (namespace_id <> ''),
+    external_subject VARCHAR(255) COLLATE utf8mb4_0900_bin NOT NULL COMMENT '外部主体' CHECK (external_subject <> ''),
     person_id CHAR(32) NOT NULL COMMENT '关联全局账号',
     revoked_at DATETIME DEFAULT NULL COMMENT '撤销时间；撤销时保留身份键和关联账号',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -229,7 +229,7 @@ CREATE TABLE IF NOT EXISTS auth_external_identity (
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS auth_user (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     employee_no VARCHAR(50) COMMENT '工号，租户内唯一',
     nickname VARCHAR(50) COMMENT '昵称',
     avatar VARCHAR(500) COMMENT '头像URL',
@@ -252,7 +252,7 @@ CREATE TABLE IF NOT EXISTS auth_user (
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS auth_role (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     code VARCHAR(50) NOT NULL COMMENT '角色编码，唯一',
     name VARCHAR(50) NOT NULL COMMENT '角色名称',
     description VARCHAR(200) COMMENT '描述',
@@ -270,7 +270,7 @@ CREATE TABLE IF NOT EXISTS auth_role (
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS auth_org (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     name VARCHAR(100) NOT NULL COMMENT '组织名称',
     parent_id CHAR(32) COMMENT '父组织ID，NULL为根节点',
     path VARCHAR(500) COMMENT '层级路径',
@@ -288,7 +288,7 @@ CREATE TABLE IF NOT EXISTS auth_org (
 
 CREATE TABLE IF NOT EXISTS auth_user_org (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     user_id CHAR(32) NOT NULL COMMENT '用户ID',
     org_id CHAR(32) NOT NULL COMMENT '组织ID',
     is_main_org TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否主组织：0否 1是',
@@ -306,7 +306,7 @@ CREATE TABLE IF NOT EXISTS auth_user_org (
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS auth_user_role (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     user_id CHAR(32) NOT NULL COMMENT '用户ID',
     role_id CHAR(32) NOT NULL COMMENT '角色ID',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -318,27 +318,27 @@ CREATE TABLE IF NOT EXISTS auth_user_role (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户-角色关联表';
 
 CREATE TABLE IF NOT EXISTS auth_recipient_scheme (
-    id CHAR(32) NOT NULL,
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
-    scheme_name VARCHAR(100) NOT NULL,
-    remark VARCHAR(255),
-    is_enabled TINYINT(1) NOT NULL DEFAULT 1,
-    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    id CHAR(32) NOT NULL COMMENT '主键',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
+    scheme_name VARCHAR(100) NOT NULL COMMENT '选人方案名称',
+    remark VARCHAR(255) COMMENT '备注',
+    is_enabled TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_recipient_scheme_name (tenant_id, scheme_name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='选人方案表';
 
 CREATE TABLE IF NOT EXISTS auth_recipient_scheme_rule (
-    id CHAR(32) NOT NULL,
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
-    scheme_id CHAR(32) NOT NULL,
-    rule_type VARCHAR(16) NOT NULL,
-    rule_id CHAR(32) NOT NULL,
-    is_include_descendants TINYINT(1),
-    sort INT NOT NULL DEFAULT 0,
-    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    id CHAR(32) NOT NULL COMMENT '主键',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
+    scheme_id CHAR(32) NOT NULL COMMENT '选人方案ID',
+    rule_type VARCHAR(16) NOT NULL COMMENT '规则类型：USER/ROLE/ORG',
+    rule_id CHAR(32) NOT NULL COMMENT '规则对象ID',
+    is_include_descendants TINYINT(1) COMMENT '组织规则是否包含所有下级组织',
+    sort INT NOT NULL DEFAULT 0 COMMENT '排序号，值越小越靠前',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
     KEY idx_recipient_scheme_rule_scheme (tenant_id, scheme_id, sort, id),
     KEY idx_recipient_scheme_rule_source (tenant_id, rule_type, rule_id)
@@ -350,7 +350,7 @@ CREATE TABLE IF NOT EXISTS auth_recipient_scheme_rule (
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS auth_menu (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     name VARCHAR(100) NOT NULL COMMENT '菜单名称',
     i18n_key VARCHAR(150) COMMENT '前端词条 key，如 layout.menu.userManagement；为空时前端用 name 渲染',
     parent_id CHAR(32) COMMENT '父菜单ID，NULL为根节点',
@@ -377,7 +377,7 @@ CREATE TABLE IF NOT EXISTS auth_menu (
 
 CREATE TABLE IF NOT EXISTS auth_button (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     menu_id CHAR(32) NOT NULL COMMENT '所属菜单ID',
     code VARCHAR(100) NOT NULL COMMENT '按钮编码，租户内唯一',
     name VARCHAR(100) NOT NULL COMMENT '按钮名称',
@@ -395,7 +395,7 @@ CREATE TABLE IF NOT EXISTS auth_button (
 
 CREATE TABLE IF NOT EXISTS auth_api (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     code VARCHAR(100) NOT NULL COMMENT '接口权限编码，租户内唯一',
     name VARCHAR(100) NOT NULL COMMENT '接口权限名称',
     module VARCHAR(50) COMMENT '所属模块编码，取值来自字典 param_module',
@@ -416,7 +416,7 @@ CREATE TABLE IF NOT EXISTS auth_api (
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS auth_permission (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     subject_type VARCHAR(20) NOT NULL COMMENT '主体类型：USER/ROLE/ORG',
     subject_id CHAR(32) NOT NULL COMMENT '主体ID',
     resource_type VARCHAR(20) NOT NULL COMMENT '资源类型：MENU/BUTTON/API',
@@ -434,7 +434,7 @@ CREATE TABLE IF NOT EXISTS auth_permission (
 
 CREATE TABLE IF NOT EXISTS auth_data_scope (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     subject_type VARCHAR(20) NOT NULL COMMENT '主体类型：USER/ROLE/ORG',
     subject_id CHAR(32) NOT NULL COMMENT '主体ID',
     resource_type VARCHAR(50) NOT NULL COMMENT '业务资源类型：ORDER/CUSTOMER/CONTRACT等',
@@ -455,11 +455,11 @@ CREATE TABLE IF NOT EXISTS auth_data_scope (
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS auth_oauth2_account (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
-    provider_config_id CHAR(32) NOT NULL CHECK (provider_config_id <> '') COMMENT '租户 OAuth2 配置 ID',
-    namespace_type VARCHAR(32) COLLATE utf8mb4_0900_bin NOT NULL CHECK (namespace_type <> '') COMMENT '外部身份命名空间类型',
-    namespace_id VARCHAR(255) COLLATE utf8mb4_0900_bin NOT NULL CHECK (namespace_id <> '') COMMENT 'appId/issuer/可信来源',
-    external_subject VARCHAR(255) COLLATE utf8mb4_0900_bin NOT NULL CHECK (external_subject <> '') COMMENT 'openid/sub/GitHub user id，按原值精确比较',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
+    provider_config_id CHAR(32) NOT NULL COMMENT '租户 OAuth2 配置 ID' CHECK (provider_config_id <> ''),
+    namespace_type VARCHAR(32) COLLATE utf8mb4_0900_bin NOT NULL COMMENT '外部身份命名空间类型' CHECK (namespace_type <> ''),
+    namespace_id VARCHAR(255) COLLATE utf8mb4_0900_bin NOT NULL COMMENT 'appId/issuer/可信来源' CHECK (namespace_id <> ''),
+    external_subject VARCHAR(255) COLLATE utf8mb4_0900_bin NOT NULL COMMENT 'openid/sub/GitHub user id，按原值精确比较' CHECK (external_subject <> ''),
     user_id CHAR(32) NOT NULL COMMENT '用户ID',
     provider_id VARCHAR(50) NOT NULL COMMENT '提供商ID',
     provider_user_id VARCHAR(100) COMMENT '旧版提供商用户ID，新绑定仅写 external_subject',
@@ -480,7 +480,7 @@ CREATE TABLE IF NOT EXISTS auth_oauth2_account (
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS sys_dict_type (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     code VARCHAR(100) NOT NULL COMMENT '字典编码，唯一',
     name VARCHAR(100) NOT NULL COMMENT '字典名称',
     remark VARCHAR(255) COMMENT '备注',
@@ -495,7 +495,7 @@ CREATE TABLE IF NOT EXISTS sys_dict_type (
 
 CREATE TABLE IF NOT EXISTS sys_dict_item (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     dict_code VARCHAR(100) NOT NULL COMMENT '所属字典编码',
     name VARCHAR(100) NOT NULL COMMENT '字典项名称',
     parent_id CHAR(32) COMMENT '父级字典项ID',
@@ -523,7 +523,7 @@ CREATE TABLE IF NOT EXISTS sys_dict_item (
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS frontend_user_preference (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     user_id CHAR(32) NOT NULL COMMENT '用户ID',
     locale_tag VARCHAR(32) COMMENT '语言标签',
     theme_code VARCHAR(64) COMMENT '预设主题编码',
@@ -556,7 +556,7 @@ CREATE TABLE IF NOT EXISTS frontend_app_release (
 -- 国际化消息覆写表：只存"差异"，基线词条随 jar 走；scope 分流前端界面文案与后端错误消息两条通道。
 CREATE TABLE IF NOT EXISTS sys_i18n_message (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     scope VARCHAR(20) NOT NULL COMMENT '作用域：FRONTEND-前端界面文案 / BACKEND-后端错误消息',
     message_key VARCHAR(150) NOT NULL COMMENT '消息Key：BACKEND 如 auth.10004；FRONTEND 如 layout.headerUser.logout',
     locale VARCHAR(20) NOT NULL COMMENT '语言标签，如 zh-CN',
@@ -577,7 +577,7 @@ CREATE TABLE IF NOT EXISTS sys_i18n_message (
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS sys_notify_template (
     id VARCHAR(64) NOT NULL COMMENT '主键',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     template_code VARCHAR(100) NOT NULL COMMENT '模板编码',
     template_name VARCHAR(100) NOT NULL COMMENT '模板名称',
     remark VARCHAR(500) COMMENT '备注',
@@ -595,7 +595,7 @@ CREATE TABLE IF NOT EXISTS sys_notify_template (
 
 CREATE TABLE IF NOT EXISTS sys_notify_template_field (
     id VARCHAR(64) NOT NULL COMMENT '主键',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     template_id VARCHAR(64) NOT NULL COMMENT '通知模板ID',
     field_code VARCHAR(100) NOT NULL COMMENT '字段编码',
     field_name VARCHAR(100) NOT NULL COMMENT '字段名称',
@@ -613,7 +613,7 @@ CREATE TABLE IF NOT EXISTS sys_notify_template_field (
 
 CREATE TABLE IF NOT EXISTS sys_notify_template_variant (
     id VARCHAR(64) NOT NULL COMMENT '主键',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     template_id VARCHAR(64) NOT NULL COMMENT '通知模板ID',
     channel_type VARCHAR(32) NOT NULL COMMENT '渠道类型',
     subject_template VARCHAR(255) COMMENT '标题模板',
@@ -635,7 +635,7 @@ CREATE TABLE IF NOT EXISTS sys_notify_template_variant (
 
 CREATE TABLE IF NOT EXISTS sys_notify_channel_target (
     id VARCHAR(64) NOT NULL COMMENT '主键',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     target_name VARCHAR(100) NOT NULL COMMENT '目标名称',
     channel_type VARCHAR(32) NOT NULL COMMENT '渠道类型',
     endpoint_url VARCHAR(1000) NOT NULL COMMENT '投递端点地址',
@@ -651,26 +651,26 @@ CREATE TABLE IF NOT EXISTS sys_notify_channel_target (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='通知渠道目标表';
 
 CREATE TABLE IF NOT EXISTS sys_notify_delivery_target (
-    id VARCHAR(64) NOT NULL,
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
-    target_name VARCHAR(128) NOT NULL,
-    remark VARCHAR(500),
-    recipient_scheme_id VARCHAR(64),
-    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    id VARCHAR(64) NOT NULL COMMENT '主键',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
+    target_name VARCHAR(128) NOT NULL COMMENT '通知投递目标名称',
+    remark VARCHAR(500) COMMENT '备注',
+    recipient_scheme_id VARCHAR(64) COMMENT '选人方案ID',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_notify_delivery_target_tenant_id (tenant_id, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='通知投递目标表';
 
 CREATE TABLE IF NOT EXISTS sys_notify_delivery_target_item (
-    id VARCHAR(64) NOT NULL,
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
-    delivery_target_id VARCHAR(64) NOT NULL,
+    id VARCHAR(64) NOT NULL COMMENT '主键',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
+    delivery_target_id VARCHAR(64) NOT NULL COMMENT '通知投递目标ID',
     item_type VARCHAR(32) NOT NULL COMMENT 'USER_CHANNEL/ADDITIONAL_EMAIL/WEBHOOK_TARGET',
-    item_value VARCHAR(255) NOT NULL,
-    sort_order INT NOT NULL DEFAULT 0,
-    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    item_value VARCHAR(255) NOT NULL COMMENT '目标值',
+    sort_order INT NOT NULL DEFAULT 0 COMMENT '排序号',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
     KEY idx_notify_delivery_target_item_parent (tenant_id, delivery_target_id, sort_order, id),
     KEY idx_notify_delivery_target_item_value (tenant_id, item_type, item_value),
@@ -679,15 +679,15 @@ CREATE TABLE IF NOT EXISTS sys_notify_delivery_target_item (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='通知投递目标明细表';
 
 CREATE TABLE IF NOT EXISTS sys_notify_dispatch (
-    id CHAR(32) NOT NULL,
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
-    template_code VARCHAR(100),
-    record_count INT NOT NULL,
-    success_count INT NOT NULL DEFAULT 0,
-    failed_count INT NOT NULL DEFAULT 0,
-    suppressed_count INT NOT NULL DEFAULT 0,
-    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    id CHAR(32) NOT NULL COMMENT '主键',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
+    template_code VARCHAR(100) COMMENT '模板编码',
+    record_count INT NOT NULL COMMENT '本批次通知记录总数',
+    success_count INT NOT NULL DEFAULT 0 COMMENT '成功投递数',
+    failed_count INT NOT NULL DEFAULT 0 COMMENT '投递失败数',
+    suppressed_count INT NOT NULL DEFAULT 0 COMMENT '被用户偏好抑制数',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
     KEY idx_notify_dispatch_create_time (tenant_id, create_time, id),
     KEY idx_notify_dispatch_template_time (tenant_id, template_code, create_time, id)
@@ -695,7 +695,7 @@ CREATE TABLE IF NOT EXISTS sys_notify_dispatch (
 
 CREATE TABLE IF NOT EXISTS sys_notify_record (
     id VARCHAR(64) NOT NULL COMMENT '主键',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     dispatch_id CHAR(32) DEFAULT NULL COMMENT '投递批次ID；历史记录可为空',
     channel_type VARCHAR(32) NOT NULL COMMENT '渠道类型',
     template_code VARCHAR(100) COMMENT '模板编码',
@@ -731,7 +731,7 @@ CREATE TABLE IF NOT EXISTS sys_notify_record (
 -- code 是模板、发送记录与用户偏好共同引用的键，创建后不可修改；is_builtin=1 的内置类别不可删除。
 CREATE TABLE IF NOT EXISTS sys_notify_category (
     id VARCHAR(64) NOT NULL COMMENT '主键',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     code VARCHAR(32) NOT NULL COMMENT '类别编码，唯一且创建后不可修改',
     name VARCHAR(50) NOT NULL COMMENT '类别名称',
     description VARCHAR(200) DEFAULT NULL COMMENT '类别说明，用于设置页展示',
@@ -752,7 +752,7 @@ CREATE TABLE IF NOT EXISTS sys_notify_category (
 
 CREATE TABLE IF NOT EXISTS sys_site_message (
     id VARCHAR(64) NOT NULL COMMENT '主键',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     record_id VARCHAR(64) NOT NULL COMMENT '通知记录ID',
     category_code VARCHAR(32) NOT NULL DEFAULT 'DEFAULT' COMMENT '通知类别 code，随发送记录冗余',
     receiver_user_id VARCHAR(64) NOT NULL COMMENT '接收用户ID',
@@ -772,7 +772,7 @@ CREATE TABLE IF NOT EXISTS sys_site_message (
 
 CREATE TABLE IF NOT EXISTS sys_announcement (
     id VARCHAR(64) NOT NULL COMMENT '主键',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     title VARCHAR(255) NOT NULL COMMENT '标题',
     content TEXT NOT NULL COMMENT '内容',
     status TINYINT(1) NOT NULL DEFAULT 0 COMMENT '状态',
@@ -794,7 +794,7 @@ CREATE TABLE IF NOT EXISTS sys_announcement (
 
 CREATE TABLE IF NOT EXISTS sys_announcement_target (
     id VARCHAR(64) NOT NULL COMMENT '主键',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     announcement_id VARCHAR(64) NOT NULL COMMENT '公告ID',
     target_type VARCHAR(20) NOT NULL COMMENT '目标类型',
     target_value VARCHAR(64) NOT NULL COMMENT '目标值',
@@ -807,7 +807,7 @@ CREATE TABLE IF NOT EXISTS sys_announcement_target (
 
 CREATE TABLE IF NOT EXISTS sys_announcement_read_record (
     id VARCHAR(64) NOT NULL COMMENT '主键',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     announcement_id VARCHAR(64) NOT NULL COMMENT '公告ID',
     user_id VARCHAR(64) NOT NULL COMMENT '用户ID',
     read_time DATETIME NOT NULL COMMENT '已读时间',
@@ -821,7 +821,7 @@ CREATE TABLE IF NOT EXISTS sys_announcement_read_record (
 
 CREATE TABLE IF NOT EXISTS sys_notify_user_preference (
     id VARCHAR(64) NOT NULL COMMENT '主键',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     user_id VARCHAR(64) NOT NULL COMMENT '用户ID',
     category_code VARCHAR(32) NOT NULL COMMENT '通知类别 code',
     channel VARCHAR(32) NOT NULL COMMENT '渠道：SITE/EMAIL/PUSH',
@@ -839,7 +839,7 @@ CREATE TABLE IF NOT EXISTS sys_notify_user_preference (
 -- push_token 是可定位到设备的个人数据：注销时清空，日志中不得完整打印。
 CREATE TABLE IF NOT EXISTS sys_notify_push_device (
     id VARCHAR(64) NOT NULL COMMENT '主键',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     user_id VARCHAR(64) NOT NULL COMMENT '所属用户ID，来自登录态，不接受客户端传入',
     device_id VARCHAR(128) NOT NULL COMMENT '客户端生成的稳定设备标识，全局唯一',
     platform VARCHAR(16) NOT NULL COMMENT '平台：IOS/ANDROID/OHOS',
@@ -865,7 +865,7 @@ CREATE TABLE IF NOT EXISTS sys_notify_push_device (
 -- 排障要能回答"是哪台设备、哪个厂商、什么原因失败的"。刻意不落 push_token。
 CREATE TABLE IF NOT EXISTS sys_notify_push_record_detail (
     id VARCHAR(64) NOT NULL COMMENT '主键',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     record_id VARCHAR(64) NOT NULL COMMENT '关联 sys_notify_record.id（channel_type=PUSH）',
     device_id VARCHAR(128) NOT NULL COMMENT '设备标识',
     user_id VARCHAR(64) DEFAULT NULL COMMENT '设备所属用户ID',
@@ -887,7 +887,7 @@ CREATE TABLE IF NOT EXISTS sys_notify_push_record_detail (
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS sys_param (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     param_key VARCHAR(150) NOT NULL COMMENT '参数键，唯一',
     param_name VARCHAR(100) NOT NULL COMMENT '参数名称',
     description VARCHAR(500) COMMENT '参数描述',
@@ -929,7 +929,7 @@ CREATE TABLE IF NOT EXISTS sys_param_history (
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS scheduler_job (
     id VARCHAR(64) NOT NULL COMMENT '主键',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     job_code VARCHAR(128) NOT NULL COMMENT '任务编码，唯一',
     job_name VARCHAR(128) NOT NULL COMMENT '任务名称',
     description VARCHAR(512) COMMENT '任务描述',
@@ -952,7 +952,7 @@ CREATE TABLE IF NOT EXISTS scheduler_job (
 -- 租户级任务参数覆盖（任务定义在 scheduler_job 的 tenant_id='0' 行）
 CREATE TABLE IF NOT EXISTS scheduler_job_param (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID；0 表示平台默认',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID；0 表示平台默认' CHECK (tenant_id <> ''),
     job_code VARCHAR(128) NOT NULL COMMENT '任务编码',
     param_json LONGTEXT NOT NULL COMMENT '该租户的任务参数 JSON',
     param_version INT NOT NULL DEFAULT 1 COMMENT '参数版本，每次保存 +1',
@@ -965,7 +965,7 @@ CREATE TABLE IF NOT EXISTS scheduler_job_param (
 
 CREATE TABLE IF NOT EXISTS scheduler_job_run (
     id VARCHAR(64) NOT NULL COMMENT '主键',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     request_id VARCHAR(64) NOT NULL COMMENT '运行请求唯一标识，唯一',
     job_code VARCHAR(128) NOT NULL COMMENT '任务编码',
     trigger_source VARCHAR(32) COMMENT '触发来源：SCHEDULED/MANUAL/RETRY',
@@ -1001,7 +1001,7 @@ CREATE TABLE IF NOT EXISTS scheduler_job_run (
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS auth_login_record (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     person_id CHAR(32) DEFAULT NULL COMMENT '平台账号ID（平台侧登录时记录）',
     user_id CHAR(32) DEFAULT NULL COMMENT '用户ID；登录账号不存在等场景为空',
     login_account VARCHAR(100) NOT NULL COMMENT '登录账号（用户名/手机/邮箱/OAuth2标识）',
@@ -1030,7 +1030,7 @@ CREATE TABLE IF NOT EXISTS auth_login_record (
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS audit_record (
     id VARCHAR(64) NOT NULL COMMENT '主键',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     operator_id VARCHAR(64) DEFAULT NULL COMMENT '操作人ID',
     operator_name VARCHAR(128) DEFAULT NULL COMMENT '操作人名称',
     person_id CHAR(32) DEFAULT NULL COMMENT '平台账号ID',
@@ -1061,7 +1061,7 @@ CREATE TABLE IF NOT EXISTS audit_record (
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS event_outbox (
     id CHAR(32) NOT NULL COMMENT 'Outbox行主键',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     event_id VARCHAR(64) NOT NULL COMMENT '事件实例唯一标识',
     event_type VARCHAR(128) NOT NULL COMMENT '业务事件类型',
     module VARCHAR(64) NOT NULL COMMENT '事件所属模块编码',
@@ -1093,7 +1093,7 @@ CREATE TABLE IF NOT EXISTS event_outbox (
 
 CREATE TABLE IF NOT EXISTS event_consume_record (
     id CHAR(32) NOT NULL COMMENT '消费记录主键',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     consumer_name VARCHAR(128) NOT NULL COMMENT '消费者名称',
     event_id VARCHAR(64) NOT NULL COMMENT '事件ID',
     idempotency_key VARCHAR(128) NOT NULL COMMENT '消费幂等键',
@@ -1115,7 +1115,7 @@ CREATE TABLE IF NOT EXISTS event_consume_record (
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS storage_upload_task (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     task_mode VARCHAR(20) NOT NULL COMMENT '上传模式',
     file_name VARCHAR(255) NOT NULL COMMENT '文件名',
     file_extension VARCHAR(50) DEFAULT NULL COMMENT '文件扩展名',
@@ -1142,7 +1142,7 @@ CREATE TABLE IF NOT EXISTS storage_upload_task (
 
 CREATE TABLE IF NOT EXISTS storage_quota_usage (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     used_bytes BIGINT NOT NULL DEFAULT 0 COMMENT '正式文件占用',
     reserved_bytes BIGINT NOT NULL DEFAULT 0 COMMENT '预留字节（临时上传不预留，固定为 0）',
     is_limited TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用配额上限校验',
@@ -1155,7 +1155,7 @@ CREATE TABLE IF NOT EXISTS storage_quota_usage (
 
 CREATE TABLE IF NOT EXISTS storage_upload_part (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     task_id CHAR(32) NOT NULL COMMENT '上传任务ID',
     part_number INT NOT NULL COMMENT '分片序号',
     part_hash VARCHAR(64) DEFAULT NULL COMMENT '分片哈希',
@@ -1171,7 +1171,7 @@ CREATE TABLE IF NOT EXISTS storage_upload_part (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='存储上传分片表';
 
 CREATE TABLE IF NOT EXISTS storage_content_lock (
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     file_hash CHAR(64) NOT NULL COMMENT '规范化内容SHA-256',
     file_size BIGINT NOT NULL COMMENT '规范化内容字节数',
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
@@ -1179,7 +1179,7 @@ CREATE TABLE IF NOT EXISTS storage_content_lock (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='内容寻址协调锁';
 
 CREATE TABLE IF NOT EXISTS storage_content_cleanup (
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     storage_key_hash CHAR(64) NOT NULL COMMENT '对象键SHA-256',
     storage_key VARCHAR(500) NOT NULL COMMENT '对象键',
     file_hash CHAR(64) NOT NULL COMMENT '规范化内容SHA-256',
@@ -1198,7 +1198,7 @@ CREATE TABLE IF NOT EXISTS storage_content_cleanup (
 
 CREATE TABLE IF NOT EXISTS storage_file (
     id CHAR(32) NOT NULL COMMENT '主键，UUID v7',
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     file_name VARCHAR(255) NOT NULL COMMENT '文件名',
     file_extension VARCHAR(50) DEFAULT NULL COMMENT '文件扩展名',
     file_mime_type VARCHAR(100) DEFAULT NULL COMMENT 'MIME类型',
@@ -1223,7 +1223,7 @@ CREATE TABLE IF NOT EXISTS storage_file (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='正式文件表';
 
 CREATE TABLE IF NOT EXISTS storage_content (
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
     storage_key VARCHAR(500) NOT NULL COMMENT '存储Key',
     content LONGBLOB NOT NULL COMMENT '文件内容',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -1236,41 +1236,41 @@ CREATE TABLE IF NOT EXISTS storage_content (
 -- Source: channel/16-channel-foundation-mysql.sql
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS sys_channel_integration (
-    id CHAR(32) NOT NULL,
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
-    platform VARCHAR(32) NOT NULL,
-    transport_mode VARCHAR(32) NOT NULL,
-    display_name VARCHAR(150) NOT NULL,
-    credential_ref VARCHAR(500),
-    enabled TINYINT(1) NOT NULL DEFAULT 0,
-    desired_state VARCHAR(20) NOT NULL DEFAULT 'STOPPED',
-    runtime_state VARCHAR(20) NOT NULL DEFAULT 'STOPPED',
-    owner_instance VARCHAR(150),
-    lease_until DATETIME,
-    connection_epoch BIGINT NOT NULL DEFAULT 0,
-    heartbeat_time DATETIME,
-    config_json TEXT,
-    safe_error_code VARCHAR(80),
-    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    id CHAR(32) NOT NULL COMMENT '主键',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
+    platform VARCHAR(32) NOT NULL COMMENT '渠道平台',
+    transport_mode VARCHAR(32) NOT NULL COMMENT '传输模式',
+    display_name VARCHAR(150) NOT NULL COMMENT '展示名称',
+    credential_ref VARCHAR(500) COMMENT '凭据引用，不存储明文凭据',
+    enabled TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否启用',
+    desired_state VARCHAR(20) NOT NULL DEFAULT 'STOPPED' COMMENT '期望运行状态',
+    runtime_state VARCHAR(20) NOT NULL DEFAULT 'STOPPED' COMMENT '当前运行状态',
+    owner_instance VARCHAR(150) COMMENT '持有连接的服务实例标识',
+    lease_until DATETIME COMMENT '连接租约到期时间',
+    connection_epoch BIGINT NOT NULL DEFAULT 0 COMMENT '连接代次',
+    heartbeat_time DATETIME COMMENT '最近心跳时间',
+    config_json TEXT COMMENT '渠道扩展配置 JSON',
+    safe_error_code VARCHAR(80) COMMENT '可安全对外暴露的错误编码',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_channel_integration_tenant_id (tenant_id, id),
     KEY idx_channel_integration_tenant_enabled (tenant_id, enabled, platform, transport_mode)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='渠道集成';
 
 CREATE TABLE IF NOT EXISTS sys_channel_endpoint (
-    id CHAR(32) NOT NULL,
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
-    integration_id CHAR(32) NOT NULL,
-    endpoint_type VARCHAR(32) NOT NULL,
-    provider_endpoint_id VARCHAR(255),
-    conversation_type VARCHAR(32),
-    display_name VARCHAR(150) NOT NULL,
-    endpoint_cipher TEXT,
-    config_json TEXT,
-    enabled TINYINT(1) NOT NULL DEFAULT 1,
-    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    id CHAR(32) NOT NULL COMMENT '主键',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
+    integration_id CHAR(32) NOT NULL COMMENT '渠道集成ID',
+    endpoint_type VARCHAR(32) NOT NULL COMMENT '端点类型',
+    provider_endpoint_id VARCHAR(255) COMMENT '渠道平台侧端点标识',
+    conversation_type VARCHAR(32) COMMENT '会话类型',
+    display_name VARCHAR(150) NOT NULL COMMENT '展示名称',
+    endpoint_cipher TEXT COMMENT '端点凭据密文',
+    config_json TEXT COMMENT '渠道扩展配置 JSON',
+    enabled TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_channel_endpoint_tenant_id (tenant_id, id),
     UNIQUE KEY uk_channel_endpoint_provider (tenant_id, integration_id, provider_endpoint_id),
@@ -1278,15 +1278,15 @@ CREATE TABLE IF NOT EXISTS sys_channel_endpoint (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='渠道端点';
 
 CREATE TABLE IF NOT EXISTS sys_channel_provider_credential (
-    id CHAR(32) NOT NULL,
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
-    integration_id CHAR(32) NOT NULL,
-    endpoint_id CHAR(32) NOT NULL,
-    provider VARCHAR(32) NOT NULL,
-    credential_name VARCHAR(64) NOT NULL,
-    secret_cipher TEXT NOT NULL,
-    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    id CHAR(32) NOT NULL COMMENT '主键',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
+    integration_id CHAR(32) NOT NULL COMMENT '渠道集成ID',
+    endpoint_id CHAR(32) NOT NULL COMMENT '渠道端点ID',
+    provider VARCHAR(32) NOT NULL COMMENT '凭据所属平台或提供方',
+    credential_name VARCHAR(64) NOT NULL COMMENT '凭据名称',
+    secret_cipher TEXT NOT NULL COMMENT '凭据密文',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_channel_provider_credential_scope
         (tenant_id, integration_id, endpoint_id, provider, credential_name),
@@ -1294,20 +1294,20 @@ CREATE TABLE IF NOT EXISTS sys_channel_provider_credential (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='渠道 provider 加密凭据';
 
 CREATE TABLE IF NOT EXISTS sys_channel_message (
-    id CHAR(32) NOT NULL,
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
-    integration_id CHAR(32) NOT NULL,
-    endpoint_id CHAR(32),
-    direction VARCHAR(16) NOT NULL,
-    message_type VARCHAR(32) NOT NULL,
-    schema_version INT NOT NULL,
-    payload_json MEDIUMTEXT NOT NULL,
-    provider_message_id VARCHAR(255),
-    delivery_id VARCHAR(64),
-    status VARCHAR(32) NOT NULL,
-    trace_id VARCHAR(128),
-    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    id CHAR(32) NOT NULL COMMENT '主键',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
+    integration_id CHAR(32) NOT NULL COMMENT '渠道集成ID',
+    endpoint_id CHAR(32) COMMENT '渠道端点ID',
+    direction VARCHAR(16) NOT NULL COMMENT '消息方向：INBOUND/OUTBOUND',
+    message_type VARCHAR(32) NOT NULL COMMENT '消息类型',
+    schema_version INT NOT NULL COMMENT '消息结构版本',
+    payload_json MEDIUMTEXT NOT NULL COMMENT '消息载荷 JSON',
+    provider_message_id VARCHAR(255) COMMENT '渠道平台侧消息标识',
+    delivery_id VARCHAR(64) COMMENT '投递任务标识',
+    status VARCHAR(32) NOT NULL COMMENT '消息状态',
+    trace_id VARCHAR(128) COMMENT '分布式链路追踪标识',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_channel_message_tenant_id (tenant_id, id),
     KEY idx_channel_message_endpoint_time (tenant_id, endpoint_id, create_time),
@@ -1317,23 +1317,23 @@ CREATE TABLE IF NOT EXISTS sys_channel_message (
 
 -- Authoritative message attachment relation; Storage source bindings never replace these rows.
 CREATE TABLE IF NOT EXISTS sys_channel_message_attachment (
-    id CHAR(32) NOT NULL,
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
-    message_id CHAR(32) NOT NULL,
-    file_id CHAR(32) NOT NULL,
-    direction VARCHAR(16) NOT NULL,
-    kind VARCHAR(32) NOT NULL,
-    role VARCHAR(64),
-    ordinal INT NOT NULL CHECK (ordinal >= 0),
-    file_name_snapshot VARCHAR(512),
-    mime_type_snapshot VARCHAR(255),
-    file_size_snapshot BIGINT NOT NULL,
-    file_extension_snapshot VARCHAR(64),
-    provider_media_reference VARCHAR(255),
-    transfer_status VARCHAR(32) NOT NULL,
-    metadata_json TEXT,
-    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    id CHAR(32) NOT NULL COMMENT '主键',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
+    message_id CHAR(32) NOT NULL COMMENT '渠道消息ID',
+    file_id CHAR(32) NOT NULL COMMENT '关联的存储文件ID',
+    direction VARCHAR(16) NOT NULL COMMENT '消息方向：INBOUND/OUTBOUND',
+    kind VARCHAR(32) NOT NULL COMMENT '附件类型',
+    role VARCHAR(64) COMMENT '附件业务角色',
+    ordinal INT NOT NULL COMMENT '附件顺序，从0开始' CHECK (ordinal >= 0),
+    file_name_snapshot VARCHAR(512) COMMENT '附件文件名快照',
+    mime_type_snapshot VARCHAR(255) COMMENT '附件 MIME 类型快照',
+    file_size_snapshot BIGINT NOT NULL COMMENT '附件文件大小快照，单位字节',
+    file_extension_snapshot VARCHAR(64) COMMENT '附件扩展名快照',
+    provider_media_reference VARCHAR(255) COMMENT '渠道平台媒体引用',
+    transfer_status VARCHAR(32) NOT NULL COMMENT '附件传输状态',
+    metadata_json TEXT COMMENT '附件扩展元数据 JSON',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_channel_attachment_message_ordinal (tenant_id, message_id, ordinal),
     UNIQUE KEY uk_channel_attachment_message_file (tenant_id, message_id, file_id),
@@ -1342,40 +1342,40 @@ CREATE TABLE IF NOT EXISTS sys_channel_message_attachment (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='渠道消息附件关系';
 
 CREATE TABLE IF NOT EXISTS sys_channel_inbound_event (
-    id CHAR(32) NOT NULL,
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
-    integration_id CHAR(32) NOT NULL,
-    provider_event_id VARCHAR(255),
-    provider_message_id VARCHAR(255),
-    dedup_key VARCHAR(255) NOT NULL,
-    raw_payload_ref VARCHAR(500),
-    status VARCHAR(32) NOT NULL,
-    retry_count INT NOT NULL DEFAULT 0,
-    lease_owner VARCHAR(64),
-    lease_until DATETIME,
-    received_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    processed_time DATETIME,
-    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    id CHAR(32) NOT NULL COMMENT '主键',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
+    integration_id CHAR(32) NOT NULL COMMENT '渠道集成ID',
+    provider_event_id VARCHAR(255) COMMENT '渠道平台侧事件标识',
+    provider_message_id VARCHAR(255) COMMENT '渠道平台侧消息标识',
+    dedup_key VARCHAR(255) NOT NULL COMMENT '事件去重键',
+    raw_payload_ref VARCHAR(500) COMMENT '原始事件载荷存储引用',
+    status VARCHAR(32) NOT NULL COMMENT '事件处理状态',
+    retry_count INT NOT NULL DEFAULT 0 COMMENT '已重试次数',
+    lease_owner VARCHAR(64) COMMENT '当前处理租约持有者',
+    lease_until DATETIME COMMENT '处理租约到期时间',
+    received_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '事件接收时间',
+    processed_time DATETIME COMMENT '事件处理完成时间',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_channel_inbound_dedup (tenant_id, integration_id, dedup_key),
     KEY idx_channel_inbound_status (tenant_id, integration_id, status, lease_until, received_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='渠道入站事件';
 
 CREATE TABLE IF NOT EXISTS sys_channel_delivery_attempt (
-    id CHAR(32) NOT NULL,
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
-    delivery_id VARCHAR(64) NOT NULL,
-    integration_id CHAR(32) NOT NULL,
-    endpoint_id CHAR(32) NOT NULL,
-    attempt_number INT NOT NULL,
-    status VARCHAR(32) NOT NULL,
-    provider_message_id VARCHAR(255),
-    safe_error_code VARCHAR(80),
-    retryable TINYINT(1) NOT NULL DEFAULT 0,
-    attempt_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    id CHAR(32) NOT NULL COMMENT '主键',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
+    delivery_id VARCHAR(64) NOT NULL COMMENT '投递任务标识',
+    integration_id CHAR(32) NOT NULL COMMENT '渠道集成ID',
+    endpoint_id CHAR(32) NOT NULL COMMENT '渠道端点ID',
+    attempt_number INT NOT NULL COMMENT '投递尝试序号',
+    status VARCHAR(32) NOT NULL COMMENT '投递状态',
+    provider_message_id VARCHAR(255) COMMENT '渠道平台侧消息标识',
+    safe_error_code VARCHAR(80) COMMENT '可安全对外暴露的错误编码',
+    retryable TINYINT(1) NOT NULL DEFAULT 0 COMMENT '失败后是否允许重试',
+    attempt_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '本次投递尝试时间',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_channel_delivery_attempt_number (tenant_id, delivery_id, attempt_number),
     KEY idx_channel_delivery_endpoint_time (tenant_id, endpoint_id, attempt_time),
@@ -1383,18 +1383,18 @@ CREATE TABLE IF NOT EXISTS sys_channel_delivery_attempt (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='渠道投递尝试';
 
 CREATE TABLE IF NOT EXISTS sys_channel_outbox (
-    id CHAR(32) NOT NULL,
-    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
-    delivery_id VARCHAR(64) NOT NULL,
-    integration_id CHAR(32) NOT NULL,
-    endpoint_id CHAR(32) NOT NULL,
-    message_id CHAR(32) NOT NULL,
-    status VARCHAR(32) NOT NULL,
-    attempt_count INT NOT NULL DEFAULT 0,
-    next_attempt_time DATETIME,
-    completed_time DATETIME,
-    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    id CHAR(32) NOT NULL COMMENT '主键',
+    tenant_id CHAR(32) NOT NULL COMMENT '租户ID' CHECK (tenant_id <> ''),
+    delivery_id VARCHAR(64) NOT NULL COMMENT '投递任务标识',
+    integration_id CHAR(32) NOT NULL COMMENT '渠道集成ID',
+    endpoint_id CHAR(32) NOT NULL COMMENT '渠道端点ID',
+    message_id CHAR(32) NOT NULL COMMENT '渠道消息ID',
+    status VARCHAR(32) NOT NULL COMMENT '投递状态',
+    attempt_count INT NOT NULL DEFAULT 0 COMMENT '已尝试次数',
+    next_attempt_time DATETIME COMMENT '下次允许尝试时间',
+    completed_time DATETIME COMMENT '投递完成时间',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_channel_outbox_delivery (tenant_id, delivery_id),
     KEY idx_channel_outbox_ready (tenant_id, status, next_attempt_time)
