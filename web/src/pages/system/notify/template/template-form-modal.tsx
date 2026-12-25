@@ -4,6 +4,7 @@ import type { FormInstance } from 'antd';
 import { DictLabel } from '@/components/dict-select';
 import type { NotifyCategoryOption } from '../notify-category-options';
 import type { NotifyMessageSchemaDto, NotifySchemaFieldDto } from '@/types/notify';
+import type { NotifyDeliveryTarget } from '@/services/notify-delivery-target';
 import type { NotifyTemplateFormState, NotifyTemplateFormValues } from './template-page-helpers';
 import { ALL_CHANNEL_TYPES, CANONICAL_ATTACHMENT_FIELD, NOTIFY_CHANNEL_TYPE, canonicalPayloadFromFields, createDefaultVariants, isCanonicalAttachmentFileId, isSupportedCanonicalSchemaField, isValidTemplateFieldCode } from './template-page-helpers';
 import { BuiltinVariableHelp, TemplateUsageGuide, WeComWebhookHelp, FeishuWebhookHelp, DingTalkWebhookHelp } from './template-variable-panel';
@@ -15,6 +16,7 @@ interface TemplateFormModalProps {
   readonly submitting: boolean;
   readonly detailLoading: boolean;
   readonly categoryOptions: readonly NotifyCategoryOption[];
+  readonly deliveryTargets?: readonly NotifyDeliveryTarget[];
   /** Schemas are server-owned and may be scoped to a selected tenant target. */
   readonly schemasByChannel?: Readonly<Record<string, readonly NotifyMessageSchemaDto[]>>;
   readonly schemaLoading?: boolean;
@@ -89,6 +91,7 @@ export function TemplateFormModal({
   submitting,
   detailLoading,
   categoryOptions,
+  deliveryTargets = [],
   schemasByChannel = {},
   schemaLoading = false,
   schemaErrors = [],
@@ -135,6 +138,9 @@ export function TemplateFormModal({
             extra="决定用户能否在消息设置里按类别关闭这类通知；不选则归入「其他通知」"
           >
             <Select allowClear placeholder="请选择通知类别" options={[...categoryOptions]} />
+          </Form.Item>
+          <Form.Item name="deliveryTargetId" label="默认投递目标" extra="发送时可选择此目标；留空则由发送面板提供接收对象。">
+            <Select allowClear showSearch={{ optionFilterProp: 'label' }} placeholder="不设置默认目标" options={deliveryTargets.map((target) => ({ value: target.id, label: target.name }))} />
           </Form.Item>
         </div>
 

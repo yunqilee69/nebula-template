@@ -126,6 +126,7 @@ export interface NotifyTemplateFormValues {
   readonly templateName: string;
   readonly remark?: string;
   readonly categoryCode?: string;
+  readonly deliveryTargetId?: string;
   readonly fields?: readonly NotifyTemplateFieldReq[];
   readonly variants: readonly UpdateNotifyTemplateVariantReq[];
 }
@@ -226,17 +227,20 @@ export function toNotifyTemplateFormValues(
     })),
     ...(detail.remark ? { remark: detail.remark } : {}),
     ...(detail.categoryCode ? { categoryCode: detail.categoryCode } : {}),
+    ...(detail.deliveryTargetId ? { deliveryTargetId: detail.deliveryTargetId } : {}),
   };
 }
 
 function optionalTemplateFields(
   values: NotifyTemplateFormValues,
-): Pick<CreateNotifyTemplateReq, 'remark' | 'categoryCode'> {
+): Pick<CreateNotifyTemplateReq, 'remark' | 'categoryCode' | 'deliveryTargetId'> {
   const remark = normalizeOptionalText(values.remark);
   const categoryCode = normalizeOptionalText(values.categoryCode);
+  const deliveryTargetId = normalizeOptionalText(values.deliveryTargetId);
   return {
     ...(remark ? { remark } : {}),
     ...(categoryCode ? { categoryCode } : {}),
+    ...(deliveryTargetId ? { deliveryTargetId } : {}),
   };
 }
 

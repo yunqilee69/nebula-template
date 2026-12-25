@@ -272,6 +272,36 @@ COMMENT ON COLUMN auth_tenant_invitation.expires_at IS '过期时间';
 COMMENT ON COLUMN auth_tenant_invitation.accepted_at IS '接受时间';
 COMMENT ON COLUMN auth_tenant_invitation.create_time IS '创建时间';
 COMMENT ON COLUMN auth_tenant_invitation.update_time IS '更新时间';
+
+CREATE TABLE IF NOT EXISTS auth_recipient_scheme (
+    id CHAR(32) PRIMARY KEY,
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
+    scheme_name VARCHAR(100) NOT NULL,
+    remark VARCHAR(255),
+    is_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_recipient_scheme_name ON auth_recipient_scheme (tenant_id, scheme_name);
+COMMENT ON TABLE auth_recipient_scheme IS '选人方案表';
+
+CREATE TABLE IF NOT EXISTS auth_recipient_scheme_rule (
+    id CHAR(32) PRIMARY KEY,
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
+    scheme_id CHAR(32) NOT NULL,
+    rule_type VARCHAR(16) NOT NULL,
+    rule_id CHAR(32) NOT NULL,
+    is_include_descendants BOOLEAN,
+    sort INT NOT NULL DEFAULT 0,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_recipient_scheme_rule_scheme ON auth_recipient_scheme_rule (tenant_id, scheme_id, sort, id);
+CREATE INDEX IF NOT EXISTS idx_recipient_scheme_rule_source ON auth_recipient_scheme_rule (tenant_id, rule_type, rule_id);
+COMMENT ON TABLE auth_recipient_scheme_rule IS '选人方案规则表';
+
 CREATE TABLE IF NOT EXISTS auth_user (
     id CHAR(32) PRIMARY KEY,
     tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
@@ -865,6 +895,7 @@ CREATE TABLE IF NOT EXISTS sys_notify_template (
     remark VARCHAR(500),
     category_code VARCHAR(32),
     platform_template_id VARCHAR(64),
+    delivery_target_id VARCHAR(64),
     create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -872,6 +903,7 @@ CREATE TABLE IF NOT EXISTS sys_notify_template (
 CREATE UNIQUE INDEX IF NOT EXISTS uk_notify_template_code ON sys_notify_template (tenant_id, template_code);
 CREATE UNIQUE INDEX IF NOT EXISTS uk_notify_template_platform ON sys_notify_template (tenant_id, platform_template_id) WHERE platform_template_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_notify_template_category ON sys_notify_template (tenant_id, category_code);
+CREATE INDEX IF NOT EXISTS idx_notify_template_delivery_target ON sys_notify_template (tenant_id, delivery_target_id);
 
 COMMENT ON TABLE sys_notify_template IS '通知模板表';
 COMMENT ON COLUMN sys_notify_template.id IS '主键';
@@ -879,6 +911,7 @@ COMMENT ON COLUMN sys_notify_template.template_code IS '模板编码';
 COMMENT ON COLUMN sys_notify_template.template_name IS '模板名称';
 COMMENT ON COLUMN sys_notify_template.remark IS '备注';
 COMMENT ON COLUMN sys_notify_template.category_code IS '通知类别 code：SECURITY/TODO/BUSINESS/ANNOUNCEMENT/DEFAULT，空值归入 DEFAULT';
+COMMENT ON COLUMN sys_notify_template.delivery_target_id IS '投递目标ID';
 COMMENT ON COLUMN sys_notify_template.create_time IS '创建时间';
 COMMENT ON COLUMN sys_notify_template.update_time IS '更新时间';
 
@@ -982,9 +1015,58 @@ COMMENT ON COLUMN sys_notify_channel_target.update_time IS '更新时间';
 
 
 COMMENT ON COLUMN sys_notify_channel_target.tenant_id IS '租户ID';
+
+CREATE TABLE IF NOT EXISTS sys_notify_delivery_target (
+    id VARCHAR(64) PRIMARY KEY,
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
+    target_name VARCHAR(128) NOT NULL,
+    remark VARCHAR(500),
+    recipient_scheme_id VARCHAR(64),
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_notify_delivery_target_tenant_id UNIQUE (tenant_id, id)
+);
+
+COMMENT ON TABLE sys_notify_delivery_target IS '通知投递目标表';
+
+CREATE TABLE IF NOT EXISTS sys_notify_delivery_target_item (
+    id VARCHAR(64) PRIMARY KEY,
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
+    delivery_target_id VARCHAR(64) NOT NULL,
+    item_type VARCHAR(32) NOT NULL,
+    item_value VARCHAR(255) NOT NULL,
+    sort_order INT NOT NULL DEFAULT 0,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_notify_delivery_target_item_parent FOREIGN KEY (tenant_id, delivery_target_id)
+        REFERENCES sys_notify_delivery_target (tenant_id, id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_notify_delivery_target_item_parent ON sys_notify_delivery_target_item (tenant_id, delivery_target_id, sort_order, id);
+CREATE INDEX IF NOT EXISTS idx_notify_delivery_target_item_value ON sys_notify_delivery_target_item (tenant_id, item_type, item_value);
+COMMENT ON TABLE sys_notify_delivery_target_item IS '通知投递目标明细表';
+COMMENT ON COLUMN sys_notify_delivery_target_item.item_type IS 'USER_CHANNEL/ADDITIONAL_EMAIL/WEBHOOK_TARGET';
+
+CREATE TABLE IF NOT EXISTS sys_notify_dispatch (
+    id CHAR(32) PRIMARY KEY,
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
+    template_code VARCHAR(100),
+    record_count INT NOT NULL,
+    success_count INT NOT NULL DEFAULT 0,
+    failed_count INT NOT NULL DEFAULT 0,
+    suppressed_count INT NOT NULL DEFAULT 0,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_notify_dispatch_create_time ON sys_notify_dispatch (tenant_id, create_time, id);
+CREATE INDEX IF NOT EXISTS idx_notify_dispatch_template_time ON sys_notify_dispatch (tenant_id, template_code, create_time, id);
+COMMENT ON TABLE sys_notify_dispatch IS '通知投递批次表';
+
 CREATE TABLE IF NOT EXISTS sys_notify_record (
     id VARCHAR(64) PRIMARY KEY,
     tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
+    dispatch_id CHAR(32),
     channel_type VARCHAR(32) NOT NULL,
     template_code VARCHAR(100),
     template_variant_id VARCHAR(64),
@@ -1013,9 +1095,11 @@ CREATE INDEX IF NOT EXISTS idx_notify_record_receiver_user ON sys_notify_record 
 CREATE INDEX IF NOT EXISTS idx_notify_record_status ON sys_notify_record (tenant_id, send_status);
 CREATE INDEX IF NOT EXISTS idx_notify_record_receiver ON sys_notify_record (tenant_id, receiver);
 CREATE INDEX IF NOT EXISTS idx_notify_record_create_time ON sys_notify_record (tenant_id, create_time);
+CREATE INDEX IF NOT EXISTS idx_notify_record_dispatch ON sys_notify_record (tenant_id, dispatch_id, create_time, id);
 
 COMMENT ON TABLE sys_notify_record IS '通知发送记录表';
 COMMENT ON COLUMN sys_notify_record.id IS '主键';
+COMMENT ON COLUMN sys_notify_record.dispatch_id IS '投递批次ID；历史记录可为空';
 COMMENT ON COLUMN sys_notify_record.channel_type IS '渠道类型';
 COMMENT ON COLUMN sys_notify_record.template_code IS '模板编码';
 COMMENT ON COLUMN sys_notify_record.template_variant_id IS '模板渠道变体ID';

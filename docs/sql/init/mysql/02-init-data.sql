@@ -362,6 +362,27 @@ INSERT INTO auth_menu (
         NOW(),
         NOW()
     ),
+    -- 选人方案
+    (
+        '0196dbe0a6f17000a000000000000036', @default_tenant_id,
+        '选人方案',
+        '0196dbe0a6f17000a000000000000003',
+        '/system/operation/recipient-scheme',
+        17,
+        'AUTH_RECIPIENT_SCHEME',
+        'TeamOutlined',
+        'RecipientSchemeManagementPage',
+        'MENU',
+        1,
+        0,
+        NULL,
+        1,
+        1,
+        NULL,
+        '内建选人方案管理菜单',
+        NOW(),
+        NOW()
+    ),
     -- 通知管理 (二级菜单组)
     (
         '0196dbe0a6f17000a000000000000020', @default_tenant_id,
@@ -464,6 +485,27 @@ INSERT INTO auth_menu (
         1,
         NULL,
         'Built-in notify channel target management menu',
+        NOW(),
+        NOW()
+    ),
+    -- 投递目标
+    (
+        '0196dbe0a6f17000a000000000000037', @default_tenant_id,
+        '投递目标',
+        '0196dbe0a6f17000a000000000000020',
+        '/system/notify/delivery-target',
+        24,
+        'NOTIFY_DELIVERY_TARGET',
+        'SendOutlined',
+        'DeliveryTargetManagementPage',
+        'MENU',
+        1,
+        0,
+        NULL,
+        1,
+        1,
+        NULL,
+        '内建通知投递目标管理菜单',
         NOW(),
         NOW()
     ),
@@ -920,6 +962,12 @@ INSERT INTO auth_button (
     ('0196dbe0a6f17000a000000000000224', @default_tenant_id, '0196dbe0a6f17000a000000000000010', 'AUTH_DATA_SCOPE_DELETE', '删除数据范围', 'delete', 6, 1, NOW(), NOW()),
     ('0196dbe0a6f17000a000000000000225', @default_tenant_id, '0196dbe0a6f17000a000000000000027', 'AUTH_ONLINE_USER_KICK_OUT', '踢出在线用户', 'kick-out', 1, 1, NOW(), NOW()),
     ('0196dbe0a6f17000a000000000000226', @default_tenant_id, '0196dbe0a6f17000a000000000000027', 'AUTH_ONLINE_USER_KICK_OUT_ALL', '踢出用户全部会话', 'kick-out-all', 2, 1, NOW(), NOW()),
+    ('0196dbe0a6f17000a000000000000271', @default_tenant_id, '0196dbe0a6f17000a000000000000036', 'AUTH_RECIPIENT_SCHEME_VIEW', '查看选人方案', 'query', 1, 1, NOW(), NOW()),
+    ('0196dbe0a6f17000a000000000000272', @default_tenant_id, '0196dbe0a6f17000a000000000000036', 'AUTH_RECIPIENT_SCHEME_MANAGE', '管理选人方案', 'edit', 2, 1, NOW(), NOW()),
+    ('0196dbe0a6f17000a000000000000273', @default_tenant_id, '0196dbe0a6f17000a000000000000037', 'NOTIFY_DELIVERY_TARGET_CREATE', '新增投递目标', 'add', 1, 1, NOW(), NOW()),
+    ('0196dbe0a6f17000a000000000000274', @default_tenant_id, '0196dbe0a6f17000a000000000000037', 'NOTIFY_DELIVERY_TARGET_EDIT', '编辑投递目标', 'edit', 2, 1, NOW(), NOW()),
+    ('0196dbe0a6f17000a000000000000275', @default_tenant_id, '0196dbe0a6f17000a000000000000037', 'NOTIFY_DELIVERY_TARGET_DELETE', '删除投递目标', 'delete', 3, 1, NOW(), NOW()),
+    ('0196dbe0a6f17000a000000000000276', @default_tenant_id, '0196dbe0a6f17000a000000000000037', 'NOTIFY_DELIVERY_TARGET_QUERY', '查询投递目标', 'query', 4, 1, NOW(), NOW()),
     ('0196dbe0a6f17000a000000000000101', @default_tenant_id, '0196dbe0a6f17000a000000000000028', 'NOTIFY_CHANNEL_TARGET_CREATE', '新增渠道目标', 'add', 1, 1, NOW(), NOW()),
     ('0196dbe0a6f17000a000000000000102', @default_tenant_id, '0196dbe0a6f17000a000000000000028', 'NOTIFY_CHANNEL_TARGET_EDIT', '编辑渠道目标', 'edit', 2, 1, NOW(), NOW()),
     ('0196dbe0a6f17000a000000000000103', @default_tenant_id, '0196dbe0a6f17000a000000000000028', 'NOTIFY_CHANNEL_TARGET_DELETE', '删除渠道目标', 'delete', 3, 1, NOW(), NOW()),

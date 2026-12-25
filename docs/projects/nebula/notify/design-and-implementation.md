@@ -39,10 +39,10 @@ sys_notify_template (1)
 
 ## 2. 渠道分发结构
 
-发送时按 `channelTypes` 逐通道处理：
+发送时先解析 `deliveryTargets`（或模板默认目标），再按目标展开：
 
-- **用户维度通道**（`USER_CHANNELS = [SITE, EMAIL, PUSH]`）：对每个 `receiverUserId` 渲染并投递，因此参与订阅偏好判定。
-- **群机器人通道**（`WECOM/FEISHU/DINGTALK_GROUP_WEBHOOK`）：按 `channelTargetIds` 取渠道目标端点投递，无接收用户，不参与偏好判定。
+- **用户维度通道**（`SITE` / `EMAIL`）：对选人方案返回的每个用户渲染并投递；模板存在启用的 PUSH 变体时自动派生 PUSH。
+- **群机器人通道**（`WECOM/FEISHU/DINGTALK_GROUP_WEBHOOK`）：按 `webhookTargetIds` 取渠道目标端点投递，无接收用户，不参与偏好判定。
 
 当前分发是**固定的分支结构**，尚未抽象成 SPI——群机器人各家的报文差异较小，抽象收益不足以抵消成本。推送侧则已经抽象成扩展点（见 §6）。
 

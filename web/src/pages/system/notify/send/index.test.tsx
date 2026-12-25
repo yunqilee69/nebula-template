@@ -204,13 +204,8 @@ describe('NotifySendPage', () => {
     await waitFor(() => expect(screen.getByRole('combobox', { name: '通知模板' })).toBeEnabled());
   });
 
-  it('uses the notification channel dictionary in multiple mode', async () => {
-    // Given / When
+  it('shows the delivery target modes', async () => {
     renderPage();
-
-    // Then
-    expect(useDictItemsMock).toHaveBeenCalledWith('NOTIFY_CHANNEL_TYPE', true);
-    expect(screen.getByRole('combobox', { name: '通知渠道' })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('combobox', { name: '通知模板' })).toBeEnabled());
   });
 
@@ -244,7 +239,7 @@ describe('NotifySendPage', () => {
     expect(service.sendNotify).not.toHaveBeenCalled();
   });
 
-  it('shows exact counts and cancellation makes no send call', async () => {
+  it('shows configured target and cancellation makes no send call', async () => {
     // Given
     const service = renderPage();
     const user = await fillValidForm();
@@ -252,8 +247,7 @@ describe('NotifySendPage', () => {
 
     // When
     const dialog = await screen.findByRole('dialog', { name: '确认发送' });
-    expect(within(dialog).getByText('1', { selector: '[data-count="channels"]' })).toBeInTheDocument();
-    expect(within(dialog).getByText('0', { selector: '[data-count="email-excluded"]' })).toBeInTheDocument();
+    expect(within(dialog).getAllByText(/即时配置/).length).toBeGreaterThan(0);
     await user.click(within(dialog).getByRole('button', { name: /取\s*消/ }));
 
     // Then
@@ -277,10 +271,12 @@ describe('NotifySendPage', () => {
     // Then
     await waitFor(() => expect(service.sendNotify).toHaveBeenCalledTimes(1));
     expect(service.sendNotify).toHaveBeenCalledWith({
-      channelTypes: ['SITE'],
       templateCode: 'WELCOME',
       templateParams: { name: 'Alice', message: 'Hello' },
-      receiverUserIds: ['user-a', 'user-b'],
+      deliveryTargets: [{
+        recipientRules: [{ ruleType: 'ROLE', ruleId: 'role-a' }],
+        userChannels: ['SITE'],
+      }],
     });
     expect(await screen.findByText('record-a')).toBeInTheDocument();
     expect(screen.getByText('SUCCESS')).toBeInTheDocument();

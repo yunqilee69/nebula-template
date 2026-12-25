@@ -145,6 +145,8 @@ curl -X DELETE "http://{host}/api/notify/categories/{id}" -H "Authorization: Bea
 
 ## 2. 发送通知
 
+先在「选人方案」维护租户用户、角色或组织规则，在「投递目标」组合选人方案、用户渠道、额外邮箱和群机器人，再按需为模板选择默认投递目标。发送时省略 `deliveryTargets` 或传 `[]` 走模板默认；非空则覆盖默认。复用保存的目标时只传 `"deliveryTargets": [{ "deliveryTargetId": "target-id" }]`。
+
 ### 2.1 发到站内信 + 邮件
 
 ```bash
@@ -152,34 +154,35 @@ curl -X POST "http://{host}/api/notify/send" \
   -H "Authorization: Bearer {token}" \
   -H "Content-Type: application/json" \
   -d '{
-    "channelTypes": ["SITE", "EMAIL"],
     "templateCode": "ORDER_PAID",
     "templateParams": { "orderNo": "SO20261002001" },
-    "receiverUserIds": ["u1", "u2"]
+    "deliveryTargets": [{
+      "recipientRules": [{"ruleType": "USER", "ruleId": "u1"}, {"ruleType": "USER", "ruleId": "u2"}],
+      "userChannels": ["SITE", "EMAIL"]
+    }]
   }'
 ```
 
-- `receiverUserIds` 对 `SITE` / `EMAIL` / `PUSH` 必填；EMAIl 要求接收用户有邮箱，否则 `USER_EMAIL_REQUIRED`（`notify.22022`）。
+- 也可用 `recipientSchemeId` 替代 `recipientRules`。用户邮件缺少邮箱时，该条记录失败（`USER_EMAIL_REQUIRED`），不会阻塞其他投递；`additionalEmails` 可直接投给指定邮箱，不参与用户偏好判定。
 - `templateParams` 的 key 只写变量名本身，**不要带 `${}` 或 `[()]`**；字段编码必须匹配 `^[A-Za-z_][A-Za-z0-9_]*$`，且不能使用保留变量 `notify`。
 - `categoryCode` **已废弃并被忽略**（传了只打 WARN）：生效类别只取模板上的 `category_code`，模板为空则按 `DEFAULT`。要改判定请改模板（见 §1.4）。
 
 ### 2.2 发到群机器人
 
-群机器人没有 `receiverUserId`，按渠道传渠道目标 ID：
+群机器人不需要用户受众，传渠道目标 ID，渠道由目标配置决定：
 
 ```bash
 curl -X POST "http://{host}/api/notify/send" \
   -H "Authorization: Bearer {token}" \
   -H "Content-Type: application/json" \
   -d '{
-    "channelTypes": ["WECOM_GROUP_WEBHOOK"],
     "templateCode": "ALERT",
     "templateParams": { "message": "磁盘使用率 92%" },
-    "channelTargetIds": { "WECOM_GROUP_WEBHOOK": "target-001" }
+    "deliveryTargets": [{ "webhookTargetIds": ["target-001"] }]
   }'
 ```
 
-> **`PUSH` 不能配成渠道目标**，它走 `receiverUserIds` 逐用户扇出。
+> **`PUSH` 不用显式指定**：模板有启用的 PUSH 变体时，自动为所选用户投递，不对额外邮箱或群机器人推送。
 
 ### 2.3 创建带加签的钉钉群机器人
 
@@ -242,10 +245,9 @@ curl -X POST "http://{host}/api/notify/send" \
   -H "Authorization: Bearer {token}" \
   -H "Content-Type: application/json" \
   -d '{
-    "channelTypes": ["DINGTALK_GROUP_WEBHOOK"],
     "templateCode": "ALERT",
     "templateParams": { "message": "加签链路测试" },
-    "channelTargetIds": { "DINGTALK_GROUP_WEBHOOK": "target-001" }
+    "deliveryTargets": [{ "webhookTargetIds": ["target-001"] }]
   }'
 ```
 
@@ -257,10 +259,15 @@ curl -X POST "http://{host}/api/notify/send" \
 
 ```java
 SendNotifyCommand command = new SendNotifyCommand();
-command.setChannelTypes(List.of(NotifyChannelTypes.SITE, NotifyChannelTypes.PUSH));
 command.setTemplateCode("ORDER_PAID");
 command.setTemplateParams(Map.of("orderNo", orderNo));
-command.setReceiverUserIds(List.of(userId));
+RecipientRule rule = new RecipientRule();
+rule.setRuleType("USER");
+rule.setRuleId(userId);
+NotifyDeliveryTarget target = new NotifyDeliveryTarget();
+target.setRecipientRules(List.of(rule));
+target.setUserChannels(List.of(NotifyChannelTypes.SITE));
+command.setDeliveryTargets(List.of(target));
 
 notifyService.sendNotify(command);
 ```
@@ -287,7 +294,7 @@ curl -X POST "http://{host}/api/notify/records/page" \
 
 排查「用户说没收到通知」时，先看是 `SUPPRESSED`（用户自己关了该类别或该渠道）还是 `FAILED`（真的发失败）。
 
-清理未关联投递批次的 legacy 历史记录用批量删除（需要 `NOTIFY_RECORD_DELETE`，返回实际删除条数）；linked record 不属于此旧接口的删除范围：
+清理历史发送记录用批量删除（需要 `NOTIFY_RECORD_DELETE`，返回实际删除条数）：
 
 ```bash
 curl -X DELETE "http://{host}/api/notify/records/batch" \
@@ -296,30 +303,11 @@ curl -X DELETE "http://{host}/api/notify/records/batch" \
   -d '{ "ids": ["0196dbe0a6f17000a0000000000a0001", "0196dbe0a6f17000a0000000000a0002"] }'
 ```
 
-删除只清未关联记录与逐设备推送明细，已投递的站内信仍在接收人的收件箱里。若本批请求含关联 dispatch 的记录，旧接口拒绝删除并返回 `notify.22059`；批次历史只能由 retention policy 整批归档/清理。
+清理扁平记录及其设备明细不删除用户的站内信。
 
-### 3.1 新投递设计入口（规划合同，待实现）
+### 3.1 按投递批次排查
 
-下列能力目前是[投递设计](./delivery-design)中的接口合同，不是当前可直接调用的已实现 API；部署前请以实际 OpenAPI 为准。既有 `/api/notify/send` 和 `/api/notify/records/page` 示例仍适用于 legacy 发送与记录，不会被新接口替换。
-
-规划中的新流程为：配置投递目标 → `POST /api/notify/dispatches` 创建立即或计划投递 → 使用 `/dispatches/page` 及 recipient/record/PUSH detail 分页查看历史 → 在 gate 尚未开启时通过 `POST /api/notify/dispatch-cancellations` 取消；终态失败可用 `POST /api/notify/dispatch-retries` 创建新 dispatch。计划时间按租户 IANA 时区解析，DST gap/overlap 拒绝。
-
-创建请求示意（设计字段，不保证当前服务可接受）：
-
-```json
-{
-  "templateCode": "ORDER_PAID",
-  "templateParams": { "orderNo": "A-1001" },
-  "channelTypes": ["SITE", "EMAIL"],
-  "deliveryTargetOverrides": [{ "type": "DELIVERY_TARGET", "id": "target-id" }],
-  "scheduledAt": "2026-12-23T09:30:00",
-  "idempotencyKey": "order-paid-A-1001"
-}
-```
-
-API/页面必须分开展示 `queueStatus`（worker 是否已收敛）与 `deliveryStatus`（投递有效结论）。`queueStatus=SUCCESS` 只表示 worker 正常完成处理，不等于消息送达；raw attempt UNKNOWN 需要通过 UNKNOWN review/provider query 或人工证据核对，普通 retry 不得重放 UNKNOWN。
-
-主要权限：创建需 `NOTIFY_SEND + NOTIFY_RECIPIENT_SELECT`；历史和 review 查询需 `NOTIFY_DISPATCH_QUERY`；取消需 `NOTIFY_DISPATCH_CANCEL`；retry 需 `NOTIFY_DISPATCH_RETRY + NOTIFY_SEND`；provider query 需 `NOTIFY_DISPATCH_PROVIDER_QUERY`；人工 resolve 需 `NOTIFY_DISPATCH_UNKNOWN_RECONCILE`。解密正文、email、URL 另需 `NOTIFY_DISPATCH_PII_VIEW`。完整权限与冲突语义见[业务功能](./business-capabilities)和[投递设计](./delivery-design)。
+发送结果中的 `dispatchId` 标识本次发送。用 `POST /api/notify/dispatches/page` 查汇总、`GET /api/notify/dispatches/{id}` 查批次详情、`POST /api/notify/dispatches/{id}/records/page` 查批次明细（分页体同扁平记录）。均需 `NOTIFY_RECORD_VIEW`。早期没有 `dispatchId` 的记录仍可在扁平记录中查询。
 
 ---
 

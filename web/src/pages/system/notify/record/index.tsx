@@ -5,8 +5,9 @@ import type { NotifyRecordResp } from '@/types/notify';
 import { RecordDetailModal } from './record-detail-modal';
 import type { RecordDetailState } from './record-detail-modal';
 import { NotifyRecordTable } from './record-table';
+import { NotifyDispatchHistory } from './dispatch-history';
 
-type NotifyRecordPageService = Pick<NotifyService, 'pageNotifyRecords' | 'getNotifyRecord' | 'deleteNotifyRecords'>;
+type NotifyRecordPageService = Pick<NotifyService, 'pageNotifyRecords' | 'getNotifyRecord' | 'deleteNotifyRecords' | 'pageNotifyDispatches' | 'getNotifyDispatch' | 'pageNotifyDispatchRecords'>;
 
 export interface NotifyRecordPageProps {
   readonly service?: NotifyRecordPageService;
@@ -42,7 +43,14 @@ export function NotifyRecordPage({ service = notifyService }: NotifyRecordPagePr
   }, []);
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex h-full min-h-0 flex-col gap-4 overflow-y-auto">
+      {service.pageNotifyDispatches && service.getNotifyDispatch && service.pageNotifyDispatchRecords ? (
+        <NotifyDispatchHistory service={{
+          pageNotifyDispatches: service.pageNotifyDispatches,
+          getNotifyDispatch: service.getNotifyDispatch,
+          pageNotifyDispatchRecords: service.pageNotifyDispatchRecords,
+        }} />
+      ) : null}
       <div className="min-h-0 flex-1">
         <NotifyRecordTable
           service={service}

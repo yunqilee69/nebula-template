@@ -22,15 +22,9 @@ tags: [nebula, notify, usage]
 | `NOTIFY_CHANNEL_TARGET_CREATE` / `EDIT` / `DELETE` / `QUERY` | 渠道目标增/改/删/查 |
 | `NOTIFY_CATEGORY_CREATE` / `EDIT` / `DELETE` / `QUERY` | 通知类别增/改/删/查 |
 | `NOTIFY_SEND` | 发送通知、测试邮件 |
-| `NOTIFY_RECORD_VIEW` | 发送记录查询 |
+| `NOTIFY_RECORD_VIEW` | 批次及发送记录查询 |
 | `NOTIFY_RECORD_DELETE` | 发送记录批量删除 |
-| `NOTIFY_DELIVERY_TARGET_MANAGE` | 投递目标配置管理 |
-| `NOTIFY_DISPATCH_QUERY` | 投递批次、人员、消息、设备及 UNKNOWN review 查询；review claim / escalate |
-| `NOTIFY_DISPATCH_CANCEL` | 取消投递批次 |
-| `NOTIFY_DISPATCH_RETRY` | 从已终结投递批次创建新 retry dispatch（同时要求 `NOTIFY_SEND`） |
-| `NOTIFY_DISPATCH_UNKNOWN_RECONCILE` | UNKNOWN review 人工核对与 resolve |
-| `NOTIFY_DISPATCH_PII_VIEW` | 查看解密后的投递内容、地址与敏感证据引用 |
-| `NOTIFY_RECIPIENT_SELECT` | 使用 Auth 选人方案解析批次收件人 |
+| `NOTIFY_DELIVERY_TARGET_CREATE` / `EDIT` / `DELETE` / `QUERY` | 投递目标增/改/删/查 |
 
 ### 接口权限（`NotifyApiCodes`，登记在 `auth_api`，无界面控件）
 
@@ -38,7 +32,6 @@ tags: [nebula, notify, usage]
 | --- | --- |
 | `NOTIFY_PUSH_DEVICE_QUERY` | 管理端设备分页 |
 | `NOTIFY_PUSH_TEST` | 管理端测试推送 |
-| `NOTIFY_DISPATCH_PROVIDER_QUERY` | 对支持查询的 provider 发起 UNKNOWN 投递结果查询 |
 
 ---
 
@@ -52,12 +45,12 @@ tags: [nebula, notify, usage]
 - 模板正文使用 Thymeleaf 语法（纯文本 `[(${orderNo})]`、HTML `th:text="${orderNo}"`），支持条件块；完整写法见[模板语法与变量](./template-reference)。
 - `EMAIL` 变体可选配置 HTML 正文（`htmlContentTemplate`），配置后同时发送纯文本与 HTML（`multipart/alternative`）。
 - 为模板设置**通知类别**（`categoryCode`，即消息设置页里的开关分组），新增与编辑都可改；留空即归入「其他通知」（`DEFAULT`）。
+- 可选一个同租户默认投递目标（`deliveryTargetId`）。更新时留空会移除绑定；平台模板不会向租户继承投递对象。
 - 列表/详情同时展示**平台内置模板**与租户模板，并以 `source` 标记 `PLATFORM` / `TENANT` / `OVERRIDDEN`。平台模板不可删除；编辑平台模板会生成租户覆盖行（`platformTemplateId`），删除覆盖行（`overrideId`）即恢复平台默认。租户自建模板带完整增删改查。
 
 **不能做什么**
 
 - 删除被引用的模板需自行评估（模块不阻止删除，但历史记录里的 `template_code` 仍可读）。
-- 模板本身不绑定发送对象——发送时由调用方传 `receiverUserIds` / 渠道目标。
 - **类别不能在这里新增/删除**：类别是数据（见 §3 通知类别管理），模板表单只能从**启用中的类别**里选；未知或已停用的类别提交会被拒（`CATEGORY_CODE_UNKNOWN`，`notify.22037`）。
 - 更新接口对 `categoryCode` 是**全量覆盖**：不传即清空并归入 `DEFAULT`，不是「保持原值」。
 - **字段编码有硬约束**：只允许 `^[A-Za-z_][A-Za-z0-9_]*$`，且不能使用保留变量 `notify`；不合规直接拒绝（`common.01040003`）。旧模板里的 `${key}` 不再兼容，必须迁移为 `[(${key})]`。
@@ -129,7 +122,8 @@ tags: [nebula, notify, usage]
 **能做什么**
 
 - 按模板编码 + 参数发起一次发送，向多个通道、多个接收用户扇出。
-- 面向用户的通道（`SITE` / `EMAIL` / `PUSH`）按用户逐个投递；群机器人通道按渠道目标投递。
+- `deliveryTargets` 可引用已保存目标，或按选人方案/内联规则、用户渠道、额外邮箱、群机器人渠道目标一次配置。非空整体覆盖模板默认；为空才用默认。
+- `SITE` 和用户 `EMAIL` 按用户逐个投递；模板启用 PUSH 变体时为用户派生 PUSH。没有用户身份的额外邮箱和群机器人不参与用户偏好判定。
 - 发送时按**模板的 `category_code`** 参与订阅偏好判定。
 
 **不能做什么**
@@ -149,23 +143,13 @@ tags: [nebula, notify, usage]
 
 **权限码**：`NOTIFY_SEND`
 
-现有 `/api/notify/send`、`INotifyService.sendNotify` 与 Notify Feign 保持立即发送的旧请求/响应合同（`List<NotifySendResultDto>`）；新投递 API 不改变旧入口。新流程使用 `POST /api/notify/dispatches` 创建立即或计划 dispatch，需 `NOTIFY_SEND + NOTIFY_RECIPIENT_SELECT`；未指定 `scheduledAt` 为立即发送，指定时按租户时区校验并持久化计划。
+入口和同步语义不变；旧 `channelTypes` / `receiverUserIds` / `channelTargetIds` 已移除。`List<NotifySendResultDto>` 返回值每项新增 `dispatchId`。
 
-## 4.1 投递批次、历史与运维处置
+### 4.1 选人方案、投递目标与批次
 
-**接口组**：`POST /api/notify/dispatches/page`、`POST /api/notify/dispatch-recipients/page`、`POST /api/notify/dispatch-records/page`、`POST /api/notify/dispatch-push-details/page`；`POST /api/notify/dispatch-cancellations`、`POST /api/notify/dispatch-retries`；`POST /api/notify/dispatch-unknown-reviews/{page,detail,claim,escalate,provider-query,resolve}`。字段、状态机、CAS 和冲突合同以[投递设计](./delivery-design)为准。
-
-- `NOTIFY_DISPATCH_QUERY` 授权批次和明细历史查询，以及 UNKNOWN review 的 list/detail/claim/escalate；其不含 PII 解密权限。
-- `NOTIFY_DISPATCH_CANCEL` 单独授权批次取消。取消只对未开启任何 side-effect gate 的工作生效；已开 gate 的批次返回 `notify.22056`。
-- retry 创建全新 dispatch、queue 和 attempt lineage，需同时拥有 `NOTIFY_DISPATCH_RETRY + NOTIFY_SEND`；UNKNOWN 只有确认未送达，或操作者显式接受重复风险并填写理由，才能新建 retry。它不隐含 provider query 或 reconciliation 权限。
-- `NOTIFY_DISPATCH_PROVIDER_QUERY` 是接口权限，仅对 provider capability 为 `QUERYABLE` 时允许查询；不支持返回 `notify.22067`。
-- `NOTIFY_DISPATCH_UNKNOWN_RECONCILE` 授权人工 resolve，`CONFIRMED_DELIVERED/CONFIRMED_NOT_DELIVERED` 必须提交证据引用、证据 hash 和理由；只更新 effective outcome，不改 raw UNKNOWN 事实。
-- `NOTIFY_DISPATCH_PII_VIEW` 是独立权限，用于解密投递内容、email、URL 和敏感证据引用，必须单独授权并审计。
-- 停用租户可查询和核对既有 UNKNOWN，但不得创建 retry dispatch。
-
-新 dispatch 的 legacy 字段仅兼容一次性用户/channel 输入；其余新增接口均为新 DTO / ApiResult envelope，不得改变原 `/send` 响应类型。历史分页、取消、retry 和 UNKNOWN review 均按 dispatch parent 链验证租户，越权与不存在统一按 not-found 处理。
-
-**权限码**：创建 `NOTIFY_SEND + NOTIFY_RECIPIENT_SELECT`；查询与 review list/detail/claim/escalate `NOTIFY_DISPATCH_QUERY`；provider query `NOTIFY_DISPATCH_PROVIDER_QUERY`；人工核对 `NOTIFY_DISPATCH_UNKNOWN_RECONCILE`；取消 `NOTIFY_DISPATCH_CANCEL`；retry `NOTIFY_DISPATCH_RETRY + NOTIFY_SEND`；PII 解密 `NOTIFY_DISPATCH_PII_VIEW`；投递目标 CRUD `NOTIFY_DELIVERY_TARGET_MANAGE`。
+- **选人方案**：`/api/auth/recipient-schemes`，支持创建、编辑、删除、详情和分页，权限为 `AUTH_RECIPIENT_SCHEME_VIEW` / `AUTH_RECIPIENT_SCHEME_MANAGE`。
+- **投递目标**：`/api/notify/delivery-targets`（`POST`、`POST /page`、`GET/PUT/DELETE /{id}`），使用对应投递目标权限。选择已有选人方案和群机器人渠道目标的页面需要各自的查询权限；被模板绑定的投递目标须先解除绑定才能删除。
+- **投递批次**：`POST /api/notify/dispatches/page`、`GET /api/notify/dispatches/{id}`、`POST /api/notify/dispatches/{id}/records/page`，均需 `NOTIFY_RECORD_VIEW`。历史保留原记录查询和 PUSH 设备明细；批次不显示站内信已读状态。详见[投递设计](./delivery-design)。
 
 ---
 
@@ -193,9 +177,7 @@ tags: [nebula, notify, usage]
 
 **能清理历史记录**
 
-- 管理端支持按 ID 列表批量删除**未关联投递批次的 legacy 发送记录**（`dispatch_id IS NULL AND dispatch_recipient_id IS NULL`），用于清理积压日志。
-- 删除范围为这些 legacy 记录及其逐设备推送明细（`sys_notify_push_record_detail`）；关联投递批次的记录不可由旧接口删除，整批候选必须在同一事务锁定并条件删除，行数不一致则整体回滚。
-- linked record 通过旧批量删除接口时拒绝并返回 `notify.22059`；完整批次保留/清理只能走独立 retention policy，以整批原子归档或清理并写审计 tombstone。
+- 管理端支持按 ID 批量删除发送记录及其逐设备推送明细，用于清理积压日志；批次汇总保留原发送时的统计。
 - **已投递的站内信不随记录删除**：站内信是接收人收件箱里的消息，记录只是排障日志，删记录不该把用户的消息一起拿走（此时站内信的 `record_id` 指向已删除记录，属预期）。
 - 接口返回**实际删除条数**而非提交条数：勾选后记录可能已被其他管理员删掉，回执按提交数报会骗人。
 

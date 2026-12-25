@@ -76,6 +76,16 @@ export const builtInMenuComponentRegistry = createMenuComponentRegistry({
     defaultPath: '/system/operation/role',
     loader: () => import('@/pages/system/operation/role').then((module) => ({ default: module.RoleManagementPage })),
   },
+  RecipientSchemeManagementPage: {
+    component: 'RecipientSchemeManagementPage',
+    defaultName: '选人方案',
+    defaultCode: 'AUTH_RECIPIENT_SCHEME',
+    defaultPath: '/system/operation/recipient-scheme',
+    defaultIcon: 'TeamOutlined',
+    loader: () => import('@/pages/system/operation/recipient-scheme').then((module) => ({
+      default: module.RecipientSchemeManagementPage,
+    })),
+  },
   MenuManagementPage: {
     component: 'MenuManagementPage',
     defaultName: '菜单管理',
@@ -235,6 +245,16 @@ export const builtInMenuComponentRegistry = createMenuComponentRegistry({
     defaultIcon: 'LinkOutlined',
     loader: () =>
       import('@/pages/system/notify/channel-target').then((module) => ({ default: module.ChannelTargetManagementPage })),
+  },
+  DeliveryTargetManagementPage: {
+    component: 'DeliveryTargetManagementPage',
+    defaultName: '投递目标',
+    defaultCode: 'NOTIFY_DELIVERY_TARGET',
+    defaultPath: '/system/notify/delivery-target',
+    defaultIcon: 'SendOutlined',
+    loader: () => import('@/pages/system/notify/delivery-target').then((module) => ({
+      default: module.DeliveryTargetManagementPage,
+    })),
   },
   CategoryManagementPage: {
     component: 'CategoryManagementPage',

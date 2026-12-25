@@ -106,6 +106,7 @@ export interface NotifyTemplateDto {
   readonly remark?: string;
   /** 通知类别 code，为空表示归入 DEFAULT 类别 */
   readonly categoryCode?: string;
+  readonly deliveryTargetId?: string;
   /** 合并视图来源：PLATFORM 平台内置、TENANT 租户自建、OVERRIDDEN 租户覆盖平台默认。 */
   readonly source?: NotifyConfigSource;
   readonly platformTemplateId?: string;
@@ -223,6 +224,7 @@ export interface CreateNotifyTemplateReq {
   readonly remark?: string;
   /** 通知类别 code，可空。空值归入 DEFAULT 类别 */
   readonly categoryCode?: string;
+  readonly deliveryTargetId?: string;
   readonly fields?: readonly NotifyTemplateFieldReq[];
   /** 渠道变体，可空。为空时由服务端按全部渠道生成空变体占位 */
   readonly variants?: readonly CreateNotifyTemplateVariantReq[];
@@ -233,19 +235,33 @@ export interface UpdateNotifyTemplateReq {
   readonly remark?: string;
   /** 通知类别 code，可空。空值归入 DEFAULT 类别 */
   readonly categoryCode?: string;
+  readonly deliveryTargetId?: string;
   readonly fields?: readonly NotifyTemplateFieldReq[];
   readonly variants: readonly UpdateNotifyTemplateVariantReq[];
 }
 
 export interface SendNotifyReq {
-  readonly channelTypes: readonly ChannelType[];
   readonly templateCode?: string;
   readonly templateParams?: Readonly<Record<string, string>>;
   readonly subject?: string;
   readonly content?: string;
-  readonly receiverUserIds?: readonly string[];
-  readonly channelTargetIds?: Readonly<Record<string, string>>;
   readonly extJson?: string;
+  readonly deliveryTargets?: readonly NotifyDeliveryTargetSendReq[];
+}
+
+export type NotifyRecipientRuleType = 'USER' | 'ROLE' | 'ORG';
+export interface NotifyRecipientRuleReq {
+  readonly ruleType: NotifyRecipientRuleType;
+  readonly ruleId: string;
+  readonly includeDescendants?: boolean;
+}
+export interface NotifyDeliveryTargetSendReq {
+  readonly deliveryTargetId?: string;
+  readonly recipientSchemeId?: string;
+  readonly recipientRules?: readonly NotifyRecipientRuleReq[];
+  readonly userChannels?: readonly ('SITE' | 'EMAIL')[];
+  readonly additionalEmails?: readonly string[];
+  readonly webhookTargetIds?: readonly string[];
 }
 
 export interface TestEmailNotifyReq {
@@ -262,6 +278,7 @@ export interface NotifySendResultDto {
   readonly receiverUserId?: string;
   readonly sendStatus: NotifySendStatus;
   readonly failReason?: string;
+  readonly dispatchId?: string;
 }
 
 export type NotifySendResultList = readonly NotifySendResultDto[];
@@ -299,6 +316,21 @@ export interface NotifyRecordPageReq extends NebulaPageReq {
   readonly sendStatus?: NotifySendStatus;
   readonly receiver?: string;
   readonly receiverUserId?: string;
+}
+
+export interface NotifyDispatchDto {
+  readonly id: string;
+  readonly templateCode: string;
+  readonly recordCount: number;
+  readonly successCount: number;
+  readonly failedCount: number;
+  readonly suppressedCount: number;
+  readonly createTime?: string;
+  readonly updateTime?: string;
+}
+
+export interface NotifyDispatchPageReq extends NebulaPageReq {
+  readonly templateCode?: string;
 }
 
 export interface NotifyChannelTargetDto {

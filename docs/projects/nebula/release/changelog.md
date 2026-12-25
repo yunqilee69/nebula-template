@@ -15,6 +15,8 @@ format: md
 
 - **认证/租户事务邮件统一迁到通知模板**：`AuthEmailNotifier` 不再读取 classpath 邮件模板，改为通过新增 `AuthTemplateEmailSender` SPI 从 `sys_notify_template` 的 EMAIL 变体渲染并复用通知模块的邮件通道发送。删除 `nebula-auth-core` 的 `templates/email/auth/*`、`nebula-notify-core` 的 `templates/email/notify/verification-code-*`、`BuiltinEmailVerificationCodeSender` 以及 `AuthEmailNotifier.sendPasswordReset`（无生产调用方）；短信等扩展验证码通道继续使用 `VerificationCodeSender` SPI。已有库需执行 `docs/sql/unreleased/{mysql,postgresql}/25-notify-auth-transaction-templates.sql` 补齐平台模板。
 
+- **通知发送请求改为 `deliveryTargets`**：删除 `/api/notify/send` 请求中的 `channelTypes`、`receiverUserIds`、`channelTargetIds`；调用方需迁移为引用投递目标或提交内联选人规则/渠道。空目标列表使用模板默认投递目标，无默认目标时拒绝发送。
+
 - **种子管理员凭证改为初始化 SQL 内置，并拆分默认租户管理员与平台管理员**：删除 `SeedAdminBootstrapRunner` 与 `SeedAdminCredentialDao`，不再读取 `NEBULA_AUTH_BOOTSTRAP_SUPERADMIN_PASSWORD` / `NEBULA_AUTH_BOOTSTRAP_ADMIN_PASSWORD`。`docs/sql/init/{mysql,postgresql}/02-init-data.sql` 创建两个全局账号并内置初始密码 `12345678`（BCrypt 哈希、`credentials_activated=1`）：`admin`（`platform_admin=0`，通过 `auth_person_user` 的 `ACTIVE` 关联绑定默认企业 `ADMIN` 成员并写入 `verified_at`，只能登录默认租户数据平面）与 `platformadmin`（`platform_admin=1`，没有任何 `auth_user` / `auth_person_user` 关联，只用于控制平面 `/api/auth/platform-login`；单租户模式下没有租户数据可见性，也不出现在租户用户列表）。旧 `superadmin` 种子账号与“超级管理员”概念不再存在，统一为平台管理员 / `platform_admin`。仅影响新建库；已有库不重跑初始化 SQL，部署后应尽快修改默认密码。
 
 - **移除租户 RBAC 的 `SUPER_ADMIN` 角色短路**：前后端权限判定只保留 `ADMIN` 角色免检，`SUPER_ADMIN` 不再自动放行，相关权限需显式授予；`superRoles` 配置项更名为 `adminRoles`，同步清理文档、注释与测试命名。
@@ -42,7 +44,7 @@ format: md
 
 ### Added
 
-- **通知投递设计与实现规划**：新增选人方案、投递目标、覆盖发送、投递批次/人员/消息/PUSH 设备明细、计划发送和投递历史树的完整设计，作为后续实现的领域与接口基线。
+- **通知选人方案与投递目标**：新增 Auth 选人方案及 Notify 投递目标管理；支持用户 SITE/EMAIL、额外邮箱与 webhook 组合，发送目标可整体覆盖模板默认目标。即时发送预检后创建批次并关联发送记录，管理端可查批次和记录历史。计划发送、取消、retry 与 UNKNOWN review 暂不提供。已有库执行 `docs/sql/unreleased/{mysql,postgresql}/26-notify-delivery-targets.sql`。
 
 - **多租户统一登录**：Web 支持以平台用户名密码或已验证的全局邮箱、手机号验证码登录；多企业关联通过短时一次性票据选择企业。平台管理员可使用一次性票据交接到独立控制台。租户注册可验证与工作联系方式分离的全局联系方式，已有库需应用 `16-auth-person-contact-identifiers.sql`。详见[多租户使用方式](../tenant/usage-guide.md)和[配置说明](../tenant/configuration.md)。
 - **统一登录页企业代码跳转入口**：裸域多租户登录页新增独立「企业登录」入口，用户输入企业代码后由后端解析目标企业并返回其专属登录页绝对地址，前端校验地址为 http/https 后跳转；地址只由服务端租户主域名/入口模板生成，不接受客户端传入地址。新增匿名接口 `GET /api/auth/tenant-login-entry?tenantCode=`、`TenantLoginEntryService`、`TenantLoginEntryDto` 与错误码 `auth.19035`；路径已加入 `AuthProperties` 与 `TenantContextFilter` 的匿名/可选 Host 白名单。原有统一登录页内联企业代码直接登录能力保留。仅完成自动化测试，未做真实网关/租户 Host 浏览器端到端验收。

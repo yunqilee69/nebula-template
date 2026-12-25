@@ -317,6 +317,33 @@ CREATE TABLE IF NOT EXISTS auth_user_role (
     KEY idx_user_role_role_id (tenant_id, role_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户-角色关联表';
 
+CREATE TABLE IF NOT EXISTS auth_recipient_scheme (
+    id CHAR(32) NOT NULL,
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
+    scheme_name VARCHAR(100) NOT NULL,
+    remark VARCHAR(255),
+    is_enabled TINYINT(1) NOT NULL DEFAULT 1,
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_recipient_scheme_name (tenant_id, scheme_name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='选人方案表';
+
+CREATE TABLE IF NOT EXISTS auth_recipient_scheme_rule (
+    id CHAR(32) NOT NULL,
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
+    scheme_id CHAR(32) NOT NULL,
+    rule_type VARCHAR(16) NOT NULL,
+    rule_id CHAR(32) NOT NULL,
+    is_include_descendants TINYINT(1),
+    sort INT NOT NULL DEFAULT 0,
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_recipient_scheme_rule_scheme (tenant_id, scheme_id, sort, id),
+    KEY idx_recipient_scheme_rule_source (tenant_id, rule_type, rule_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='选人方案规则表';
+
 -- ----------------------------------------------------------------------------
 -- auth-core / resource
 -- Tables: auth_menu, auth_button
@@ -556,12 +583,14 @@ CREATE TABLE IF NOT EXISTS sys_notify_template (
     remark VARCHAR(500) COMMENT '备注',
     category_code VARCHAR(32) DEFAULT NULL COMMENT '通知类别 code：SECURITY/TODO/BUSINESS/ANNOUNCEMENT/DEFAULT，空值归入 DEFAULT',
     platform_template_id VARCHAR(64) DEFAULT NULL COMMENT '平台模板ID；租户覆盖行填写',
+    delivery_target_id VARCHAR(64) DEFAULT NULL COMMENT '投递目标ID',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_notify_template_code (tenant_id, template_code),
     UNIQUE KEY uk_notify_template_platform (tenant_id, platform_template_id),
-    KEY idx_notify_template_category (tenant_id, category_code)
+    KEY idx_notify_template_category (tenant_id, category_code),
+    KEY idx_notify_template_delivery_target (tenant_id, delivery_target_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='通知模板表';
 
 CREATE TABLE IF NOT EXISTS sys_notify_template_field (
@@ -621,9 +650,53 @@ CREATE TABLE IF NOT EXISTS sys_notify_channel_target (
     KEY idx_notify_channel_target_channel (tenant_id, channel_type)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='通知渠道目标表';
 
+CREATE TABLE IF NOT EXISTS sys_notify_delivery_target (
+    id VARCHAR(64) NOT NULL,
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
+    target_name VARCHAR(128) NOT NULL,
+    remark VARCHAR(500),
+    recipient_scheme_id VARCHAR(64),
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_notify_delivery_target_tenant_id (tenant_id, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='通知投递目标表';
+
+CREATE TABLE IF NOT EXISTS sys_notify_delivery_target_item (
+    id VARCHAR(64) NOT NULL,
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
+    delivery_target_id VARCHAR(64) NOT NULL,
+    item_type VARCHAR(32) NOT NULL COMMENT 'USER_CHANNEL/ADDITIONAL_EMAIL/WEBHOOK_TARGET',
+    item_value VARCHAR(255) NOT NULL,
+    sort_order INT NOT NULL DEFAULT 0,
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_notify_delivery_target_item_parent (tenant_id, delivery_target_id, sort_order, id),
+    KEY idx_notify_delivery_target_item_value (tenant_id, item_type, item_value),
+    CONSTRAINT fk_notify_delivery_target_item_parent FOREIGN KEY (tenant_id, delivery_target_id)
+        REFERENCES sys_notify_delivery_target (tenant_id, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='通知投递目标明细表';
+
+CREATE TABLE IF NOT EXISTS sys_notify_dispatch (
+    id CHAR(32) NOT NULL,
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
+    template_code VARCHAR(100),
+    record_count INT NOT NULL,
+    success_count INT NOT NULL DEFAULT 0,
+    failed_count INT NOT NULL DEFAULT 0,
+    suppressed_count INT NOT NULL DEFAULT 0,
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_notify_dispatch_create_time (tenant_id, create_time, id),
+    KEY idx_notify_dispatch_template_time (tenant_id, template_code, create_time, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='通知投递批次表';
+
 CREATE TABLE IF NOT EXISTS sys_notify_record (
     id VARCHAR(64) NOT NULL COMMENT '主键',
     tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> '') COMMENT '租户ID',
+    dispatch_id CHAR(32) DEFAULT NULL COMMENT '投递批次ID；历史记录可为空',
     channel_type VARCHAR(32) NOT NULL COMMENT '渠道类型',
     template_code VARCHAR(100) COMMENT '模板编码',
     template_variant_id VARCHAR(64) COMMENT '模板渠道变体ID',
@@ -650,7 +723,8 @@ CREATE TABLE IF NOT EXISTS sys_notify_record (
     KEY idx_notify_record_receiver_user (tenant_id, receiver_user_id),
     KEY idx_notify_record_status (tenant_id, send_status),
     KEY idx_notify_record_receiver (tenant_id, receiver),
-    KEY idx_notify_record_create_time (tenant_id, create_time)
+    KEY idx_notify_record_create_time (tenant_id, create_time),
+    KEY idx_notify_record_dispatch (tenant_id, dispatch_id, create_time, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='通知发送记录表';
 
 -- 通知类别：模板的归类维度，用于按类控制用户是否接收（消息设置页的开关分组）。

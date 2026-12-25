@@ -177,16 +177,20 @@ describe('notifyService', () => {
     {
       name: 'sends one notification batch in the request body',
       execute: () => notifyService.sendNotify({
-        channelTypes: ['SITE', 'EMAIL'],
-        receiverUserIds: ['user-1', 'user-2'],
+        deliveryTargets: [{
+          recipientRules: [{ ruleType: 'USER', ruleId: 'user-1' }, { ruleType: 'USER', ruleId: 'user-2' }],
+          userChannels: ['SITE', 'EMAIL'],
+        }],
         content: 'Deployment complete',
       }),
       expected: {
         method: 'POST',
         url: '/api/notify/send',
         data: {
-          channelTypes: ['SITE', 'EMAIL'],
-          receiverUserIds: ['user-1', 'user-2'],
+          deliveryTargets: [{
+            recipientRules: [{ ruleType: 'USER', ruleId: 'user-1' }, { ruleType: 'USER', ruleId: 'user-2' }],
+            userChannels: ['SITE', 'EMAIL'],
+          }],
           content: 'Deployment complete',
         },
       },
@@ -219,6 +223,27 @@ describe('notifyService', () => {
       expected: {
         method: 'POST', url: '/api/notify/records/page',
         data: { pageNum: 3, pageSize: 10, sendStatus: 'FAILED' },
+      },
+    },
+    {
+      name: 'pages dispatch summaries in the request body',
+      execute: () => notifyService.pageNotifyDispatches?.({ pageNum: 2, pageSize: 20, templateCode: 'WELCOME' }),
+      expected: {
+        method: 'POST', url: '/api/notify/dispatches/page',
+        data: { pageNum: 2, pageSize: 20, templateCode: 'WELCOME' },
+      },
+    },
+    {
+      name: 'gets dispatch summary by path ID',
+      execute: () => notifyService.getNotifyDispatch?.('dispatch-1'),
+      expected: { method: 'GET', url: '/api/notify/dispatches/dispatch-1' },
+    },
+    {
+      name: 'pages dispatch records below the dispatch path',
+      execute: () => notifyService.pageNotifyDispatchRecords?.('dispatch-1', { pageNum: 3, pageSize: 10 }),
+      expected: {
+        method: 'POST', url: '/api/notify/dispatches/dispatch-1/records/page',
+        data: { pageNum: 3, pageSize: 10 },
       },
     },
     {
@@ -299,8 +324,7 @@ describe('notifyService', () => {
     mockedRequest.mockResolvedValue(orderedResults);
 
     const result = await notifyService.sendNotify({
-      channelTypes: ['SITE', 'EMAIL'],
-      receiverUserIds: ['user-1'],
+      deliveryTargets: [{ recipientRules: [{ ruleType: 'USER', ruleId: 'user-1' }], userChannels: ['SITE', 'EMAIL'] }],
       content: 'Deployment complete',
     });
 

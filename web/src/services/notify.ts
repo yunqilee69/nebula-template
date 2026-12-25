@@ -1,4 +1,4 @@
-import type { NebulaPageResp } from '@/components/nebula-pro-table/params';
+import type { NebulaPageReq, NebulaPageResp } from '@/components/nebula-pro-table/params';
 import { request } from '@/request/request';
 import type {
   AnnouncementDetailResp,
@@ -15,6 +15,8 @@ import type {
   NotifyCategoryResp,
   NotifyChannelTargetPageReq,
   NotifyChannelTargetResp,
+  NotifyDispatchDto,
+  NotifyDispatchPageReq,
   NotifyMessageSchemaDto,
   NotifyRecordDetailResp,
   NotifyRecordPageReq,
@@ -70,6 +72,9 @@ export interface NotifyService {
   readonly testEmailNotify: (data: TestEmailNotifyReq) => Promise<void>;
   readonly getNotifyRecord: (id: string) => Promise<NotifyRecordDetailResp>;
   readonly pageNotifyRecords: (data: NotifyRecordPageReq) => Promise<NebulaPageResp<NotifyRecordResp>>;
+  readonly pageNotifyDispatches?: (data: NotifyDispatchPageReq) => Promise<NebulaPageResp<NotifyDispatchDto>>;
+  readonly getNotifyDispatch?: (id: string) => Promise<NotifyDispatchDto>;
+  readonly pageNotifyDispatchRecords?: (id: string, data: NebulaPageReq) => Promise<NebulaPageResp<NotifyRecordResp>>;
   /** 批量删除通知发送记录，返回实际删除条数 */
   readonly deleteNotifyRecords: (ids: readonly string[]) => Promise<number>;
   readonly pageSiteMessages: (data: SiteMessagePageReq) => Promise<NebulaPageResp<SiteMessageResp>>;
@@ -158,6 +163,12 @@ export const notifyService: NotifyService = {
     request<NotifyRecordDetailResp>({ method: 'GET', url: `/api/notify/records/${id}` }),
   pageNotifyRecords: (data) =>
     request<NebulaPageResp<NotifyRecordResp>>({ method: 'POST', url: '/api/notify/records/page', data }),
+  pageNotifyDispatches: (data) =>
+    request<NebulaPageResp<NotifyDispatchDto>>({ method: 'POST', url: '/api/notify/dispatches/page', data }),
+  getNotifyDispatch: (id) =>
+    request<NotifyDispatchDto>({ method: 'GET', url: `/api/notify/dispatches/${id}` }),
+  pageNotifyDispatchRecords: (id, data) =>
+    request<NebulaPageResp<NotifyRecordResp>>({ method: 'POST', url: `/api/notify/dispatches/${id}/records/page`, data }),
   deleteNotifyRecords: (ids) =>
     request<number>({ method: 'DELETE', url: '/api/notify/records/batch', data: { ids } }),
   pageSiteMessages: (data) =>

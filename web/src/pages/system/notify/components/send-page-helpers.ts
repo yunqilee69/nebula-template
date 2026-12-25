@@ -1,63 +1,24 @@
+import type { NotifyDeliveryTargetSendReq, SendNotifyReq } from '@/types/notify';
 import type { AuthManagementService } from '@/api/auth-management';
 import type { UserResp } from '@/types/auth-management';
-import type { ChannelType, ReceiverItem, SendNotifyReq } from '@/types/notify';
-
-export type SendPlanCounts = {
-  readonly channelCount: number;
-  readonly selectedUserCount: number;
-  readonly siteRecipientCount: number;
-  readonly emailRecipientCount: number;
-  readonly emailExcludedCount: number;
-  readonly wecomTargetCount: number;
-  readonly feishuTargetCount: number;
-  readonly dingtalkTargetCount: number;
-};
+import type { ReceiverItem } from '@/types/notify';
 
 export type ValidSendPlan = {
   readonly kind: 'VALID';
   readonly request: SendNotifyReq;
-  readonly counts: SendPlanCounts;
+  readonly targetLabel: string;
 };
 
-type InvalidSendPlan = {
-  readonly kind: 'INVALID';
-  readonly reason: 'CHANNELS_REQUIRED' | 'RECIPIENTS_REQUIRED' | 'EMAIL_RECIPIENTS_REQUIRED' | 'WECOM_TARGET_REQUIRED' | 'FEISHU_TARGET_REQUIRED' | 'DINGTALK_TARGET_REQUIRED';
-};
+export type SendTargetMode = 'default' | 'saved' | 'inline';
 
-type SendPlanInput = {
-  readonly channelTypes?: readonly ChannelType[];
-  readonly receiverItems: readonly ReceiverItem[];
+type SendPlanInput = NotifyDeliveryTargetSendReq & {
+  readonly receiverItems?: readonly ReceiverItem[];
+  readonly mode?: SendTargetMode;
+  readonly defaultTargetId?: string;
+  readonly targetLabel?: string;
   readonly templateCode: string;
   readonly templateParams: Readonly<Record<string, string>>;
-  readonly channelTargetIds?: Readonly<Record<string, string>>;
 };
-
-type ReceiverUserService = Pick<AuthManagementService, 'pageUsers'>;
-
-type ResolvedSource = {
-  readonly sourceType: 'ROLE' | 'ORG';
-  readonly sourceId: string;
-  readonly pageSize?: number;
-};
-
-function assertNever(value: never): never {
-  throw new TypeError(`Unexpected receiver source: ${String(value)}`);
-}
-
-export function mergeReceiverUsers(items: readonly ReceiverItem[]): readonly UserResp[] {
-  const userIds = new Set<string>();
-  const users: UserResp[] = [];
-
-  for (const item of items) {
-    for (const user of item.users) {
-      if (userIds.has(user.id)) continue;
-      userIds.add(user.id);
-      users.push(user);
-    }
-  }
-
-  return users;
-}
 
 export function extractCustomTemplateVariables(
   subjectTemplate: string | undefined,
@@ -77,89 +38,59 @@ export function extractCustomTemplateVariables(
   return variables;
 }
 
-export function createSendPlan(input: SendPlanInput): ValidSendPlan | InvalidSendPlan {
-  const channelTypes = input.channelTypes ?? [];
-
-  if (channelTypes.length === 0) {
-    return { kind: 'INVALID', reason: 'CHANNELS_REQUIRED' };
-  }
-
-  const includesSite = channelTypes.includes('SITE');
-  const includesEmail = channelTypes.includes('EMAIL');
-  const includesWecom = channelTypes.includes('WECOM_GROUP_WEBHOOK');
-  const includesFeishu = channelTypes.includes('FEISHU_GROUP_WEBHOOK');
-  const includesDingTalk = channelTypes.includes('DINGTALK_GROUP_WEBHOOK');
-  const users = mergeReceiverUsers(input.receiverItems);
-  if ((includesSite || includesEmail) && users.length === 0) {
-    return { kind: 'INVALID', reason: 'RECIPIENTS_REQUIRED' };
-  }
-
-  const emailUsers = users.filter((user) => Boolean(user.email?.trim()));
-  if (includesEmail && emailUsers.length === 0) {
-    return { kind: 'INVALID', reason: 'EMAIL_RECIPIENTS_REQUIRED' };
-  }
-
-  if (includesWecom && !input.channelTargetIds?.WECOM_GROUP_WEBHOOK?.trim()) {
-    return { kind: 'INVALID', reason: 'WECOM_TARGET_REQUIRED' };
-  }
-
-  if (includesFeishu && !input.channelTargetIds?.FEISHU_GROUP_WEBHOOK?.trim()) {
-    return { kind: 'INVALID', reason: 'FEISHU_TARGET_REQUIRED' };
-  }
-
-  if (includesDingTalk && !input.channelTargetIds?.DINGTALK_GROUP_WEBHOOK?.trim()) {
-    return { kind: 'INVALID', reason: 'DINGTALK_TARGET_REQUIRED' };
-  }
-
-  const request: SendNotifyReq = {
-    channelTypes,
+export function createSendPlan(input: SendPlanInput): ValidSendPlan | { readonly kind: 'INVALID'; readonly message: string } {
+  const request = {
     templateCode: input.templateCode,
     templateParams: input.templateParams,
-    ...((includesSite || includesEmail) ? { receiverUserIds: users.map((user) => user.id) } : {}),
-    ...(input.channelTargetIds ? { channelTargetIds: input.channelTargetIds } : {}),
   };
+  const targetLabel = input.targetLabel ?? '即时配置';
+  const mode = input.mode ?? (input.deliveryTargetId ? 'saved' : 'inline');
+  if (mode === 'default') {
+    if (!input.defaultTargetId) return { kind: 'INVALID', message: '此模板未设置默认投递目标' };
+    return { kind: 'VALID', targetLabel, request };
+  }
+  if (mode === 'saved') {
+    if (!input.deliveryTargetId) return { kind: 'INVALID', message: '请选择已保存的投递目标' };
+    return { kind: 'VALID', targetLabel, request: { ...request, deliveryTargets: [{ deliveryTargetId: input.deliveryTargetId }] } };
+  }
+  const { recipientSchemeId, userChannels, additionalEmails, webhookTargetIds } = input;
+  const recipientRules = input.recipientRules?.length ? input.recipientRules : (input.receiverItems?.length
+    ? input.receiverItems.map((item) => ({ ruleType: item.sourceType, ruleId: item.sourceId }))
+    : undefined);
+  const hasRecipients = Boolean(recipientRules?.length || recipientSchemeId);
+  if (userChannels?.length && !hasRecipients) return { kind: 'INVALID', message: '使用用户渠道时请选择接收对象' };
+  if (!hasRecipients && !additionalEmails?.length && !webhookTargetIds?.length) {
+    return { kind: 'INVALID', message: '请至少添加一个接收对象、邮箱或群机器人' };
+  }
+  return { kind: 'VALID', targetLabel, request: { ...request, deliveryTargets: [{
+    ...(recipientRules?.length ? { recipientRules } : {}),
+    ...(recipientSchemeId ? { recipientSchemeId } : {}),
+    ...(userChannels?.length ? { userChannels } : {}),
+    ...(additionalEmails?.length ? { additionalEmails } : {}),
+    ...(webhookTargetIds?.length ? { webhookTargetIds } : {}),
+  }] } };
+}
 
-  return {
-    kind: 'VALID',
-    request,
-    counts: {
-      channelCount: channelTypes.length,
-      selectedUserCount: users.length,
-      siteRecipientCount: includesSite ? users.length : 0,
-      emailRecipientCount: includesEmail ? emailUsers.length : 0,
-      emailExcludedCount: includesEmail ? users.length - emailUsers.length : 0,
-      wecomTargetCount: includesWecom ? 1 : 0,
-      feishuTargetCount: includesFeishu ? 1 : 0,
-      dingtalkTargetCount: includesDingTalk ? 1 : 0,
-    },
-  };
+export function mergeReceiverUsers(items: readonly ReceiverItem[]): readonly UserResp[] {
+  const users = new Map<string, UserResp>();
+  for (const item of items) for (const user of item.users) users.set(user.id, user);
+  return [...users.values()];
 }
 
 export async function loadAllUsersForSource(
-  service: ReceiverUserService,
-  source: ResolvedSource,
+  service: Pick<AuthManagementService, 'pageUsers'>,
+  source: { readonly sourceType: 'ROLE' | 'ORG'; readonly sourceId: string; readonly pageSize?: number },
 ): Promise<readonly UserResp[]> {
   const pageSize = source.pageSize ?? 100;
   const users: UserResp[] = [];
   let pageNum = 1;
   let total = 0;
-
   do {
-    const filter = (() => {
-      switch (source.sourceType) {
-        case 'ROLE':
-          return { roleId: source.sourceId };
-        case 'ORG':
-          return { orgId: source.sourceId };
-        default:
-          return assertNever(source.sourceType);
-      }
-    })();
+    const filter = source.sourceType === 'ROLE' ? { roleId: source.sourceId } : { orgId: source.sourceId };
     const page = await service.pageUsers({ pageNum, pageSize, ...filter });
     users.push(...page.data);
     total = page.total;
     pageNum += 1;
   } while (users.length < total);
-
   return users;
 }

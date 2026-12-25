@@ -33,4 +33,15 @@ describe('builtInMenuComponentRegistry', () => {
     await expect(builtInMenuComponentRegistry.CacheManagementPage.loader()).resolves.toHaveProperty('default');
     await expect(builtInMenuComponentRegistry.OnlineUserPage.loader()).resolves.toHaveProperty('default');
   });
+
+  it('resolves recipient schemes and delivery targets from the seeded menu codes', () => {
+    expect(builtInMenuComponentRegistry.RecipientSchemeManagementPage).toMatchObject({
+      defaultCode: 'AUTH_RECIPIENT_SCHEME',
+      defaultPath: '/system/operation/recipient-scheme',
+    });
+    expect(builtInMenuComponentRegistry.DeliveryTargetManagementPage).toMatchObject({
+      defaultCode: 'NOTIFY_DELIVERY_TARGET',
+      defaultPath: '/system/notify/delivery-target',
+    });
+  });
 });

@@ -81,53 +81,53 @@ describe('send page helpers', () => {
     expect(users.map((user) => user.id)).toEqual(['user-c', 'user-a', 'user-b']);
   });
 
-  it.each([
-    { channels: [], items: [receiverItem('USER', userA.id, [userA])], reason: 'CHANNELS_REQUIRED' },
-    { channels: ['SITE'], items: [], reason: 'RECIPIENTS_REQUIRED' },
-    { channels: ['EMAIL'], items: [receiverItem('USER', userB.id, [userB])], reason: 'EMAIL_RECIPIENTS_REQUIRED' },
-  ] as const)('rejects invalid send input with $reason', ({ channels, items, reason }) => {
+  it('rejects inline sends without recipients', () => {
     // Given / When
     const plan = createSendPlan({
-      channelTypes: channels,
-      receiverItems: items,
+      mode: 'inline',
       templateCode: 'WELCOME',
       templateParams: {},
     });
 
     // Then
-    expect(plan).toEqual({ kind: 'INVALID', reason });
+    expect(plan).toEqual({ kind: 'INVALID', message: '请至少添加一个接收对象、邮箱或群机器人' });
   });
 
-  it('builds exact SITE and EMAIL counts while excluding users without email', () => {
+  it('builds recipient rules for role selections', () => {
     // Given
     const items = [receiverItem('ROLE', 'role-a', [userA, userB, userC])];
 
     // When
     const plan = createSendPlan({
-      channelTypes: ['SITE', 'EMAIL'],
+      mode: 'inline',
+      userChannels: ['SITE', 'EMAIL'],
       receiverItems: items,
       templateCode: 'WELCOME',
       templateParams: { name: 'Nebula' },
     });
 
     // Then
-    expect(plan).toEqual({
+    expect(plan).toMatchObject({ kind: 'VALID', request: {
+      templateCode: 'WELCOME', templateParams: { name: 'Nebula' },
+      deliveryTargets: [{ recipientRules: [{ ruleType: 'ROLE', ruleId: 'role-a' }], userChannels: ['SITE', 'EMAIL'] }],
+    } });
+  });
+
+  it('passes a saved delivery target as a separate reference without inline recipient fields', () => {
+    const plan = createSendPlan({
+      mode: 'saved',
+      receiverItems: [],
+      templateCode: 'WELCOME',
+      templateParams: {},
+      deliveryTargetId: 'target-1',
+    });
+
+    expect(plan).toMatchObject({
       kind: 'VALID',
       request: {
-        channelTypes: ['SITE', 'EMAIL'],
         templateCode: 'WELCOME',
-        templateParams: { name: 'Nebula' },
-        receiverUserIds: ['user-a', 'user-b', 'user-c'],
-      },
-      counts: {
-        channelCount: 2,
-        selectedUserCount: 3,
-        siteRecipientCount: 3,
-        emailRecipientCount: 2,
-        emailExcludedCount: 1,
-        wecomTargetCount: 0,
-        feishuTargetCount: 0,
-        dingtalkTargetCount: 0,
+        templateParams: {},
+        deliveryTargets: [{ deliveryTargetId: 'target-1' }],
       },
     });
   });

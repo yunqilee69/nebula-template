@@ -11,6 +11,7 @@ import { NotificationSendPanel } from '@/pages/system/notify/components/notifica
 import { toNotifyCategoryOptions } from '@/pages/system/notify/notify-category-options';
 import type { NotifyCategoryOption } from '@/pages/system/notify/notify-category-options';
 import { notifyService as defaultNotifyService } from '@/services/notify';
+import { notifyDeliveryTargetService } from '@/services/notify-delivery-target';
 import type { NotifyChannelTargetResp, NotifyMessageSchemaDto, NotifyTemplateDetailResp, NotifyTemplateResp } from '@/types/notify';
 import { useAuthStore } from '@/stores/auth-store';
 import { TemplateDetailModal } from './template-detail-modal';
@@ -53,6 +54,7 @@ export function TemplateManagementPage({
   const [sendTemplateId, setSendTemplateId] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
   const [categoryOptions, setCategoryOptions] = useState<readonly NotifyCategoryOption[]>([]);
+  const [deliveryTargets, setDeliveryTargets] = useState<Awaited<ReturnType<typeof notifyDeliveryTargetService.listNotifyDeliveryTargets>>>([]);
   const [schemasByChannel, setSchemasByChannel] = useState<Readonly<Record<string, readonly NotifyMessageSchemaDto[]>>>({});
   const [schemaLoading, setSchemaLoading] = useState(false);
   const currentTenantId = useAuthStore((state) => state.user?.tenantId ?? '');
@@ -72,6 +74,17 @@ export function TemplateManagementPage({
       cancelled = true;
     };
   }, [service]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void notifyDeliveryTargetService.listNotifyDeliveryTargets().then((targets) => {
+      if (!cancelled) setDeliveryTargets(targets);
+    }).catch((error: unknown) => {
+      if (error instanceof Error) notice.error('默认投递目标加载失败');
+      else throw error;
+    });
+    return () => { cancelled = true; };
+  }, [notice]);
 
   useEffect(() => {
     let active = true;
@@ -329,6 +342,7 @@ export function TemplateManagementPage({
         submitting={submitting}
         detailLoading={detailLoading}
         categoryOptions={categoryOptions}
+        deliveryTargets={deliveryTargets}
         schemasByChannel={schemasByChannel}
         schemaLoading={schemaLoading}
         schemaErrors={schemaErrors}

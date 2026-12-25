@@ -351,6 +351,27 @@ INSERT INTO auth_menu (
         CURRENT_TIMESTAMP,
         CURRENT_TIMESTAMP
     ),
+    -- 选人方案
+    (
+        '0196dbe0a6f17000a000000000000036', current_setting('nebula.default_tenant_id'),
+        '选人方案',
+        '0196dbe0a6f17000a000000000000003',
+        '/system/operation/recipient-scheme',
+        17,
+        'AUTH_RECIPIENT_SCHEME',
+        'TeamOutlined',
+        'RecipientSchemeManagementPage',
+        'MENU',
+        1,
+        FALSE,
+        NULL,
+        TRUE,
+        TRUE,
+        NULL,
+        '内建选人方案管理菜单',
+        CURRENT_TIMESTAMP,
+        CURRENT_TIMESTAMP
+    ),
     -- 通知管理 (二级菜单组)
     (
         '0196dbe0a6f17000a000000000000020', current_setting('nebula.default_tenant_id'),
@@ -453,6 +474,27 @@ INSERT INTO auth_menu (
         TRUE,
         NULL,
         'Built-in notify channel target management menu',
+        CURRENT_TIMESTAMP,
+        CURRENT_TIMESTAMP
+    ),
+    -- 投递目标
+    (
+        '0196dbe0a6f17000a000000000000037', current_setting('nebula.default_tenant_id'),
+        '投递目标',
+        '0196dbe0a6f17000a000000000000020',
+        '/system/notify/delivery-target',
+        24,
+        'NOTIFY_DELIVERY_TARGET',
+        'SendOutlined',
+        'DeliveryTargetManagementPage',
+        'MENU',
+        1,
+        FALSE,
+        NULL,
+        TRUE,
+        TRUE,
+        NULL,
+        '内建通知投递目标管理菜单',
         CURRENT_TIMESTAMP,
         CURRENT_TIMESTAMP
     ),
@@ -909,6 +951,12 @@ INSERT INTO auth_button (
     ('0196dbe0a6f17000a000000000000224', current_setting('nebula.default_tenant_id'), '0196dbe0a6f17000a000000000000010', 'AUTH_DATA_SCOPE_DELETE', '删除数据范围', 'delete', 6, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
     ('0196dbe0a6f17000a000000000000225', current_setting('nebula.default_tenant_id'), '0196dbe0a6f17000a000000000000027', 'AUTH_ONLINE_USER_KICK_OUT', '踢出在线用户', 'kick-out', 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
     ('0196dbe0a6f17000a000000000000226', current_setting('nebula.default_tenant_id'), '0196dbe0a6f17000a000000000000027', 'AUTH_ONLINE_USER_KICK_OUT_ALL', '踢出用户全部会话', 'kick-out-all', 2, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('0196dbe0a6f17000a000000000000271', current_setting('nebula.default_tenant_id'), '0196dbe0a6f17000a000000000000036', 'AUTH_RECIPIENT_SCHEME_VIEW', '查看选人方案', 'query', 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('0196dbe0a6f17000a000000000000272', current_setting('nebula.default_tenant_id'), '0196dbe0a6f17000a000000000000036', 'AUTH_RECIPIENT_SCHEME_MANAGE', '管理选人方案', 'edit', 2, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('0196dbe0a6f17000a000000000000273', current_setting('nebula.default_tenant_id'), '0196dbe0a6f17000a000000000000037', 'NOTIFY_DELIVERY_TARGET_CREATE', '新增投递目标', 'add', 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('0196dbe0a6f17000a000000000000274', current_setting('nebula.default_tenant_id'), '0196dbe0a6f17000a000000000000037', 'NOTIFY_DELIVERY_TARGET_EDIT', '编辑投递目标', 'edit', 2, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('0196dbe0a6f17000a000000000000275', current_setting('nebula.default_tenant_id'), '0196dbe0a6f17000a000000000000037', 'NOTIFY_DELIVERY_TARGET_DELETE', '删除投递目标', 'delete', 3, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('0196dbe0a6f17000a000000000000276', current_setting('nebula.default_tenant_id'), '0196dbe0a6f17000a000000000000037', 'NOTIFY_DELIVERY_TARGET_QUERY', '查询投递目标', 'query', 4, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
     ('0196dbe0a6f17000a000000000000101', current_setting('nebula.default_tenant_id'), '0196dbe0a6f17000a000000000000028', 'NOTIFY_CHANNEL_TARGET_CREATE', '新增渠道目标', 'add', 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
     ('0196dbe0a6f17000a000000000000102', current_setting('nebula.default_tenant_id'), '0196dbe0a6f17000a000000000000028', 'NOTIFY_CHANNEL_TARGET_EDIT', '编辑渠道目标', 'edit', 2, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
     ('0196dbe0a6f17000a000000000000103', current_setting('nebula.default_tenant_id'), '0196dbe0a6f17000a000000000000028', 'NOTIFY_CHANNEL_TARGET_DELETE', '删除渠道目标', 'delete', 3, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
