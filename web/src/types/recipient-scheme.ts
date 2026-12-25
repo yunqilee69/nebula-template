@@ -5,7 +5,7 @@ export type RecipientRuleType = 'ORG' | 'ROLE' | 'USER';
 export interface RecipientSchemeRule {
   readonly ruleType: RecipientRuleType;
   readonly ruleId: string;
-  readonly includeDescendants: boolean;
+  readonly includeDescendants?: boolean | null;
 }
 
 export interface RecipientSchemeResp {
