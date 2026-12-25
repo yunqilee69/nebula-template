@@ -257,7 +257,21 @@ GET /api/auth/current-user
 
 ---
 
-## 9. 典型业务场景
+## 9. 选人方案管理
+
+**能做什么**
+
+- 以当前租户为边界维护 `auth_recipient_scheme` / `auth_recipient_scheme_rule`，通过 USER、ROLE、ORG 规则求并集解析收件人；组织规则可包含后代，解析结果只返回有效用户并去重。
+- 供 Notify 投递目标及其它模块复用，接口入口为 `/api/auth/recipient-schemes`（`RecipientSchemeController`）及内部查询 `InternalRecipientSchemeController`。
+- 服务接口为 `IRecipientSchemeService`，实现为 `RecipientSchemeServiceImpl`。
+
+**权限码**：`AUTH_RECIPIENT_SCHEME_VIEW`（查看）、`AUTH_RECIPIENT_SCHEME_MANAGE`（管理），由 `26-notify-delivery-targets.sql` 登记并授予 `ADMIN` 角色。
+
+**不能做什么**
+
+- 不允许跨租户引用或已失效的用户/角色/组织规则；解析不做隐式跨租户回退。
+
+## 10. 典型业务场景
 
 ### 9.1 管理后台统一登录入口
 

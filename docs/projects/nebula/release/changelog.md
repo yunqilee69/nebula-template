@@ -11,6 +11,10 @@ format: md
 
 ## [Unreleased]
 
+### 📝 文档与注释
+
+- **按开发规范补齐 Java Javadoc 并同步文档差异**：所有 public 类、public 方法补齐中文 Javadoc，补充 `@param`/`@return`、Controller 入口路径与配置字段说明；同步 `notify/overview.md`、`notify/index.md`、`notify/ddl.md`、`auth/ddl.md`、`auth/business-capabilities.md` 至选人方案、投递目标与批次历史口径，新增 `notify/code-alignment.md` 记录差异点与未实现边界。升级时需执行 `docs/sql/unreleased/{mysql,postgresql}/26-notify-delivery-targets.sql`。
+
 ### ⚠️ 破坏性变更（Breaking）
 
 - **认证/租户事务邮件统一迁到通知模板**：`AuthEmailNotifier` 不再读取 classpath 邮件模板，改为通过新增 `AuthTemplateEmailSender` SPI 从 `sys_notify_template` 的 EMAIL 变体渲染并复用通知模块的邮件通道发送。删除 `nebula-auth-core` 的 `templates/email/auth/*`、`nebula-notify-core` 的 `templates/email/notify/verification-code-*`、`BuiltinEmailVerificationCodeSender` 以及 `AuthEmailNotifier.sendPasswordReset`（无生产调用方）；短信等扩展验证码通道继续使用 `VerificationCodeSender` SPI。已有库需执行 `docs/sql/unreleased/{mysql,postgresql}/25-notify-auth-transaction-templates.sql` 补齐平台模板。

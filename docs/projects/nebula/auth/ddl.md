@@ -320,6 +320,34 @@ SET FOREIGN_KEY_CHECKS = 1;
 
 ---
 
+## 3.11 选人方案表 `auth_recipient_scheme`
+
+由未发版增量脚本 `docs/sql/unreleased/{mysql,postgresql}/26-notify-delivery-targets.sql` 创建，供通知投递目标及其它模块复用：
+
+| 字段 | 说明 |
+|---|---|
+| `id` | 主键，32 位 UUID |
+| `tenant_id` | 所属租户，非空 |
+| `scheme_name` | 方案名称，租户内唯一（`uk_recipient_scheme_name`） |
+| `remark` | 备注 |
+| `is_enabled` | 是否启用，默认 `TRUE` |
+| `create_time` / `update_time` | 创建/更新时间 |
+
+## 3.12 选人方案规则表 `auth_recipient_scheme_rule`
+
+| 字段 | 说明 |
+|---|---|
+| `id` | 主键，32 位 UUID |
+| `tenant_id` | 所属租户，非空 |
+| `scheme_id` | 所属选人方案 ID |
+| `rule_type` | 规则类型：`USER` / `ROLE` / `ORG` |
+| `rule_id` | 对应用户、角色或组织 ID |
+| `is_include_descendants` | 组织规则是否包含后代 |
+| `sort` | 排序号，默认 `0` |
+| `create_time` / `update_time` | 创建/更新时间 |
+
+索引：`idx_recipient_scheme_rule_scheme`(`tenant_id`,`scheme_id`,`sort`,`id`)、`idx_recipient_scheme_rule_source`(`tenant_id`,`rule_type`,`rule_id`)。规则按并集解析，只返回有效用户并去重，无效或跨租户引用不允许使用。
+
 ## 4. 初始化 SQL 原文
 
 当前模块提供的初始化 SQL 如下：

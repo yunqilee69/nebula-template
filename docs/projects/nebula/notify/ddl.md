@@ -10,23 +10,28 @@ tags: [nebula, notify, configuration]
 
 ## 1. 表清单
 
-| # | 表名 | 用途 | 本批 |
-| --- | --- | --- | --- |
-| 1 | `sys_notify_template` | 通知模板 | 新增列 `category_code` |
-| 2 | `sys_notify_template_field` | 模板自定义字段 | — |
-| 3 | `sys_notify_template_variant` | 模板渠道变体 | 新增列 `html_content_template` |
-| 4 | `sys_notify_channel_target` | 渠道目标（webhook） | — |
-| 5 | `sys_notify_record` | 发送记录 | 新增列 `category_code` |
-| 6 | `sys_site_message` | 站内信 | — |
-| 7 | `sys_announcement` | 公告 | — |
-| 8 | `sys_announcement_target` | 公告定向 | — |
-| 9 | `sys_announcement_read_record` | 公告已读 | — |
-| 10 | `sys_notify_user_preference` | 用户订阅偏好 | ✅ 新增 |
-| 11 | `sys_notify_category` | 通知类别（内置 + 自定义） | ✅ 新增 |
-| 12 | `sys_notify_push_device` | 移动推送设备 | ✅ 新增 |
-| 13 | `sys_notify_push_record_detail` | 逐设备推送明细 | ✅ 新增 |
+| # | 表名 | 用途 |
+| --- | --- | --- |
+| 1 | `sys_notify_template` | 通知模板（含 `category_code`、`delivery_target_id`） |
+| 2 | `sys_notify_template_field` | 模板自定义字段 |
+| 3 | `sys_notify_template_variant` | 模板渠道变体（含 `html_content_template`） |
+| 4 | `sys_notify_channel_target` | 渠道目标（webhook，含 `sign_secret_cipher`） |
+| 5 | `sys_notify_delivery_target` | 通知投递目标 |
+| 6 | `sys_notify_delivery_target_item` | 投递目标明细项 |
+| 7 | `sys_notify_dispatch` | 通知投递批次汇总 |
+| 8 | `sys_notify_record` | 发送记录（含 `category_code`、`dispatch_id`） |
+| 9 | `sys_site_message` | 站内信 |
+| 10 | `sys_announcement` | 公告 |
+| 11 | `sys_announcement_target` | 公告定向 |
+| 12 | `sys_announcement_read_record` | 公告已读 |
+| 13 | `sys_notify_user_preference` | 用户订阅偏好 |
+| 14 | `sys_notify_category` | 通知类别（内置 + 自定义） |
+| 15 | `sys_notify_push_device` | 移动推送设备 |
+| 16 | `sys_notify_push_record_detail` | 逐设备推送明细 |
 
-本批涉及的增量脚本已随版本发出：`01-notify-category-preference.sql` 与 `03-notify-push-device.sql` 位于 `docs/sql/0.2.4/{mysql,postgresql}/`，`05-notify-template-thymeleaf-html.sql` 位于 `docs/sql/0.3.0/{mysql,postgresql}/`；全量脚本已同步进 `docs/sql/init/`。`01` 脚本同时带 `DROP TABLE IF EXISTS sys_notify_user_setting`（免打扰功能已整体下线）；`05` 脚本负责加 HTML 列、校验字段编码并把 `${key}` 迁移为 `[(${key})]`。
+选人方案相关表 `auth_recipient_scheme`、`auth_recipient_scheme_rule` 由 Auth 模块提供，见[Auth 数据表](../auth/ddl)。
+
+已发版增量脚本位于 `docs/sql/0.2.4/{mysql,postgresql}/` 与 `docs/sql/0.3.0/{mysql,postgresql}/`：`01-notify-category-preference.sql` 与 `03-notify-push-device.sql` 位于 `docs/sql/0.2.4/{mysql,postgresql}/`，`05-notify-template-thymeleaf-html.sql` 位于 `docs/sql/0.3.0/{mysql,postgresql}/`；全量脚本已同步进 `docs/sql/init/`。
 
 尚未发版的脚本在 `docs/sql/unreleased/{mysql,postgresql}/`，两侧同名成对，升级时按方言整目录执行：
 
@@ -37,6 +42,8 @@ tags: [nebula, notify, configuration]
 | `03-notify-record-delete-button.sql` | 属并行开发的通知记录批量删除：向 `auth_button` 登记 `NOTIFY_RECORD_DELETE` 按钮码，并给 ADMIN 补授权 |
 | `04-notify-record-channel-type-width.sql` | 本批：`sys_notify_record.channel_type` 由 `VARCHAR(20)` 加宽到 `VARCHAR(32)`，避免 22 字符的 `DINGTALK_GROUP_WEBHOOK` 在落库阶段失败 |
 | `05-notify-channel-target-sign-secret.sql` | `sys_notify_channel_target` 新增 `sign_secret_cipher` 密文列，详见下文 2.4 节 |
+| `06` ~ `25` | 存储配额、渠道消息附件、认证事务模板等模块增量脚本，按方言同名成对执行 |
+| `26-notify-delivery-targets.sql` | 新增投递目标、投递目标明细、投递批次与选人方案表；`sys_notify_template` 增加 `delivery_target_id`，`sys_notify_record` 增加 `dispatch_id`，并登记菜单与权限 |
 
 > `unreleased/` 的 `03`、`05` 与上面已发版的脚本只是编号相同：脚本目录在发版时整体更名为新版本号，编号会重新分配，两者内容无关。
 
@@ -52,10 +59,11 @@ tags: [nebula, notify, configuration]
 | `template_code` | varchar(100) | NOT NULL | 模板编码 |
 | `template_name` | varchar(100) | NOT NULL | 模板名称 |
 | `remark` | varchar(500) | | 备注 |
-| `category_code` | varchar(32) | | 通知类别 code，空值归入 `DEFAULT`（本批新增）；管理端模板表单可设置/修改，见[使用方式 · 设置模板类别](./usage-guide) |
+| `category_code` | varchar(32) | | 通知类别 code，空值归入 `DEFAULT`；管理端模板表单可设置/修改，见[使用方式 · 设置模板类别](./usage-guide) |
+| `delivery_target_id` | varchar(64) | | 模板默认投递目标 ID，空值表示未配置默认目标；发送时的 `deliveryTargets` 非空可整体覆盖 |
 | `create_time` / `update_time` | timestamp | NOT NULL DEFAULT CURRENT_TIMESTAMP | 创建/更新时间 |
 
-索引：`uk_notify_template_code` UNIQUE(`template_code`)、`idx_notify_template_category`(`category_code`)。
+索引：`uk_notify_template_code` UNIQUE(`template_code`)、`idx_notify_template_category`(`category_code`)、`idx_notify_template_delivery_target`(`tenant_id`,`delivery_target_id`)。
 
 ### 2.2 `sys_notify_template_field`
 
@@ -67,7 +75,7 @@ tags: [nebula, notify, configuration]
 
 `id`、`template_id`（NOT NULL）、`channel_type`（NOT NULL）、`subject_template`、`content_template`（NOT NULL）、`html_content_template`（TEXT，可空，仅 EMAIL）、`is_enabled`（NOT NULL DEFAULT FALSE）、`remark`、时间列。
 
-- `html_content_template` 为本批新增：配置后 EMAIL 变体以 `multipart/alternative` 同时发送纯文本与 HTML；其它渠道写入该列会被业务层拒绝。
+- `html_content_template` 为 HTML 邮件增量列：配置后 EMAIL 变体以 `multipart/alternative` 同时发送纯文本与 HTML；其它渠道写入该列会被业务层拒绝。
 - `content_template` 与 `html_content_template` 使用 Thymeleaf 语法，旧的 `${key}` 不再兼容。升级脚本见 `docs/sql/0.3.0/{mysql,postgresql}/05-notify-template-thymeleaf-html.sql`。
 
 索引：`uk_notify_template_variant_channel` UNIQUE(`template_id`,`channel_type`)、`idx_notify_template_variant_template`(`template_id`)、`idx_notify_template_variant_channel`(`channel_type`)。
@@ -96,7 +104,8 @@ tags: [nebula, notify, configuration]
 | `template_variant_id` | varchar(64) | 模板变体 ID |
 | `target_id` | varchar(64) | 渠道目标 ID |
 | `receiver_user_id` | varchar(64) | 接收用户 ID |
-| `category_code` | varchar(32) | 通知类别，历史记录为空（本批新增） |
+| `category_code` | varchar(32) | 通知类别，历史记录为空 |
+| `dispatch_id` | char(32) | 投递批次 ID，历史记录为空；关联 `sys_notify_dispatch.id` |
 | `subject_text` | varchar(255) | 标题文本 |
 | `content_text` | TEXT NOT NULL | 内容文本 |
 | `receiver` | varchar(255) NOT NULL | 接收人。用户型渠道为用户 ID；群机器人渠道为**脱敏后的端点地址**（保留 `scheme://host/path`，`access_token` / `key` / `hook_id` / `sign` 等查询参数的值替换为 `***`），原始地址只存在于 `sys_notify_channel_target.endpoint_url` |
@@ -105,7 +114,7 @@ tags: [nebula, notify, configuration]
 | `send_time` | timestamp | 发送时间 |
 | `ext_json` | TEXT | 扩展信息 |
 
-索引：`idx_notify_record_channel`、`_template`、`_variant`、`_target`、`_receiver_user`、`_status`、`_receiver`、`_create_time`。
+索引：`idx_notify_record_channel`、`_template`、`_variant`、`_target`、`_receiver_user`、`_status`、`_receiver`、`_create_time`、`idx_notify_record_dispatch`(`tenant_id`,`dispatch_id`,`create_time`,`id`)。
 
 ### 3.2 `sys_site_message`
 
@@ -133,7 +142,7 @@ tags: [nebula, notify, configuration]
 
 ---
 
-## 5. 本批新增表
+## 5. 订阅偏好、类别与推送表
 
 ### 5.1 `sys_notify_user_preference`（用户订阅偏好）
 
@@ -214,3 +223,24 @@ CREATE UNIQUE INDEX uk_notify_category_code ON sys_notify_category (code);
 索引：`idx_notify_push_detail_record`(`record_id`)、`idx_notify_push_detail_device`(`device_id`)。
 
 > **单表刻意不存 `push_token`**：明细用于排障，设备 token 属个人数据，只在设备表保存并在注销时清空。
+
+---
+
+## 6. 投递目标与投递批次（未发版增量）
+
+`docs/sql/unreleased/{mysql,postgresql}/26-notify-delivery-targets.sql` 引入以下表，字段与索引以脚本为准：
+
+### 6.1 `sys_notify_delivery_target` / `sys_notify_delivery_target_item`
+
+- `sys_notify_delivery_target`：`id`、`tenant_id`、`target_name`、`remark`、`recipient_scheme_id`、时间列；`uk_notify_delivery_target_tenant_id`(`tenant_id`,`id`)。
+- `sys_notify_delivery_target_item`：`id`、`tenant_id`、`delivery_target_id`、`item_type`（`USER_CHANNEL` / `ADDITIONAL_EMAIL` / `WEBHOOK_TARGET`）、`item_value`、`sort_order`、时间列；外键 `(tenant_id, delivery_target_id)` 指向父表，索引覆盖父级查询与按值检索。
+
+投递目标只保存引用，不内联选人规则；群机器人端点仍在 `sys_notify_channel_target` 维护。
+
+### 6.2 `sys_notify_dispatch`
+
+`id`、`tenant_id`、`template_code`、`record_count`、`success_count`、`failed_count`、`suppressed_count`、时间列；索引 `idx_notify_dispatch_create_time`、`idx_notify_dispatch_template_time`。一次通过校验的同步发送创建一个批次，`sys_notify_record.dispatch_id` 关联逐条结果；计数按发送记录，不把设备数混入批次总数。
+
+### 6.3 菜单与权限
+
+脚本同时登记「选人方案」「投递目标」菜单与按钮权限：`AUTH_RECIPIENT_SCHEME_VIEW` / `_MANAGE`、`NOTIFY_DELIVERY_TARGET_CREATE` / `_EDIT` / `_DELETE` / `_QUERY`，并授予 `ADMIN` 角色。

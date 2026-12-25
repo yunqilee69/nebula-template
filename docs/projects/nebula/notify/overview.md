@@ -14,9 +14,9 @@ tags: [nebula, notify, guide]
 
 - 通知模板管理（模板 + 自定义字段 + 逐渠道内容变体）
 - 渠道目标管理（群机器人 webhook 端点）
-- 通知发送（旧 `/api/notify/send` 按模板渲染并向多通道、多用户扇出）
-- 投递目标配置、即时发送覆盖及批次历史（当前无计划发送、取消、retry 或 UNKNOWN review）
-- legacy 发送记录查询（旧记录接口保留兼容；新批次历史使用 dispatch 分页 API，队列 worker 状态与投递有效结论分开）
+- 通知发送（`POST /api/notify/send` 按模板与 `deliveryTargets` 渲染并扇出）
+- 选人方案（Auth 侧 USER/ROLE/ORG 规则）与通知投递目标配置、即时发送覆盖及批次历史（不含计划发送、队列、取消、retry 或投递对账）
+- 发送记录查询与批次历史查询（扁平记录接口兼容历史行；新批次通过 `sys_notify_dispatch` 与 `dispatch_id` 关联）
 - 公告管理（定向、置顶、弹窗、已读）
 - 站内信（当前用户收件箱、未读数、已读/未读）
 - 用户通知订阅偏好（按类别 × 渠道的开关）
@@ -44,7 +44,7 @@ nebula-notify/
 
 ### 2.2 `nebula-notify-core`
 
-真正的实现层：`NotifyServiceImpl`、`NotifyPreferenceServiceImpl`、`PushDispatcherImpl`、`PushDeviceServiceImpl`、`PushClientConfigServiceImpl`、邮件发送、13 个实体与对应 DAO，以及推送实现包 `push/`（`ApnsJwtSigner`、`ApnsPushChannelSender`、`PushHttpTransport` / `JdkPushHttpTransport`、`PushJson`）。
+真正的实现层：`NotifyServiceImpl`、`NotifyPreferenceServiceImpl`、`PushDispatcherImpl`、`PushDeviceServiceImpl`、`PushClientConfigServiceImpl`、投递目标与批次服务、邮件发送、实体与对应 DAO，以及推送实现包 `push/`（`ApnsJwtSigner`、`ApnsPushChannelSender`、`PushHttpTransport` / `JdkPushHttpTransport`、`PushJson`）。
 
 ### 2.3 `nebula-notify-local`
 
@@ -90,7 +90,7 @@ nebula-notify/
 - `SITE` / 用户 `EMAIL` 按选人方案解析出的用户逐个投递，因此参与订阅偏好判定；模板启用 PUSH 变体时同一用户集合自动派生 PUSH。
 - 群机器人通道面向 `sys_notify_channel_target` 配置的 webhook 端点，不绑定 `receiverUserId`，**不参与偏好判定**。
 
-> `PUSH` 通道的投递实现在本批补齐（此前只有枚举与接口骨架），当前**仅实现 iOS（APNs）**，Android / 鸿蒙客户端注册的设备会因「无对应发送器」投递失败。详见 §6 与[设计与实现](./design-and-implementation)。
+> `PUSH` 通道当前**仅实现 iOS（APNs）**，Android / 鸿蒙客户端注册的设备会因「无对应发送器」投递失败。详见 §7 与[设计与实现](./design-and-implementation)。
 
 ---
 
@@ -139,7 +139,7 @@ nebula-notify/
 
 ## 7. 移动推送与设备注册
 
-本批补齐了此前只有骨架的 `PUSH` 通道：
+`PUSH` 通道实现如下：
 
 - **设备表** `sys_notify_push_device`：一台设备一行，`device_id` 全局唯一；归属只来自登录态，换人登录同一台设备**重归属**。
 - **生命周期接口**：注册（Upsert）、注销、心跳、我的设备；管理端分页与测试推送单独带权限码。
@@ -195,11 +195,11 @@ nebula:
 
 ## 11. 推荐阅读入口
 
-- [业务功能](./business-capabilities)：已实现旧接口能力、规划中的投递 API 与权限边界
+- [业务功能](./business-capabilities)：已实现能力、接口组与权限边界
 - [投递设计](./delivery-design)：选人方案、投递目标、即时覆盖发送与批次历史合同
 - [投递领域语言](./domain-language)：raw/effective/worker 状态及其它领域术语
-- [使用方式](./usage-guide)：旧接口示例与新投递流程入口
+- [使用方式](./usage-guide)：选人方案、投递目标、发送与批次历史示例
 - [模板语法与变量](./template-reference)：Thymeleaf 语法、内置变量、HTML 与迁移
 - [配置说明](./configuration)：`nebula.notify.*`、`nebula.template.*` 与凭据注入
 - [设计与实现](./design-and-implementation)：偏好判定优先级、推送扇出
-- [建表语句](./ddl)：13 张表结构
+- [建表语句](./ddl)：通知模块表结构与未发版增量脚本
