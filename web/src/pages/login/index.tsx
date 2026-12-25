@@ -24,6 +24,7 @@ import { getBuiltInLoginMethods, mergeLoginBadges } from '@/utils/auth/auth-meth
 import type {
   AuthInitResp,
   BuiltInLoginMethodKey,
+  FrontendTenantResp,
   LoginReq,
   LoginResp,
   NebulaExtraLoginBadge,
@@ -43,7 +44,9 @@ import { redirectToAuthorizeUrl } from './wechat-redirect-navigation';
 import { isBindingChallenge, saveBindingChallenge } from './binding-challenge';
 import { TenantCodeGate } from '@/components/tenant-code-gate';
 import { isTenantResolutionError } from '@/utils/tenant/tenant-error';
-import { resolveTenantHost, saveTenantCode } from '@/utils/tenant/tenant-host';
+import { saveTenantCode } from '@/utils/tenant/tenant-host';
+import { useTenantBrandStore } from '@/stores/tenant-brand-store';
+import { getLoginTenantSelection, setLoginTenantSelection } from './tenant-login-selection';
 
 const builtInLabels: Record<BuiltInLoginMethodKey, string> = {
   password: '用户名',
@@ -189,6 +192,8 @@ export function LoginPage() {
   const [configLoadFailed, setConfigLoadFailed] = useState(false);
   const [tenantError, setTenantError] = useState<string | null>(null);
   const [configReloadKey, setConfigReloadKey] = useState(0);
+  const [selectedTenantCode, setSelectedTenantCode] = useState<string>();
+  const legacyGateCode = useRef<string>();
 
   useEffect(() => () => {
     accountAccessToken.current = undefined;
@@ -231,8 +236,28 @@ export function LoginPage() {
       setConfigLoading(true);
       setConfigLoadFailed(false);
       setTenantError(null);
+      setSelectedTenantCode(undefined);
+      legacyGateCode.current = undefined;
     }
   }, [authScope]);
+
+  const applyTenantSelection = useCallback((tenantCode: string, nextConfig: AuthInitResp, tenant?: FrontendTenantResp) => {
+    saveTenantCode(tenantCode);
+    setLoginTenantSelection(tenantCode);
+    if (tenant) {
+      useTenantBrandStore.getState().setTenant({
+        ...tenant,
+        logo: undefined,
+        branding: tenant.branding
+          ? { ...tenant.branding, favicon: undefined, loginBackground: undefined }
+          : tenant.branding,
+      });
+    }
+    setSelectedTenantCode(tenantCode);
+    setConfig(nextConfig);
+    setConfigLoadFailed(false);
+    setTenantError(null);
+  }, []);
 
   useEffect(() => {
     const authService = loginBadge.authService;
@@ -241,34 +266,55 @@ export function LoginPage() {
       return;
     }
 
+    const gateCode = unifiedCredentials ? undefined : legacyGateCode.current;
+    const previousSelection = unifiedCredentials ? getLoginTenantSelection() : undefined;
     let cancelled = false;
     setTenantError(null);
-    const configRequest = authService.getAuthConfig();
-    configRequest
-      .then((resp) => {
-        if (!cancelled) {
-          setConfig(resp);
+    const loadConfig = async () => {
+      let bareConfig: AuthInitResp | undefined;
+      try {
+        const initial = await authService.getAuthConfig(gateCode);
+        if (cancelled) return;
+        // 先由服务端判定 Host；只有未锁定的多租户登录页才恢复本标签页的选择。
+        if (previousSelection && initial.tenantEnabled && !initial.lockedTenantCode) {
+          bareConfig = initial;
+          const init = await authService.getTenantLoginInit?.(previousSelection);
+          if (cancelled) return;
+          const restored = init?.loginConfig ?? await authService.getAuthConfig(previousSelection);
+          if (cancelled) return;
+          applyTenantSelection(previousSelection, restored, init?.tenant);
+        } else {
+          if (gateCode) saveTenantCode(gateCode);
+          setConfig(initial);
+          setSelectedTenantCode(gateCode);
           setConfigLoadFailed(false);
-          setConfigLoading(false);
         }
-      })
-      .catch((caught: unknown) => {
+      } catch (caught: unknown) {
         if (!cancelled) {
           setConfig(null);
+          setSelectedTenantCode(undefined);
           if (isTenantResolutionError(caught)) {
-            setTenantError(caught instanceof Error ? caught.message : '当前访问地址未绑定企业');
+            if (bareConfig) {
+              // 已失效的旧选择不能继续作为本次登录目标；回到未锁定的统一登录。
+              setLoginTenantSelection();
+              setConfig(bareConfig);
+            } else {
+              setTenantError(caught instanceof Error ? caught.message : '当前访问地址未绑定企业');
+            }
             setConfigLoadFailed(false);
           } else {
             setConfigLoadFailed(true);
           }
-          setConfigLoading(false);
         }
-      });
-
+      } finally {
+        if (!cancelled) setConfigLoading(false);
+      }
+    };
+    void loadConfig();
     return () => {
       cancelled = true;
     };
-  }, [loginBadge.authService, authScope, configReloadKey]);
+  }, [loginBadge.authService, authScope, configReloadKey, unifiedCredentials, applyTenantSelection]);
 
   const builtInMethods = useMemo(
     () => {
@@ -290,7 +336,7 @@ export function LoginPage() {
     [mergedKeys, builtInMethods, loginBadge.extraLoginBadges],
   );
 
-  const targetTenantCode = config?.lockedTenantCode;
+  const targetTenantCode = config?.lockedTenantCode ?? selectedTenantCode;
   const currentGeneration = loginGeneration.current;
   const isCurrentLogin = useCallback(
     () => activeAuthScope.current === authScope && loginGeneration.current === currentGeneration,
@@ -518,26 +564,16 @@ export function LoginPage() {
   }
 
   if (tenantError) {
-    const hostTenantCode = resolveTenantHost().tenantCode;
     return (
       <AuthShell>
-        {hostTenantCode ? (
-          <Alert
-            type="error"
-            showIcon
-            title="当前企业不可用"
-            description={`访问地址绑定的企业「${hostTenantCode}」不存在或已停用，请检查访问地址或联系企业管理员。`}
-          />
-        ) : (
-          <TenantCodeGate
-            errorMessage={tenantError}
-            onSubmit={(tenantCode) => {
-              saveTenantCode(tenantCode);
-              setConfigLoading(true);
-              setConfigReloadKey((key) => key + 1);
-            }}
-          />
-        )}
+        <TenantCodeGate
+          errorMessage={tenantError}
+          onSubmit={(tenantCode) => {
+            legacyGateCode.current = tenantCode;
+            setConfigLoading(true);
+            setConfigReloadKey((key) => key + 1);
+          }}
+        />
       </AuthShell>
     );
   }
@@ -579,18 +615,19 @@ export function LoginPage() {
           returnPath={loginRedirectPath}
           onBack={() => setTenantEntryOpen(false)}
           isCurrentAuthScope={() => activeAuthScope.current === authScope}
+          onTenantResolved={applyTenantSelection}
         />
       </AuthShell>
     );
   }
 
-  const showTenantLoginEntry = unifiedCredentials && config?.tenantEnabled && !config.lockedTenantCode
-    && typeof authService.resolveTenantLoginEntry === 'function';
+  const showTenantLoginEntry = unifiedCredentials && config?.tenantEnabled && !config.lockedTenantCode && !selectedTenantCode
+    && (typeof authService.resolveTenantLoginEntry === 'function' || typeof authService.getTenantLoginInit === 'function');
 
   return (
     <AuthShell>
       <Flex vertical gap={16}>
-        {tenantTarget}
+        {unifiedCredentials && targetTenantCode && <Typography.Text>登录企业：{targetTenantCode}</Typography.Text>}
         {unifiedCredentials && configLoadFailed && (
           <Alert type="warning" title="无法加载登录配置。" showIcon
             action={<Button onClick={reloadConfig}>重试</Button>} />

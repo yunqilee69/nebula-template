@@ -656,7 +656,7 @@ export function createLoginService(deps: LoginServiceDeps): LoginService {
       return deps.request<MobileLoginConfig>({
         method: 'GET',
         url: AUTH_ENDPOINTS.getAuthConfig,
-        ...(normalizedTenantCode ? { params: { tenantCode: normalizedTenantCode } } : {}),
+        ...(normalizedTenantCode ? { headers: { 'X-Tenant-Code': normalizedTenantCode } } : {}),
         skipAuthRefresh: true,
         skipAuthorization: true,
         skipTenantHeader: true,

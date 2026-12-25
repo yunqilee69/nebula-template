@@ -123,6 +123,22 @@ describe('createRequestClient', () => {
     expect(capturedConfig!.headers.get('X-Tenant-Code')).toBeUndefined();
   });
 
+  it('uses only the explicit target for anonymous login initialization', async () => {
+    const client = createRequestClient({ getToken: () => 'old-token', getTenantCode: () => 'old-tenant' });
+    const requests: InternalAxiosRequestConfig[] = [];
+    client.defaults.adapter = mockAdapter((config) => {
+      requests.push(config);
+      return makeResponse(config);
+    });
+
+    const config = { method: 'GET', url: '/api/frontend/init', _nebulaAnonymous: true } as const;
+    await client.request({ ...config, _nebulaTenantCode: 'acme' } as NebulaRequestConfig);
+    await client.request(config);
+
+    expect(requests.map(({ headers }) => headers.get('Authorization'))).toEqual([undefined, undefined]);
+    expect(requests.map(({ headers }) => headers.get('X-Tenant-Code'))).toEqual(['acme', undefined]);
+  });
+
   it('does not invalidate an existing session when an anonymous request returns 401', async () => {
     const onUnauthorized = vi.fn();
     const onError = vi.fn();

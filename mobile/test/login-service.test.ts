@@ -566,7 +566,7 @@ test('mobile fetches auth config with a normalized explicit tenant and bypasses 
   assert.deepEqual(calls[0], {
     method: 'GET',
     url: '/api/auth/get-auth-config',
-    params: { tenantCode: 'acme' },
+    headers: { 'X-Tenant-Code': 'acme' },
     skipAuthRefresh: true,
     skipAuthorization: true,
     skipTenantHeader: true,

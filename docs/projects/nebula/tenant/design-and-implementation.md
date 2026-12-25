@@ -53,7 +53,7 @@ flowchart TD
 
 `GET /api/frontend/init` 和 `GET /api/frontend/brand-assets/{slot}` 有单独的匿名品牌兜底规则：没有显式企业码时，针对配置的裸基域或可识别、但未找到租户的子域，可使用 ACTIVE 默认租户。显式企业码解析失败不回退；这不是普通 API 的默认租户兜底。平台登录和令牌刷新有独立处理，不要求从 Host 解析租户。
 
-内置 Gateway 默认删除 `X-Tenant-Id` 和 `X-Tenant-Code`。因此移动端或非子域 Web 仅发送企业码头并不足以在默认 Gateway 后选中租户。子域部署应验证 Auth 实际看到的 Host；确需企业码入口时应单独设计并验证其网关策略。Feign 的内部上下文恢复默认关闭，只可在可信服务通信中按需启用。
+内置 Gateway 始终删除 `X-Tenant-Id`，仅对 `GET /api/frontend/init`、`GET /api/auth/get-auth-config` 和 `GET /api/auth/tenant-login-entry` 保留 `X-Tenant-Code`；其他路径和方法删除该头。品牌资源槽位不接受企业码头，避免固定 URL 被共享缓存时返回错误租户资源。子域部署仍须验证 Auth 实际看到的 Host。Feign 的内部上下文恢复默认关闭，只可在可信服务通信中按需启用。
 
 ### 2.2 已认证请求
 

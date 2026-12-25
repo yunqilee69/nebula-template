@@ -202,21 +202,25 @@ acme 页面点击“切换到 beta”
   > App/构建配置
 ```
 
-仅以下两个精确的 GET 路径允许匿名品牌兜底：`/api/frontend/init` 和
-`/api/frontend/brand-assets/{slot}`。这两个路径的解析顺序为：
+匿名企业发现只允许以下三个精确的 **GET** 路径接收受控的 `X-Tenant-Code`：
+`/api/frontend/init`、`/api/auth/get-auth-config` 和
+`/api/auth/tenant-login-entry`。`/api/frontend/init` 可一次返回租户公开品牌与登录配置；
+其他 HTTP 方法、相近路径和所有普通业务路径都必须剥离该请求头。固定品牌资源
+`/api/frontend/brand-assets/{slot}` 仍是公开匿名资源路径，但不接受企业码请求头，租户仅按可信 Host 或该资源接口既有的品牌兜底规则解析。
+上述发现路径的解析顺序为：
 
 ```text
 已验证的租户域名
-  > 显式业务 tenantCode（仅在该匿名 API 明确支持时）
-  > 配置的 default-tenant-id 对应的 ACTIVE 普通租户
+  > 显式 `X-Tenant-Code`（仅在上述精确 GET 路径）
+  > 配置的 default-tenant-id 对应的 ACTIVE 普通租户（仅公开品牌路径的裸域/未知子域兜底）
 ```
 
 - Host 归一化：小写、去端口、去尾点、IDN 转 punycode、拒绝 IP；
 - 只接受配置的 base domain 后缀，防止 `acme.app.example.com.evil.com`；
 - 只信任可信代理的 `Host` / `X-Forwarded-Host`，网关剥离外部同名头；
 - 租户子域上忽略 `?tenantCode=` 覆盖，避免跨租户钓鱼；
-- 公开匿名选择使用显式业务字段而非外部 `X-Tenant-Code`；网关剥离该头。显式 `tenantCode` 一旦提供即为权威选择；编码无效、租户不存在或不可用时直接报错，不能回退 Host 或默认租户；可信租户 Host 冲突也必须拒绝；
-- 多租户模式下，普通 API 以及除上述两个路径外的匿名请求必须严格解析租户上下文，不能因为裸基域、未知子域或解析失败而回退默认租户；
+- 网关仅对上述三个精确 GET 路径保留外部 `X-Tenant-Code`，并始终剥离外部 `X-Tenant-Id`；其他路径和方法不得把客户端租户头送到下游。保留下来的企业码一旦提供即为权威选择，必须归一化后校验；编码无效、租户不存在、停用或未完成开通时直接报错，不能回退 Host、缓存或默认租户；可信租户 Host 与显式企业码冲突也必须拒绝；
+- 多租户模式下，普通 API 以及除上述受控发现路径和固定品牌资源 GET 外的匿名请求必须严格解析租户上下文，不能因为裸基域、未知子域或解析失败而回退默认租户；固定品牌资源仅按可信 Host 或其既有公开品牌兜底规则解析，不接受企业码头；
 - `default-tenant-id` 必须指向 ACTIVE 的普通租户，不能指向平台层 `'0'`；默认租户解析失败时，品牌接口也直接报错；
 - 租户状态为 `SUSPENDED`/`EXPIRED`/`DELETED` 时，已验证的租户子域名仍解析到品牌化停用页，不返回通用 404。
 
@@ -837,13 +841,13 @@ public final class TenantContext {
 - 普通 `ThreadLocal`，显式 `try/finally` 恢复；
 - `runAs` 保存旧值并恢复；
 - `ignore` 用深度计数；
-- 多租户模式下，普通 API 请求在进入业务层前必须解析出有效的 ACTIVE 租户上下文；缺失、未知、不可用或显式租户选择非法时直接返回租户错误，不得回退默认租户。只有第 3.3 节列出的两个精确公开品牌 GET 路径允许使用配置的默认租户兜底；
+- 多租户模式下，普通 API 请求在进入业务层前必须解析出有效的 ACTIVE 租户上下文；缺失、未知、不可用或显式租户选择非法时直接返回租户错误，不得回退默认租户。只有第 3.3 节列出的公开品牌 GET 路径允许使用配置的默认租户兜底；
 - 异步、事件、调度、Feign 必须显式传播，禁止依赖线程继承。
 
 ### 10.2 MyBatis
 
 - `TenantLineInnerInterceptor` 必须在 `PaginationInnerInterceptor` 之前，且**单租户也注册**：非当前租户数据与默认租户数据同处租户表，只有追加 `tenant_id = ?` 才能把其他租户数据挡在运行时之外；
-- 拦截器的租户 ID 统一由 `TenantIdResolver` 解析：单租户缺上下文回落到 `default-tenant-id`；多租户普通 API 缺上下文仍然失败，不能回落默认租户；第 3.3 节两个精确公开品牌 GET 路径的默认租户兜底只在请求过滤器解析阶段生效；
+- 拦截器的租户 ID 统一由 `TenantIdResolver` 解析：单租户缺上下文回落到 `default-tenant-id`；多租户普通 API 缺上下文仍然失败，不能回落默认租户；第 3.3 节公开品牌 GET 路径的默认租户兜底只在请求过滤器解析阶段生效；
 - `TenantTableRegistry` 启动校验所有表已分类：多租户下 `strict=true` 未分类直接启动失败，单租户只汇总提示一次并按全局表放行；
 - `TenantBaseEntity` / `TenantTreeEntity`；
 - 租户表实体继承 `TenantBaseEntity` 或实现 `TenantScoped`，由 `TenantIdResolver` 显式填充 `tenant_id`；无实体表登记 `nebula.tenant.tenant-tables`；
@@ -872,9 +876,9 @@ public final class TenantContext {
 ### 10.5 Feign / 网关
 
 - 内部传播 `X-Tenant-Id`、`X-Tenant-Code`；
-- 网关剥离外部 `X-Tenant-Id`、`X-Tenant-Code`；
+- 网关始终剥离外部 `X-Tenant-Id`，仅对 `/api/frontend/init`、`/api/auth/get-auth-config`、`/api/auth/tenant-login-entry` 的精确 GET 请求保留外部 `X-Tenant-Code`；
 - 已认证请求只从令牌取租户；
-- 匿名请求只允许 `X-Tenant-Code` 用于选择租户和登录方式；
+- 匿名发现请求只允许上述受控 `X-Tenant-Code` 用于选择租户和登录方式，普通匿名请求不得携带该头；
 - 浏览器不发送 `X-Tenant-Id`。
 
 ---
@@ -884,10 +888,10 @@ public final class TenantContext {
 ### 11.1 认证接口（当前代码契约；接线不等于完成）
 
 ```text
-GET  /api/frontend/init                   Host 或 tenantCode，返回品牌 + 登录配置
+GET  /api/frontend/init                   Host 或 X-Tenant-Code，聚合返回品牌 + 登录配置
 GET  /api/frontend/brand-assets/{slot}    固定品牌资源槽位的匿名图片响应
-GET  /api/auth/get-auth-config            同上
-GET  /api/auth/tenant-login-entry          query: tenantCode；按企业代码返回企业专属登录页绝对地址
+GET  /api/auth/get-auth-config            X-Tenant-Code；返回登录配置
+GET  /api/auth/tenant-login-entry          X-Tenant-Code；按企业代码返回企业专属登录页绝对地址
 POST /api/auth/login                      业务密码入口（全局用户名 + 密码）
 POST /api/auth/tenant-selection/continue   租户选择继续，body: selectionTicket + tenantId（多租户模式）
 POST /api/auth/send-phone-code             全局 person 手机 OTP 发送，body: phone + purpose
@@ -906,7 +910,7 @@ POST /api/auth/logout                     退出当前租户
 GET  /api/auth/oauth2/{provider}/...      租户 OAuth
 ```
 
-`/api/auth/tenant-login-entry` 只接受企业代码，不接受客户端传入跳转 URL；专属登录地址由服务端已配置的企业主域名或入口模板生成。上述服务路径须按版本验证请求、响应与客户端行为，不能以接线证明端到端验收。旧 `/api/auth/platform-login/handoff/exchange` 已退役，不是可用路由。selection ticket 只能用于目标候选选择，不能用于 handoff 或跨 Host 换令牌。
+`/api/auth/tenant-login-entry` 接受受控 `X-Tenant-Code`，并为兼容已有调用接受 `?tenantCode=`；两者都存在时必须大小写不敏感地相同，否则返回 `auth.19006`。该接口不接受客户端传入跳转 URL；专属登录地址由服务端已配置的企业主域名或入口模板生成。统一登录页验证企业码后必须停留在统一登录页：有专属地址时只显示用户主动点击的“前往企业登录页”按钮，无专属地址时直接展示该企业的统一登录配置，禁止自动跳转。上述服务路径须按版本验证请求、响应与客户端行为，不能以接线证明端到端验收。旧 `/api/auth/platform-login/handoff/exchange` 已退役，不是可用路由。selection ticket 只能用于目标候选选择，不能用于 handoff 或跨 Host 换令牌。
 
 ### 11.1.1 全局认证接口请求字段
 
@@ -926,7 +930,8 @@ POST /api/auth/email-login                     {email, code, tenantCode?}
 在允许自助注册的目标企业中，`/api/auth/register` 使用 `platformUsername/platformDisplayName/platformPassword` 创建全局 person 与该企业的成员及关联。旧 `username/password` 字段不是必填凭证，服务忽略这些字段，不写入成员密码。`personal*` 字段是可选且须 OTP 验证的个人联系方式，不是租户工作联系方式。多租户与单租户的客户端请求、目标企业解析和注册结果须分别验收。
 
 公开品牌接口只覆盖两个精确的 GET 路径：`/api/frontend/init` 与
-`/api/frontend/brand-assets/{slot}`，并按第 3.3 节解析租户。资源接口的 `{slot}` 只能是固定槽位
+`/api/frontend/brand-assets/{slot}`，并按第 3.3 节解析租户；企业码请求头只允许出现在
+`/api/frontend/init`，不随品牌资源请求接收或传播。资源接口的 `{slot}` 只能是固定槽位
 `logo`、`favicon`、`login-background`，客户端使用稳定的槽位 URL，并用 `v` 参数标识当前资源版本，例如：
 
 ```text
@@ -1026,7 +1031,7 @@ PUT    /api/auth/oauth2-providers/{id}
   - 「国际化文案」是 `sys_i18n_message` 的管理入口：双 tab（`FRONTEND` 界面文案 / `BACKEND` 错误消息），按 `scope/locale/module/keyword` 筛选，编辑即新增或覆盖本租户文案，删除即恢复基线；读写走 `GET/PUT/DELETE /api/i18n/messages` 与 `GET /api/i18n/baseline-keys`，保存/删除后本租户覆写缓存整体失效。`common.*` 这类全局 key 覆写会提示「影响全站所有使用处」；
   - 各页签按权限显隐：无 `TENANT_PROFILE_QUERY` 不显示「企业信息」，无 `STORAGE_SETTINGS_QUERY` 不显示「存储」；「国际化文案」的列表接口走接口权限 `FRONTEND_I18N_MESSAGE_QUERY`，保存/删除走按钮权限 `FRONTEND_I18N_MESSAGE_EDIT`；
 - 登录页与布局从 `/api/frontend/init` 的 `tenant` 节点读取名称、Logo、登录页标题/欢迎语/背景、主题色、favicon 与登录页页脚（版权、备案号、联系邮箱、联系电话、官网）；未配置时回落到企业名称与默认品牌，页脚只显示版权；图片资源统一使用 `/api/frontend/brand-assets/{slot}?v={version}` 的固定槽位 URL，不把通用 `/api/storage/download` URL 写入公开品牌响应；
-- `/api/frontend/init` 与固定品牌资源路径在裸基域或未知租户子域上按第 3.3 节使用 ACTIVE 默认租户兜底；显式无效 `X-Tenant-Code`、非法槽位、缺失或无效资源不触发兜底，分别返回租户错误或真实 HTTP `404`；
+- `/api/frontend/init` 与固定品牌资源路径在裸基域或未知租户子域上按第 3.3 节使用各自的既有 ACTIVE 默认租户兜底；`X-Tenant-Code` 仅对 `/api/frontend/init` 受理，显式无效值不触发兜底并返回租户错误；品牌资源不接收企业码头，非法槽位、缺失或无效资源返回真实 HTTP `404`；
 - 切换企业菜单只展示已关联租户，点击导航；
 - 切换后清空权限/字典/参数/菜单缓存，重建 SSE；
 - 页面位置：
@@ -1237,7 +1242,7 @@ VITE_TENANT_ENTRY_URL_TEMPLATE=https://{code}.app.example.com
 | 异步任务 | 继承租户 |
 | 事件消费 | 按事件租户执行 |
 | Quartz 任务 | `tenantId:jobCode` 隔离 |
-| 固定品牌资源槽位 | 仅四个公开槽位可匿名读取；缺失或无效资源返回真实 HTTP `404` |
+| 固定品牌资源槽位 | 仅三个公开槽位（`logo`、`favicon`、`login-background`）可匿名读取；缺失或无效资源返回真实 HTTP `404` |
 | 通用 `/api/storage/download` | 仍需登录态、`STORAGE_FILE_QUERY` 权限和当前租户文件归属校验，不因品牌公开接口而公开任意文件 |
 | 文件 | 不跨租户复用内容或下载 |
 | 删除/更新 | 只影响当前租户 |

@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { NebulaProvider } from '@/providers/nebula-provider';
 import { useAuthStore } from '@/stores/auth-store';
+import { useTenantBrandStore } from '@/stores/tenant-brand-store';
 import type { AuthService } from '@/api/auth';
 import type {
   AuthInitResp,
@@ -55,6 +56,7 @@ function createMockAuthService(partial?: Partial<AuthService> & { unifiedCredent
     setAccountOnlyPassword: partial?.setAccountOnlyPassword,
     getAuthConfig: partial?.getAuthConfig ?? vi.fn(),
     resolveTenantLoginEntry: partial?.resolveTenantLoginEntry ?? vi.fn(),
+    getTenantLoginInit: partial?.getTenantLoginInit,
     getInit: partial?.getInit ?? vi.fn(),
     login: partial?.login ?? vi.fn(),
     personPhoneLogin: partial?.personPhoneLogin,
@@ -72,7 +74,7 @@ function createMockAuthService(partial?: Partial<AuthService> & { unifiedCredent
     getGitHubLoginStatus: partial?.getGitHubLoginStatus ?? vi.fn(),
     prepareOidcRedirect: partial?.prepareOidcRedirect ?? vi.fn(),
     getOidcLoginStatus: partial?.getOidcLoginStatus ?? vi.fn(),
-        completeGitHubRedirectCallback: partial?.completeGitHubRedirectCallback ?? vi.fn(),
+    completeGitHubRedirectCallback: partial?.completeGitHubRedirectCallback ?? vi.fn(),
     prepareWechatWebRedirect: partial?.prepareWechatWebRedirect ?? vi.fn(),
     getWechatWebLoginStatus: partial?.getWechatWebLoginStatus ?? vi.fn(),
     completeWechatWebCallback: partial?.completeWechatWebCallback ?? vi.fn(),
@@ -208,6 +210,8 @@ describe('LoginPage', () => {
     redirectToAuthorizeUrlMock.mockClear();
     redirectToTenantLoginMock.mockClear();
     clearTenantCode();
+    window.sessionStorage.clear();
+    useTenantBrandStore.setState(useTenantBrandStore.getInitialState());
   });
 
   it('shows username, phone, and email login tabs with concise labels', async () => {
@@ -267,7 +271,6 @@ describe('LoginPage', () => {
   });
 
   it('RES-01/02: keeps the main login form free of tenant targeting controls', async () => {
-    saveTenantCode('remembered-tenant');
     const user = userEvent.setup();
     const authService = createMockAuthService({
       unifiedCredentials: true,
@@ -352,7 +355,7 @@ describe('LoginPage', () => {
     expect(screen.queryByRole('button', { name: '企业登录' })).not.toBeInTheDocument();
   });
 
-  it('resolves a normalized enterprise code and redirects to the server-provided tenant login page', async () => {
+  it('validates the normalized enterprise code and waits for the user to open the dedicated login page', async () => {
     const user = userEvent.setup();
     const resolveTenantLoginEntry = vi.fn().mockResolvedValue({
       tenantCode: 'acme',
@@ -372,7 +375,11 @@ describe('LoginPage', () => {
     await user.type(await screen.findByLabelText('企业代码'), '  ACME  ');
     await user.click(screen.getByRole('button', { name: '下一步' }));
 
-    await waitFor(() => expect(resolveTenantLoginEntry).toHaveBeenCalledWith('acme'));
+    const openEntry = await screen.findByRole('button', { name: '前往企业登录页' });
+    expect(resolveTenantLoginEntry).toHaveBeenCalledWith('acme');
+    expect(getStoredTenantCode()).toBeUndefined();
+    expect(redirectToTenantLoginMock).not.toHaveBeenCalled();
+    await user.click(openEntry);
     expect(redirectToTenantLoginMock).toHaveBeenCalledWith(
       'https://acme.app.example.com/login?redirect=%2Fdashboard',
     );
@@ -398,6 +405,7 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('button', { name: '下一步' }));
 
     expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(getStoredTenantCode()).toBeUndefined();
     expect(redirectToTenantLoginMock).not.toHaveBeenCalled();
   });
 
@@ -418,10 +426,139 @@ describe('LoginPage', () => {
     await user.type(await screen.findByLabelText('企业代码'), 'acme');
     await user.click(screen.getByRole('button', { name: '下一步' }));
 
-    expect(await screen.findByText('该企业尚未配置独立登录页面，请返回统一登录页登录。')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '使用统一登录页登录' }));
+    expect(await screen.findByText('登录企业：acme')).toBeInTheDocument();
     expect(await screen.findByRole('textbox', { name: '用户名' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '企业登录' })).not.toBeInTheDocument();
+    expect(getStoredTenantCode()).toBe('acme');
     expect(redirectToTenantLoginMock).not.toHaveBeenCalled();
+  });
+
+  it('resolves a dedicated login entry after aggregate init before returning to unified login', async () => {
+    const user = userEvent.setup();
+    const getTenantLoginInit = vi.fn().mockResolvedValue({
+      tenant: { code: 'acme', name: 'Acme' },
+      loginConfig: { ...passwordOnlyConfig, tenantEnabled: true, lockedTenantCode: 'acme' },
+    });
+    const getAuthConfig = vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true });
+    const resolveTenantLoginEntry = vi.fn().mockResolvedValue({
+      tenantCode: 'acme',
+      tenantName: 'Acme',
+      loginUrl: 'https://acme.app.example.com/login',
+    });
+    const authService = Object.assign(createMockAuthService({
+      unifiedCredentials: true, getAuthConfig, resolveTenantLoginEntry,
+    }), { getTenantLoginInit });
+    renderLoginPage({ authService, initialEntry: '/login' });
+
+    await user.click(await screen.findByRole('button', { name: '企业登录' }));
+    await user.type(screen.getByLabelText('企业代码'), 'acme');
+    await user.click(screen.getByRole('button', { name: '下一步' }));
+
+    expect(await screen.findByRole('button', { name: '前往企业登录页' })).toBeInTheDocument();
+    expect(getTenantLoginInit).toHaveBeenCalledExactlyOnceWith('acme');
+    expect(getAuthConfig).not.toHaveBeenCalledWith('acme');
+    expect(resolveTenantLoginEntry).toHaveBeenCalledExactlyOnceWith('acme');
+  });
+
+  it('uses aggregate init without a resolver and keeps only host-independent branding on the bare host', async () => {
+    const user = userEvent.setup();
+    const getAuthConfig = vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true });
+    const getTenantLoginInit = vi.fn().mockResolvedValue({
+      tenant: {
+        code: 'acme',
+        name: 'Acme',
+        logo: '/api/frontend/brand-assets/logo?v=1',
+        branding: {
+          loginTitle: 'Welcome to Acme',
+          themeColor: '#123456',
+          favicon: '/api/frontend/brand-assets/favicon?v=1',
+          loginBackground: '/api/frontend/brand-assets/login-background?v=1',
+        },
+      },
+      loginConfig: { ...passwordOnlyConfig, tenantEnabled: true, lockedTenantCode: 'acme' },
+    });
+    const authService = {
+      ...createMockAuthService({ unifiedCredentials: true, getAuthConfig, getTenantLoginInit }),
+      unifiedCredentials: true,
+      resolveTenantLoginEntry: undefined,
+    } satisfies AuthService;
+    renderLoginPage({ authService, initialEntry: '/login' });
+
+    await user.click(await screen.findByRole('button', { name: '企业登录' }));
+    await user.type(screen.getByLabelText('企业代码'), 'acme');
+    await user.click(screen.getByRole('button', { name: '下一步' }));
+
+    expect(await screen.findByText('登录企业：acme')).toBeInTheDocument();
+    expect(getTenantLoginInit).toHaveBeenCalledExactlyOnceWith('acme');
+    expect(getAuthConfig).toHaveBeenCalledExactlyOnceWith(undefined);
+    expect(useTenantBrandStore.getState().tenant).toEqual({
+      code: 'acme',
+      name: 'Acme',
+      logo: undefined,
+      branding: { loginTitle: 'Welcome to Acme', themeColor: '#123456', favicon: undefined, loginBackground: undefined },
+    });
+  });
+
+  it('requires revalidation after changing the enterprise code', async () => {
+    const user = userEvent.setup();
+    const resolveTenantLoginEntry = vi.fn().mockResolvedValue({
+      tenantCode: 'acme', loginUrl: 'https://acme.example.com/login',
+    });
+    renderLoginPage({
+      authService: createMockAuthService({
+        unifiedCredentials: true,
+        getAuthConfig: vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true }),
+        resolveTenantLoginEntry,
+      }),
+      initialEntry: '/login',
+    });
+
+    await user.click(await screen.findByRole('button', { name: '企业登录' }));
+    await user.type(screen.getByLabelText('企业代码'), 'acme');
+    await user.click(screen.getByRole('button', { name: '下一步' }));
+    expect(await screen.findByRole('button', { name: '前往企业登录页' })).toBeInTheDocument();
+
+    const input = screen.getByLabelText('企业代码');
+    await user.type(input, 'beta');
+    expect(screen.queryByRole('button', { name: '前往企业登录页' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '下一步' })).toBeInTheDocument();
+  });
+
+  it('revalidates an explicitly selected fallback tenant after remounting the login page', async () => {
+    const user = userEvent.setup();
+    const getAuthConfig = vi.fn().mockResolvedValue({
+      ...passwordOnlyConfig, tenantEnabled: true,
+    });
+    const resolveTenantLoginEntry = vi.fn()
+      .mockRejectedValue(new NebulaBusinessError('auth.19035', '没有专属登录域名'));
+    const login = vi.fn().mockResolvedValue({ ...loginResp, flowStatus: 'SESSION', tenantCode: 'acme' });
+    const authService = createMockAuthService({ unifiedCredentials: true, getAuthConfig, resolveTenantLoginEntry, login });
+    const view = renderLoginPage({ authService });
+    await user.click(await screen.findByRole('button', { name: '企业登录' }));
+    await user.type(await screen.findByLabelText('企业代码'), 'acme');
+    await user.click(screen.getByRole('button', { name: '下一步' }));
+    expect(await screen.findByText('登录企业：acme')).toBeInTheDocument();
+
+    view.unmount();
+    getAuthConfig.mockClear();
+    renderLoginPage({ authService });
+
+    expect(await screen.findByText('登录企业：acme')).toBeInTheDocument();
+    expect(getAuthConfig).toHaveBeenNthCalledWith(1, undefined);
+    expect(getAuthConfig).toHaveBeenNthCalledWith(2, 'acme');
+    await submitPasswordLogin(user);
+    expect(login).toHaveBeenCalledWith({ username: 'admin', password: 'password123', tenantCode: 'acme' });
+  });
+
+  it('does not infer an explicit login target from the legacy tenant cache', async () => {
+    saveTenantCode('previous');
+    const getAuthConfig = vi.fn().mockResolvedValue({ ...passwordOnlyConfig, tenantEnabled: true });
+    const login = vi.fn().mockResolvedValue({ ...loginResp, flowStatus: 'SESSION' });
+    renderLoginPage({ authService: createMockAuthService({ unifiedCredentials: true, getAuthConfig, login }) });
+
+    await submitPasswordLogin(userEvent.setup());
+    expect(getAuthConfig).toHaveBeenCalledExactlyOnceWith(undefined);
+    expect(login).toHaveBeenCalledWith({ username: 'admin', password: 'password123' });
   });
 
   it('never redirects to a non-http enterprise login URL returned by the server', async () => {

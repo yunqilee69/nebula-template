@@ -132,7 +132,7 @@ headers.set('X-Tenant-Code', tenantCode);
 
 已登录请求不要发送 `X-Tenant-Id`；租户由令牌决定。
 
-内置 Gateway 默认移除 `X-Tenant-Code`，因此应通过实际部署入口验证匿名登录、验证码和绑定请求能否解析到目标租户。无法使用子域的客户端需要可识别企业码的入口，不能假定网关会透传该头。
+内置 Gateway 仅在 `GET /api/frontend/init`、`GET /api/auth/get-auth-config` 和 `GET /api/auth/tenant-login-entry` 保留 `X-Tenant-Code`，其他路径与方法均移除。匿名登录、验证码和绑定请求仍需经可信 Host 或登录目标字段解析租户；应通过实际部署入口验证，不能假定所有请求都会透传企业码头。
 
 ### 3.2 存储令牌
 
@@ -179,7 +179,7 @@ window.location.assign(url);
 
 ```text
 GET  /api/frontend/init                    当前租户品牌与启动配置
-GET  /api/auth/get-auth-config             读取公开登录配置（可提供 tenantCode）
+GET  /api/auth/get-auth-config             读取公开登录配置（可提供 X-Tenant-Code）
 POST /api/auth/login                       全局用户名密码登录（可提供 tenantCode）
 POST /api/auth/send-phone-code             发送全局个人手机号验证码
 POST /api/auth/send-email-code             发送全局个人邮箱验证码
@@ -331,7 +331,7 @@ MySQL/PostgreSQL 初始化 SQL 创建两个已激活的管理员账号，初始�
 本次仅在用户明确授权下清空并全新初始化本地 PostgreSQL 目标库（不是 MySQL、存量迁移或生产库重建），完成了单实例首次启动和受控 bootstrap 验证；没有面向此改造的存量身份、绑定或会话迁移方案。不要在已有库重跑初始化 SQL，重建空库后必须同步清理对应 Redis 缓存。上线前仍需在隔离空库演练 MySQL/PostgreSQL 双方言初始化和首管登录；切换时停止旧入口并配套部署服务和客户端；若需回退，整体恢复旧环境，不在新库上启动旧服务。生产库重建需另行授权。
 
 - 企业选择票据依赖共享 Redis；新找回服务的证明也依赖 Redis。OAuth 状态另有单实例 Caffeine 和 Redis 路径，多实例模式要求 Redis。按实际配置核对节点间状态、并发消费及刷新/撤销；本次未证明缓存模式和多实例行为。
-- 实际 Gateway 默认剥离 `X-Tenant-Code`；通过真实代理链路核对企业 Host 及登录、验证码和 OAuth 请求显式传入的企业代码，不能以本地 Vite 代理替代。网关入口必须对转发 Host 和外部请求头有明确的信任边界。
+- 实际 Gateway 仅在三个精确匿名发现 GET 路径保留 `X-Tenant-Code`，登录、验证码和 OAuth 请求须核对显式目标字段与可信企业 Host；通过真实代理链路验证，不能以本地 Vite 代理替代。网关入口必须对转发 Host 和外部请求头有明确的信任边界。
 - 用正式对应渠道的测试 App 和账号验证 GitHub/微信授权及回调，并验证真实 SMTP/SMS 和目标移动设备。当前没有真实 IdP、网关、设备或双方言数据库的完整验收记录。
 
 具体发布门槛见仓库中的《全局账号登录与 OAuth2：测试及验收计划》。未执行的门槛不能标记通过。新账号认领/绑定、邀请和首次设密的完整客户端流程仍不是本分支已验收的完整能力；企业 OIDC 已有代码和模拟协议/组件测试，但尚无真实 IdP 或隔离 PostgreSQL/Redis 端到端记录，不能算发布交付。

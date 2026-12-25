@@ -2,6 +2,7 @@ import { ApartmentOutlined, ArrowLeftOutlined } from '@ant-design/icons';
 import { Alert, Button, Flex, Form, Input, Typography } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import type { AuthService } from '@/api/auth';
+import type { AuthInitResp, FrontendTenantResp } from '@/types/auth';
 import { isNebulaBusinessError } from '@/request/business-error';
 import { redirectToTenantLogin } from './tenant-login-navigation';
 
@@ -10,6 +11,7 @@ interface TenantLoginEntryPanelProps {
   returnPath: string;
   onBack: () => void;
   isCurrentAuthScope: () => boolean;
+  onTenantResolved: (tenantCode: string, config: AuthInitResp, tenant?: FrontendTenantResp) => void;
 }
 
 /**
@@ -20,11 +22,13 @@ export function TenantLoginEntryPanel({
   returnPath,
   onBack,
   isCurrentAuthScope,
+  onTenantResolved,
 }: TenantLoginEntryPanelProps) {
   const [tenantCode, setTenantCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
-  const [entryUnavailable, setEntryUnavailable] = useState(false);
+  const [entryUrl, setEntryUrl] = useState<string>();
+  const [resolvedCode, setResolvedCode] = useState<string>();
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -39,33 +43,46 @@ export function TenantLoginEntryPanel({
       setError('请输入企业代码。');
       return;
     }
-    if (!authService.resolveTenantLoginEntry) {
-      setError('当前环境不支持企业登录，请直接使用账号登录。');
-      return;
-    }
     setLoading(true);
     setError(undefined);
-    setEntryUnavailable(false);
+    setEntryUrl(undefined);
+    let resolvedInit: Awaited<ReturnType<NonNullable<AuthService['getTenantLoginInit']>>> | undefined;
+    let resolvedConfig: AuthInitResp | undefined;
     try {
-      const entry = await authService.resolveTenantLoginEntry(normalizedCode);
+      resolvedInit = authService.getTenantLoginInit
+        ? await authService.getTenantLoginInit(normalizedCode)
+        : undefined;
       if (!mounted.current || !isCurrentAuthScope()) return;
-      const target = buildTenantLoginUrl(entry.loginUrl, returnPath);
-      if (!target) {
-        setError('企业登录地址不可用，请联系企业管理员。');
-        setLoading(false);
-        return;
+      resolvedConfig = resolvedInit?.loginConfig ?? await authService.getAuthConfig(normalizedCode);
+      if (!mounted.current || !isCurrentAuthScope()) return;
+      if (authService.resolveTenantLoginEntry) {
+        const entry = await authService.resolveTenantLoginEntry(normalizedCode);
+        if (!mounted.current || !isCurrentAuthScope()) return;
+        const target = buildTenantLoginUrl(entry.loginUrl, returnPath);
+        if (!target) {
+          setError('企业登录地址不可用，请联系企业管理员。');
+          return;
+        }
+        setResolvedCode(normalizedCode);
+        setEntryUrl(target);
+      } else {
+        onTenantResolved(normalizedCode, resolvedConfig, resolvedInit?.tenant);
+        onBack();
       }
-      redirectToTenantLogin(target);
     } catch (caught: unknown) {
       if (!mounted.current || !isCurrentAuthScope()) return;
       const hasNoDedicatedEntry = isNebulaBusinessError(caught) && caught.code === 'auth.19035';
-      setEntryUnavailable(hasNoDedicatedEntry);
-      setError(hasNoDedicatedEntry
-        ? '该企业尚未配置独立登录页面，请返回统一登录页登录。'
-        : caught instanceof Error && caught.message
-          ? caught.message
-          : '无法进入企业登录页，请检查企业代码后重试。');
-      setLoading(false);
+      if (hasNoDedicatedEntry && resolvedConfig) {
+        onTenantResolved(normalizedCode, resolvedConfig, resolvedInit?.tenant);
+        onBack();
+        return;
+      }
+      setError(caught instanceof Error && caught.message
+        ? caught.message
+        : '无法验证企业代码，请检查后重试。');
+      setResolvedCode(undefined);
+    } finally {
+      if (mounted.current && isCurrentAuthScope()) setLoading(false);
     }
   };
 
@@ -81,7 +98,8 @@ export function TenantLoginEntryPanel({
         />
         <Typography.Title level={4} style={{ margin: 0 }}>企业登录</Typography.Title>
       </Flex>
-      <Typography.Text type="secondary">输入企业代码，前往该企业的专属登录页面。</Typography.Text>
+      <Typography.Text type="secondary">输入企业代码，验证后加载企业登录配置。</Typography.Text>
+      {resolvedCode && <Typography.Text>登录企业：{resolvedCode}</Typography.Text>}
       <Form layout="vertical" onFinish={submit}>
         <Form.Item label="企业代码">
           <Input
@@ -95,30 +113,28 @@ export function TenantLoginEntryPanel({
             onChange={(event) => {
               setTenantCode(event.target.value);
               setError(undefined);
-              setEntryUnavailable(false);
+              setEntryUrl(undefined);
+              setResolvedCode(undefined);
             }}
           />
         </Form.Item>
         {error && (
           <Alert
-            type={entryUnavailable ? 'info' : 'error'}
+            type="error"
             showIcon
             title={error}
-            action={entryUnavailable && (
-              <Button size="small" onClick={onBack}>使用统一登录页登录</Button>
-            )}
             style={{ marginBottom: 16 }}
           />
         )}
-        <Button
-          type="primary"
-          htmlType="submit"
-          block
-          size="large"
-          loading={loading}
-        >
-          下一步
-        </Button>
+        {entryUrl ? (
+          <Button type="primary" block size="large" onClick={() => redirectToTenantLogin(entryUrl)}>
+            前往企业登录页
+          </Button>
+        ) : (
+          <Button type="primary" htmlType="submit" block size="large" loading={loading}>
+            下一步
+          </Button>
+        )}
       </Form>
     </Flex>
   );

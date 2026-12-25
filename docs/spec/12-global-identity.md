@@ -11,7 +11,7 @@
 
 ## 登录目标、会话与结果
 
-- `GET /api/auth/get-auth-config` 接受可选公开 `tenantCode`，返回由可信 Host 确认的 `lockedTenantCode`；裸域不猜默认品牌或登录目标。登录、验证码发送和 OAuth 发起使用一致的显式业务目标字段；不依赖网关会剥离的外部企业编码请求头。
+- 裸域统一登录页的匿名企业发现仅允许精确 GET `/api/frontend/init`、`/api/auth/get-auth-config` 和 `/api/auth/tenant-login-entry` 接收受控 `X-Tenant-Code`；前者可聚合返回企业品牌与登录配置。网关对其他路径/方法剥离该头，并始终剥离 `X-Tenant-Id`。企业码必须由后端归一化并显式校验，不能从旧缓存或环境变量偷偷推导。
 - 可信企业 Host 锁定目标；冗余字段同值可兼容，冲突、未知、停用或未完成开通的目标直接拒绝。显式选择只检查指定企业，不能因拒绝而枚举其它成员关系。单租户部署固定默认企业，仍验证有效企业关联。
 - 业务登录表单的密码请求使用 `POST /api/auth/login`，只接受全局用户名 + 密码；全局 person 手机/邮箱分别使用 `POST /api/auth/phone-login`、`POST /api/auth/email-login` 验证一次性验证码，对应发送端点为 `POST /api/auth/send-phone-code`、`POST /api/auth/send-email-code`。四个 OTP 路径为全局个人联系方式认证契约，不使用租户工作联系方式，也不得回退查 `auth_user` 本地凭证。`/login/unified` 只作为 Web 安全重定向入口，不是 API。
 - 目标未指定时，全局认证成功后按符合本次登录策略的有效成员关系返回：零个为 `ACCOUNT_ONLY`，一个为 `SESSION`，多个为 `TENANT_SELECTION`。`ACCOUNT_ONLY` 是受限个人范围，不是企业或管理员会话，只允许本人资料/凭证、接受邀请和退出等端点；不得写入企业 token 槽或访问企业业务。`TENANT_SELECTION` 只携带短时一次性票据与服务端确认的候选，不签发企业令牌；兑换重查租户状态、关联和登录策略。不得用 URL 或持久化中转传递访问令牌。若无资格是显式目标拒绝，不返回其它候选。

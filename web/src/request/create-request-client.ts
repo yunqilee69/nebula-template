@@ -11,6 +11,8 @@ interface RetriableRequestConfig extends InternalAxiosRequestConfig {
   _nebulaSilent?: boolean;
   _nebulaAnonymous?: boolean;
   _nebulaKeepTenantCode?: boolean;
+  _nebulaTenantCode?: string;
+  _nebulaSkipTenantCode?: boolean;
   _nebulaIsCurrentSession?: () => boolean;
 }
 
@@ -151,11 +153,14 @@ export function createRequestClient(options: RequestClientOptions = {}) {
         const tenantCode = options.getTenantCode?.();
         if (tenantCode) headers.set(TENANT_CODE_HEADER, tenantCode);
       }
+      if (retriableConfig._nebulaTenantCode?.trim()) {
+        headers.set(TENANT_CODE_HEADER, retriableConfig._nebulaTenantCode.trim().toLowerCase());
+      }
     } else {
       const token = options.getToken?.();
       if (token) {
         headers.set('Authorization', `Bearer ${token}`);
-      } else {
+      } else if (!retriableConfig._nebulaSkipTenantCode) {
         const tenantCode = options.getTenantCode?.();
         if (tenantCode) {
           headers.set(TENANT_CODE_HEADER, tenantCode);

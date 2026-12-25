@@ -179,7 +179,7 @@ describe('authService', () => {
     expect(mockedRequest).toHaveBeenCalledWith({
       method: 'GET',
       url: '/api/auth/get-auth-config',
-      params: { tenantCode: 'acme' },
+      _nebulaTenantCode: 'acme',
       _nebulaAnonymous: true,
       _nebulaSilent: true,
     });
@@ -199,7 +199,7 @@ describe('authService', () => {
     expect(mockedRequest).toHaveBeenCalledWith({
       method: 'GET',
       url: '/api/auth/tenant-login-entry',
-      params: { tenantCode: 'acme' },
+      _nebulaTenantCode: 'acme',
       _nebulaAnonymous: true,
       _nebulaSilent: true,
     });
@@ -217,6 +217,7 @@ describe('authService', () => {
     expect(mockedRequest).toHaveBeenCalledWith({
       method: 'GET',
       url: '/api/frontend/init',
+      _nebulaSkipTenantCode: true,
       _nebulaSilent: true,
     });
   });

@@ -41,6 +41,7 @@ export interface AuthService {
   unifiedCredentials?: true;
   getInit: () => Promise<FrontendInitResp>;
   getAuthConfig: (tenantCode?: string) => Promise<AuthInitResp>;
+  getTenantLoginInit?: (tenantCode: string) => Promise<FrontendInitResp>;
   resolveTenantLoginEntry?: (tenantCode: string) => Promise<TenantLoginEntryResp>;
   login: (data: LoginReq) => Promise<LoginResp>;
   continueTenantSelection?: (data: ContinueTenantSelectionReq) => Promise<LoginResp>;
@@ -100,6 +101,7 @@ export const authService: AuthService = {
     const resp = await request<FrontendInitResp>({
       method: 'GET',
       url: '/api/frontend/init',
+      _nebulaSkipTenantCode: true,
       // 无法解析企业时后端返回 auth.19001 或 auth.19002，登录页自行渲染企业码输入，不弹全局提示。
       _nebulaSilent: true,
     });
@@ -115,7 +117,16 @@ export const authService: AuthService = {
     request<AuthInitResp>({
       method: 'GET',
       url: '/api/auth/get-auth-config',
-      params: tenantCode ? { tenantCode } : undefined,
+      ...(tenantCode ? { _nebulaTenantCode: tenantCode } : {}),
+      _nebulaAnonymous: true,
+      _nebulaSilent: true,
+    }),
+
+  getTenantLoginInit: (tenantCode) =>
+    request<FrontendInitResp>({
+      method: 'GET',
+      url: '/api/frontend/init',
+      _nebulaTenantCode: tenantCode,
       _nebulaAnonymous: true,
       _nebulaSilent: true,
     }),
@@ -124,7 +135,7 @@ export const authService: AuthService = {
     request<TenantLoginEntryResp>({
       method: 'GET',
       url: '/api/auth/tenant-login-entry',
-      params: { tenantCode },
+      _nebulaTenantCode: tenantCode,
       _nebulaAnonymous: true,
       _nebulaSilent: true,
     }),

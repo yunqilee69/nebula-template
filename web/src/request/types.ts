@@ -15,6 +15,10 @@ export interface NebulaRequestConfig {
   _nebulaAnonymous?: boolean;
   /** 匿名认证请求仍需绑定当前租户时保留 X-Tenant-Code。 */
   _nebulaKeepTenantCode?: boolean;
+  /** 仅用于受控的匿名租户发现端点；不会从全局缓存推导。 */
+  _nebulaTenantCode?: string;
+  /** 使用服务端 Host 或会话上下文，不注入客户端租户码。 */
+  _nebulaSkipTenantCode?: boolean;
   /** 内部标记：响应失败时不弹全局错误提示，用于登录态探测等预期失败请求 */
   _nebulaSilent?: boolean;
   /** 敏感写请求的原始会话所有权；旧会话响应不得借当前新会话刷新或重试。 */
