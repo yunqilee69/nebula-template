@@ -60,7 +60,7 @@
 - 不把该能力扩展到 MinIO / 阿里云 OSS（它们已有 `endpoint`，语义不变）。
 - 不为自定义域名做 DNS / CNAME / 证书 / 跨域规则的自动化校验或探测（运维前置条件）。
 - 不支持明文 `http`：正式区请求与直链的协议都由 `ClientConfig#httpProtocol` 决定，本次固定使用默认的 `https`。
-- 不改 `direct-download-enabled`、`direct-download-expire-seconds` 的既有语义与上限（3600 秒）。
+- 本文中的旧 direct 下载字段已由统一下载策略替代；当前配置见 `storage.download.*`。
 
 ## 2. 现状与约束
 
@@ -240,7 +240,7 @@ sys_param storage.backend.endpoint           ─┴─> merge() → TencentCosSt
 
 ### 4.4 生效矩阵
 
-| `endpoint` | `direct-download-enabled` | 正式区 I/O 的 host | 直链 host |
+| `endpoint` | 统一下载模式 | 正式区 I/O 的 host | 下载 host 由 `storage.download.*` 独立配置 |
 |---|---|---|---|
 | 空 | false | 官方 `<bucket>.cos.<region>.myqcloud.com` | 不签发（返回 empty） |
 | 空 | true | 官方 | 官方（**与今天逐字节一致**） |
@@ -263,8 +263,6 @@ nebula:
         # 可写裸域名或 https:// 域名；该域名必须与该桶一一绑定，生产建议把 create-bucket-if-missing 设为 false 并预建桶。
         endpoint: ${NEBULA_STORAGE_TENCENT_COS_ENDPOINT:}
         create-bucket-if-missing: ${NEBULA_STORAGE_TENCENT_COS_CREATE_BUCKET_IF_MISSING:true}
-        direct-download-enabled: ${NEBULA_STORAGE_TENCENT_COS_DIRECT_DOWNLOAD_ENABLED:false}
-        direct-download-expire-seconds: ${NEBULA_STORAGE_TENCENT_COS_DIRECT_DOWNLOAD_EXPIRE_SECONDS:300}
 ```
 
 租户级覆盖（沿用既有 `storage.backend.endpoint` 行，仅把值改成自定义地址）：

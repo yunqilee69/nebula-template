@@ -1,14 +1,13 @@
 ---
-title: 存储增强（对象存储与直连下载）
+title: 存储增强（对象存储与下载策略）
 date: 2026-10-02 11:15
 tags: [nebula, storage, configuration]
 ---
 
-# 存储增强（对象存储与直连下载）
+# 存储增强（对象存储与下载策略）
 
 `nebula-storage` 的增强能力共三块：**按厂商独立的对象存储后端**、**存储后端迁移工具**、
-**对象存储直连下载**。三者的默认行为都**不改变既有部署**：
-对象存储需显式选择后端类型，迁移工具需主动调用，直连下载默认关闭。
+**统一下载策略（代理、对象存储直链与 CDN）**。对象存储需显式选择后端类型，迁移工具需主动调用，下载默认走服务端代理。
 
 ## 1. 对象存储后端（按厂商独立成模块）
 
@@ -72,7 +71,7 @@ tags: [nebula, storage, configuration]
 2. 启动迁移：源后端 → 目标后端，逐项 MD5 校验
 3. 迁移完成（migrated + skipped 覆盖全部正式文件）
 4. 切换后端（application.yml 或 高级配置 → 存储 tab）并生效
-5. 抽样校验读取（服务端代理 + 直连两条路径）
+5. 抽样校验读取（服务端代理及配置启用的 direct/CDN 路径）
 6. 确认无误后清理旧后端内容
 ```
 
@@ -83,13 +82,12 @@ tags: [nebula, storage, configuration]
 
 ---
 
-## 3. 对象存储直连下载
+## 3. 统一下载策略（代理 / 对象存储直链 / CDN）
 
 ### 4.1 定位
 
-`GET /api/storage/download-location`：**由服务端决议本次下载走直链还是走代理**，
-客户端不需要知道后端类型，也不自己选路。`filesystem` / `db` 恒为代理；
-对象存储在开启直连开关后返回预签名直链。
+`GET /api/storage/download-location`：**由服务端按统一下载策略决议本次下载走代理、对象存储直链还是 CDN**，
+客户端不需要知道后端类型，也不自己选路。默认 `proxy`；`direct` 使用对象存储原生预签名，`cdn` 使用配置的 CDN 域名和 URL 鉴权。
 
 定位方式二选一：
 
@@ -106,9 +104,9 @@ tags: [nebula, storage, configuration]
 | `fileName` | 文件名，供列表页直接展示 |
 | `fileMimeType` | 文件 MIME |
 | `fileSize` | 文件字节数 |
-| `mode` | `DIRECT`（`url` 是对象存储预签名直链）或 `PROXY`（`url` 是同源相对路径 `/api/storage/download?...`） |
-| `url` | `DIRECT` 为临时直链（绝对地址）；`PROXY` 为带好 `fileId` 的同源相对路径 |
-| `expiresAtEpochSecond` | 仅 `DIRECT` 有值，直链过期时间 |
+| `mode` | `PROXY`、`DIRECT`（对象存储原生预签名）或 `CDN` |
+| `url` | `PROXY` 为同源相对路径；`DIRECT` / `CDN` 为客户端裸访问 URL |
+| `expiresAtEpochSecond` | `DIRECT` 与 CDN `url-sign` 有值；CDN `none` 无短时过期 |
 
 `filename` 有值 ⇒ 附件下载（`attachment`）；为空 ⇒ 内联预览（`inline`）。
 
@@ -117,35 +115,39 @@ tags: [nebula, storage, configuration]
 
 ### 4.3 配置
 
-直连开关位于对象存储各自的配置节点下（在线配置里对应
-`storage.backend.direct-download-enabled` / `storage.backend.direct-download-expire-seconds`），默认关闭：
+下载策略位于统一的 `storage.download.*` 参数下，不再挂在对象存储 provider 配置里：
 
 ```yaml
-nebula:
-  storage:
-    content:
-      type: minio
-      minio:
-        direct-download-enabled: ${NEBULA_STORAGE_MINIO_DIRECT_DOWNLOAD_ENABLED:false}
-        direct-download-expire-seconds: ${NEBULA_STORAGE_MINIO_DIRECT_DOWNLOAD_EXPIRE_SECONDS:300}
-      # aliyun-oss / tencent-cos 有同名配置项
+storage.download.mode=proxy
+storage.download.direct.expire-seconds=300
+storage.download.cdn.provider=tencent
+storage.download.cdn.base-url=https://cdn.example.com
+storage.download.cdn.auth-mode=url-sign
+storage.download.cdn.expire-seconds=300
+# secret 通过加密参数配置，不回显
 ```
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
-| `direct-download-enabled` | `false` | 是否允许签发直链 |
-| `direct-download-expire-seconds` | `300` | 直链有效期，上限 `3600`，超出按上限截断 |
+| `storage.download.mode` | `proxy` | `proxy` / `direct` / `cdn` |
+| `storage.download.direct.expire-seconds` | `300` | 对象存储原生预签名有效期 |
+| `storage.download.cdn.provider` | 空 | `tencent` / `aliyun` |
+| `storage.download.cdn.base-url` | 空 | 独立 HTTPS CDN 根域名 |
+| `storage.download.cdn.auth-mode` | `url-sign` | `none` 或 `url-sign` |
+| `storage.download.cdn.expire-seconds` | `300` | 应用生成 CDN URL 的签发有效期 |
+| `storage.download.cdn.secret` | 空 | Type A 密钥，安全存储且不回显 |
 
 ### 4.4 能力声明与降级
 
-- `StorageBinaryStore.supportsDirectAccess()` 默认 `false`；`filesystem` / `db` 用默认实现即自动降级为服务端流式转发。
-- 对象存储后端在开关开启时返回 `true`，并通过 `presignGet(...)` 签发直链。
+- 统一策略为 `direct` 时检查 `StorageBinaryStore` 原生预签名能力；不支持时明确失败，不静默降级为代理。
+- `cdn` 由腾讯 CDN 或阿里 CDN Type A adapter 构造 URL，不调用对象存储预签名。
 
 ### 4.5 安全边界
 
 - 预签名直链是**凭据**：不写日志、不入审计快照、不回显到错误信息。
-- 直链有效期受上限截断，权限校验只在签发时发生一次。
-- 签名分享下载 `download-signed` **恒经服务端代理**，不因直连开关而改变——它需要强制次数与时效，不能绕过。
+- CDN `auth-mode=none` URL 可被转发给任何持有者；设置面需明确提示，权限校验只在 URL 解析/签发时发生。
+- CDN 禁止请求自定义 `filename`，明确失败；使用正式对象名和元数据保持缓存响应稳定。
+- 签名分享下载 `download-signed` **恒经服务端代理**，不因统一下载模式而改变——它需要强制次数与时效，不能绕过。
 
 ---
 

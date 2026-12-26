@@ -58,7 +58,7 @@ nebula-storage/
    - 分片场景先创建任务，再分片上传，再 complete，再 bind。
 
 3. **下载位置由服务端决议**
-   - 下载位置解析：`/api/storage/download-location`（`fileId` 或 `sourceEntity`+`sourceId` 二选一，恒返回数组），对象存储开启直连时返回临时直链，否则返回服务端代理地址
+    - 下载位置解析：`/api/storage/download-location`（`fileId` 或 `sourceEntity`+`sourceId` 二选一，恒返回数组），按统一 `proxy` / `direct` / `cdn` 策略返回位置
    - 登录态鉴权下载：`/api/storage/download`（服务端流式代理）
    - 分享链接下载：`/api/storage/download-signed`（恒经服务端代理，以强制次数与时效）
 
@@ -131,7 +131,7 @@ nebula-storage/
 - 查询正式文件详情
 - 分页查询正式文件
 - 登录态下载正式文件
-- 解析下载位置（按 fileId 或按业务归属批量，直连或代理）
+- 解析下载位置（按 fileId 或按业务归属批量，代理、对象存储直链或 CDN）
 - 生成签名下载地址
 - 按签名下载正式文件
 - 删除正式文件

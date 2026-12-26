@@ -1510,8 +1510,13 @@ INSERT INTO sys_param (
     ('01959f0aa4d37c0d91a7d9af9c7d1108', @default_tenant_id, 'storage.backend.access-key', '对象存储 Access Key', '对象存储访问凭据，加密存储，接口不回显', '', 'STRING', NULL, 'storage', 1, NOW(), NOW()),
     ('01959f0aa4d37c0d91a7d9af9c7d1109', @default_tenant_id, 'storage.backend.secret-key', '对象存储 Secret Key', '对象存储访问密钥，加密存储，接口不回显', '', 'STRING', NULL, 'storage', 1, NOW(), NOW()),
     ('01959f0aa4d37c0d91a7d9af9c7d1110', @default_tenant_id, 'storage.backend.create-bucket-if-missing', 'Bucket 不存在时自动创建', '多数云厂商的 AK 无建桶权限，生产建议关闭', 'true', 'BOOLEAN', NULL, 'storage', 1, NOW(), NOW()),
-    ('01959f0aa4d37c0d91a7d9af9c7d1111', @default_tenant_id, 'storage.backend.direct-download-enabled', '启用对象存储直链下载', '开启后客户端可通过预签名地址直接访问对象存储', 'false', 'BOOLEAN', NULL, 'storage', 1, NOW(), NOW()),
-    ('01959f0aa4d37c0d91a7d9af9c7d1112', @default_tenant_id, 'storage.backend.direct-download-expire-seconds', '直链有效期(秒)', '预签名下载地址有效期，上限 3600 秒', '300', 'INT', NULL, 'storage', 1, NOW(), NOW())
+    ('01959f0aa4d37c0d91a7d9af9c7d1111', @default_tenant_id, 'storage.download.mode', '下载模式', 'proxy、direct 或 cdn；独立于正式存储后端', 'proxy', 'STRING', NULL, 'storage', 1, NOW(), NOW()),
+    ('01959f0aa4d37c0d91a7d9af9c7d1112', @default_tenant_id, 'storage.download.direct.expire-seconds', '对象存储直链有效期(秒)', '对象存储原生预签名下载地址有效期', '300', 'INT', NULL, 'storage', 1, NOW(), NOW()),
+    ('01959f0aa4d37c0d91a7d9af9c7d1113', @default_tenant_id, 'storage.download.cdn.provider', 'CDN 厂商', '已安装的 CDN URL 适配器：tencent / aliyun', '', 'STRING', NULL, 'storage', 1, NOW(), NOW()),
+    ('01959f0aa4d37c0d91a7d9af9c7d1114', @default_tenant_id, 'storage.download.cdn.base-url', 'CDN 根地址', 'HTTPS CDN 根域名，不含路径、查询或片段', '', 'STRING', NULL, 'storage', 1, NOW(), NOW()),
+    ('01959f0aa4d37c0d91a7d9af9c7d1115', @default_tenant_id, 'storage.download.cdn.auth-mode', 'CDN 鉴权方式', 'none 或 url-sign', 'url-sign', 'STRING', NULL, 'storage', 1, NOW(), NOW()),
+    ('01959f0aa4d37c0d91a7d9af9c7d1116', @default_tenant_id, 'storage.download.cdn.expire-seconds', 'CDN 签名有效期(秒)', 'CDN 签名 URL 有效期', '300', 'INT', NULL, 'storage', 1, NOW(), NOW()),
+    ('01959f0aa4d37c0d91a7d9af9c7d1117', @default_tenant_id, 'storage.download.cdn.secret', 'CDN 签名密钥', '加密存储的 CDN URL 签名密钥，接口不回显', '', 'STRING', NULL, 'storage', 1, NOW(), NOW())
 AS new_values ON DUPLICATE KEY UPDATE
     param_name = new_values.param_name,
     description = new_values.description,
@@ -1545,12 +1550,18 @@ WHERE param_key IN (
     'notify.email.password',
     'login.username.reset-default-password',
     'storage.backend.access-key',
-    'storage.backend.secret-key'
+    'storage.backend.secret-key',
+    'storage.download.cdn.secret'
 );
 
 -- ----------------------------------------------------------------------------
 -- param / 清理已废弃参数
 -- ----------------------------------------------------------------------------
+DELETE FROM sys_param
+WHERE param_key IN (
+    'storage.backend.direct-download-enabled',
+    'storage.backend.direct-download-expire-seconds'
+);
 -- 上面是 upsert，删掉 INSERT 行不会删掉存量库中已有的记录，必须显式清理。
 -- spring.servlet.multipart.* 是启动期装配项，参数中心改它不会生效（容器在请求解析阶段就已限流），
 -- 现改由 application.yml 静态配置，并由 nebula-storage 启动自检保证口径不小于业务上限。

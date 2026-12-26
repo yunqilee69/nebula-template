@@ -8,7 +8,7 @@
 - 上传完成后如何与业务实体建立归属关系
 - 正式文件如何避免重复存储
 - 下载如何区分登录态下载和可分享下载
-- 下载位置如何由服务端决议直连还是代理
+- 下载位置如何由服务端统一决议代理、对象存储直链或 CDN
 - 二进制内容如何在 filesystem / db / minio 之间切换
 - 单体与微服务模式下如何复用同一套契约
 
@@ -244,7 +244,7 @@ storage 模块把二进制内容存储抽象为两层。
 - `openFormal`
 - `deleteTemp`
 - `deleteFormal`
-- `supportsDirectAccess()` / `presignFormal(...)`（向 service 层暴露直连能力，默认关闭）
+- `supportsDirectAccess()` / `presignFormal(...)`（向 service 层暴露对象存储原生预签名能力；策略选择独立于 backend）
 
 它不是简单“存一份 bytes”，而是把“临时区 / 正式区”的生命周期差异封装起来。
 
@@ -298,7 +298,10 @@ storage 模块把二进制内容存储抽象为两层。
 - `secretKey`
 - `bucket`
 - `createBucketIfMissing`
-- `directDownloadEnabled` / `directDownloadExpireSeconds`（直连开关，默认关闭）
+
+下载策略配置与 backend/provider 解耦：`storage.download.mode` 选择 `proxy`、`direct` 或 `cdn`。
+`direct` 调当前对象存储 provider 原生预签名；不支持（如 filesystem/db）时明确失败，不回退。
+`cdn` 调独立腾讯/阿里 CDN Type A adapter；`none` URL 可转发，需风险提示，且 CDN 请求不支持自定义 `filename`。
 
 ### 6.4 `signedDownload`
 
@@ -364,8 +367,8 @@ storage 模块把二进制内容存储抽象为两层。
 
 1. 查询正式文件并调用 `StoragePermissionChecker`；
 2. 取内容键（即正式文件的 `storageKey`）；
-3. `StorageContentRepository.supportsDirectAccess()` 为真时调用 `presignFormal(...)` 签发直链，返回 `mode=DIRECT`；
-4. 否则返回 `mode=PROXY`，由控制层补全为**同源相对路径** `/api/storage/download?...`（带好 `fileId`）。
+3. 按统一下载策略路由：`direct` 调用原生预签名，`cdn` 调用 CDN adapter，`proxy` 返回代理路径；direct 不支持时明确失败；
+4. 代理模式由控制层补全为**同源相对路径** `/api/storage/download?...`（带好 `fileId`）。
    理由：服务端不知道客户端看到的 origin（网关 / 反向代理会终结 TLS 并改写 host+port），且 remote 模式下
    请求上下文是服务间调用的内网地址，按它拼绝对地址客户端必然访问不到。
 
@@ -374,10 +377,12 @@ storage 模块把二进制内容存储抽象为两层。
 能力由存储实现自行声明，不需要在 service 层写 if-else 判断类型：
 
 - `StorageBinaryStore` 默认 `supportsDirectAccess()` 返回 `false`、`presignGet(...)` 返回 `Optional.empty()`；
-- 对象存储实现（MinIO / 阿里云 OSS / 腾讯云 COS）在「直连开关开启」时返回 `true`，
-  并通过各自的 `presignGet(...)` 签发直链（MinIO 走 `getPresignedObjectUrl`，OSS / COS 走原生 SDK 的预签名接口）。
+- 对象存储实现（MinIO / 阿里云 OSS / 腾讯云 COS）提供 `presignGet(...)` 原生预签名能力；是否选择该能力由独立 `storage.download.mode=direct` 决定，不支持时明确失败。
+- `storage.download.mode=cdn` 走腾讯/阿里 CDN adapter，与对象存储 provider 的预签名能力分开。
 
-`filename` 有值 ⇒ `attachment`（下载）；为空 ⇒ `inline`（预览）。有效期由 `direct-download-expire-seconds` 决定并被截断到上限。预签名 URL 属于凭据，只回传给调用方，不写日志与审计。
+`filename` 有值 ⇒ `attachment`（下载）；为空 ⇒ `inline`（预览）。direct 有效期由 `storage.download.direct.expire-seconds` 决定；CDN 签名有效期由 `storage.download.cdn.expire-seconds` 控制。预签名 URL 属于凭据，只回传给调用方，不写日志与审计。CDN 模式传入自定义 `filename` 明确失败。
+
+腾讯 CDN Type A：MD5(UTF-8(`{path}-{timestamp}-{rand}-0-{key}`))，rand 为 0–100 位字母数字、key 6–40 字符；腾讯 CDN 配置 TTL 最大 630720000 秒。阿里 CDN Type A 使用同类串，rand 推荐无连字符 UUID、key 6–128 字符；阿里边缘 TTL 范围 1–31536000 秒。应用侧可选择较短签发期限；云侧 CDN TTL/鉴权策略仍须运维配置。算法来源与细节见[官方签名研究](../../../../plan/storage-cdn-signing-research.md)。
 
 ---
 

@@ -500,9 +500,9 @@ MySQL 建表在 `docs/sql/init/mysql/01-init-structure.sql`，四张表**全部�
 
 #### 4.2.5 租户级存储配置
 
-两层配置：`application.yml` 的 `nebula.storage.*`（启动期，只读）与参数中心 `sys_param` 的 `storage.backend.*`（**每租户一份，可写，5 秒内生效**）：
+存储后端两层配置：`application.yml` 的 `nebula.storage.*`（启动期，只读）与参数中心 `sys_param` 的 `storage.backend.*`（**每租户一份，可写，5 秒内生效**）；下载策略另按 `storage.download.*` 逐字段回退应用/平台/租户配置：
 
-- 键：`storage.backend.type` / `.filesystem.base-dir` / `.endpoint` / `.region` / `.bucket` / `.access-key` / `.secret-key` / `.create-bucket-if-missing` / `.direct-download-enabled` / `.direct-download-expire-seconds`（`nebula-storage-core/.../config/StorageBackendParamKeys.java`）。
+- 键：`storage.backend.type` / `.filesystem.base-dir` / `.endpoint` / `.region` / `.bucket` / `.access-key` / `.secret-key` / `.create-bucket-if-missing`。下载策略现独立使用 `storage.download.*` 参数。
 - 哨兵语义：`storage.backend.type=application`（默认）表示**跟随 `application.yml`**，其余 `storage.backend.*` 不参与解析，避免在线配置默认值静默覆盖启动配置。
 - 优先级与缓存：`ConfigurableStorageContentRepository#resolveTenantSettings`（`:165`）——无租户上下文（后台任务）用启动配置；有租户且 `type=application` 用启动配置；否则按该租户参数建实例，**5 秒 TTL 重解析，配置未变则复用实例不重建 SDK 客户端**（`:32`）。
 - 凭据：AK/SK 落 `sys_param` 必须 `is_encrypted=1`，参数接口只写不回显（`docs/spec/09-security.md`），保存采用"`null` 保持 / 空串清除 / 非空覆盖"三态。
@@ -510,8 +510,8 @@ MySQL 建表在 `docs/sql/init/mysql/01-init-structure.sql`，四张表**全部�
 
 #### 4.2.6 访问域名与签名
 
-- 自定义域名/endpoint：`nebula.storage.content.<provider>.endpoint`（启动配置）↔ `storage.backend.endpoint`（租户参数）贯通到 `StorageBackendSettings.endpoint`。腾讯云 COS 非空时用 `UserSpecifiedEndpointBuilder` 替换 client 的 endpoint builder（`TencentCosStorageContentProvider.java:79`），让正式区读写与预签名直链同走该域名；**不允许"签完再替换 URL host"**（COS 签名覆盖 Host，必然 403），也不关闭 `signHost`。
-- 直链有效期：默认 300s，**上限 3600s**（`StorageSettingsServiceImpl.MAX_DIRECT_DOWNLOAD_EXPIRE_SECONDS`、`AbstractObjectStorageBinaryStore.clampExpireSeconds`，非正值回退默认、超限按上限收敛）。
+- 自定义对象存储 endpoint：`nebula.storage.content.<provider>.endpoint`（启动配置）↔ `storage.backend.endpoint`（租户参数）贯通到 `StorageBackendSettings.endpoint`。腾讯云 COS 非空时用 `UserSpecifiedEndpointBuilder` 替换 client 的 endpoint builder（`TencentCosStorageContentProvider.java:79`），让正式区读写与预签名直链同走该域名；**不允许"签完再替换 URL host"**（COS 签名覆盖 Host，必然 403），也不关闭 `signHost`。CDN host 独立由 `storage.download.cdn.base-url` 配置。
+- 对象存储直链有效期：默认 300s，**上限 3600s**，由下载策略保存校验与 provider 签名边界共同保证。
 - `Content-Type` 在上传时随对象键落上（`content/<taskId>.<ext>`、`<hash>/<file>.<ext>`），由 `ObjectKeyContentTypes.byObjectKey` 从键扩展名推导，而不是读取时覆盖响应头（阿里云 OSS 实测对 `response-content-type` 直接 400）。
 - 直链是凭据：`StorageDirectUrl` 的 Javadoc 明确"禁止写入日志、审计快照或错误信息"；`download-location` 响应只给 `private, max-age=60` 短缓存。
 

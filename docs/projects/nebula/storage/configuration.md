@@ -57,8 +57,6 @@ nebula:
         secret-key: ${NEBULA_STORAGE_MINIO_SECRET_KEY:}
         bucket: ${NEBULA_STORAGE_MINIO_BUCKET:}
         create-bucket-if-missing: true
-        direct-download-enabled: false
-        direct-download-expire-seconds: 300
       aliyun-oss:
         endpoint: ${NEBULA_STORAGE_ALIYUN_OSS_ENDPOINT:}
         access-key: ${NEBULA_STORAGE_ALIYUN_OSS_ACCESS_KEY:}
@@ -107,12 +105,46 @@ spring:
 | `storage.backend.access-key` | Access Key，**加密存储** | 空 |
 | `storage.backend.secret-key` | Secret Key，**加密存储** | 空 |
 | `storage.backend.create-bucket-if-missing` | 桶不存在时自动创建 | `true` |
-| `storage.backend.direct-download-enabled` | 允许客户端直连对象存储 | `false` |
-| `storage.backend.direct-download-expire-seconds` | 直链有效期（秒，上限 3600） | `300` |
 
 - 这些参数是**租户级**：每个租户读自己的 `sys_param`，不存在跨租户兜底。
 - 凭据在参数中心加密存储，接口只回传「是否已配置」，明文永不回显。
 - `endpoint` 对 COS 可选：留空时按 `region` 推导官方域名（`<bucket>.cos.<region>.myqcloud.com`）。
+
+### 4.1 下载策略：`storage.download.*`
+
+下载路径独立于正式存储后端，通过统一策略选择 `proxy`、`direct` 或 `cdn`；默认 `proxy`。
+启动配置作为平台兜底，租户参数可覆盖；下载位置解析始终先执行文件权限校验。
+
+| 参数键 | 说明 | 默认值 |
+|---|---|---|
+| `storage.download.mode` | `proxy`（应用代理）、`direct`（对象存储原生预签名）或 `cdn` | `proxy` |
+| `storage.download.direct.expire-seconds` | direct 预签名 URL 有效期（秒） | `300` |
+| `storage.download.cdn.provider` | CDN URL adapter：`tencent` / `aliyun` | 空 |
+| `storage.download.cdn.base-url` | HTTPS CDN 根域名，不含路径、query 或 fragment | 空 |
+| `storage.download.cdn.auth-mode` | `none` 或 `url-sign` | `url-sign` |
+| `storage.download.cdn.expire-seconds` | CDN 签名 URL 的应用签发有效期（秒） | `300` |
+| `storage.download.cdn.secret` | CDN Type A 签名密钥，只写、加密且不回显 | 空 |
+
+`direct` 仅适用于支持原生预签名的对象存储；`filesystem`、`db` 或 provider 不支持时明确失败，不回退代理。
+`cdn` 使用独立 CDN 域名与腾讯云/阿里云 CDN Type A 鉴权，不复用对象存储签名。`none` 链接可转发给任何持有者，配置页/运维必须提示此风险；私密内容建议 `url-sign`。
+CDN 模式禁止传自定义 `filename`，使用正式对象名与元数据；传入时明确失败，不静默忽略。
+腾讯 Type A 签名串为 `{path}-{timestamp}-{rand}-0-{key}`，rand 为 0–100 位字母数字，key 长度 6–40；阿里 Type A 结构相同，rand 推荐无连字符 UUID，key 长度 6–128。应用签发时间可以选择较短过期时间；腾讯 CDN 配置 TTL 上限为 630720000 秒，阿里 CDN 边缘 TTL 为 1–31536000 秒，实际可用时间还受 CDN 控制台 TTL 和云侧鉴权设置约束。详细算法依据见[签名研究](../../../plan/storage-cdn-signing-research.md)。
+
+启动配置同样放在 `nebula.storage.download`，作为平台级默认值，例如：
+
+```yaml
+nebula:
+  storage:
+    download:
+      mode: proxy
+      direct:
+        expire-seconds: 300
+      cdn:
+        provider: tencent
+        base-url: https://cdn.example.com
+        auth-mode: url-sign
+        expire-seconds: 300
+```
 
 ### 4.1 配置页面
 

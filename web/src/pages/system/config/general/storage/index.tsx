@@ -57,8 +57,12 @@ interface FormState {
   region: string;
   bucket: string;
   createBucketIfMissing: boolean;
-  directDownloadEnabled: boolean;
-  directDownloadExpireSeconds: number;
+  downloadMode: 'proxy' | 'direct' | 'cdn';
+  directExpireSeconds: number;
+  cdnProvider: string;
+  cdnBaseUrl: string;
+  cdnAuthMode: 'none' | 'url-sign';
+  cdnExpireSeconds: number;
   maxFileSize?: number;
   chunkThreshold?: number;
   chunkSize?: number;
@@ -70,6 +74,7 @@ interface FormState {
 interface CredentialIntents {
   accessKey?: EncryptedValueChange;
   secretKey?: EncryptedValueChange;
+  cdnSecret?: EncryptedValueChange;
 }
 
 function backendLabel(type: string): string {
@@ -89,8 +94,12 @@ function toFormState(settings: StorageSettings): FormState {
     region: backend.region ?? '',
     bucket: backend.bucket ?? '',
     createBucketIfMissing: backend.createBucketIfMissing ?? true,
-    directDownloadEnabled: backend.directDownloadEnabled ?? false,
-    directDownloadExpireSeconds: backend.directDownloadExpireSeconds ?? 300,
+    downloadMode: settings.download?.mode ?? 'proxy',
+    directExpireSeconds: settings.download?.directExpireSeconds ?? 300,
+    cdnProvider: settings.download?.cdnProvider ?? settings.installedCdnProviders?.[0] ?? '',
+    cdnBaseUrl: settings.download?.cdnBaseUrl ?? '',
+    cdnAuthMode: settings.download?.cdnAuthMode ?? 'url-sign',
+    cdnExpireSeconds: settings.download?.cdnExpireSeconds ?? 300,
     maxFileSize: settings.uploadPolicy?.maxFileSize,
     chunkThreshold: settings.uploadPolicy?.chunkThreshold,
     chunkSize: settings.uploadPolicy?.chunkSize,
@@ -109,32 +118,28 @@ function toRequest(form: FormState, intents: CredentialIntents): UpdateStorageSe
     allowedExtensions: form.allowedExtensions,
     tempRetentionDays: form.tempRetentionDays,
   };
-  if (form.backendType === APPLICATION) {
-    return request;
-  }
-  if (form.backendType === FILESYSTEM_BACKEND) {
+  if (form.backendType !== APPLICATION && form.backendType === FILESYSTEM_BACKEND) {
     request.filesystemBaseDir = form.filesystemBaseDir.trim();
-    return request;
+  } else if (form.backendType !== APPLICATION && form.backendType !== DB_BACKEND) {
+    request.endpoint = form.endpoint.trim();
+    request.region = form.region.trim();
+    request.bucket = form.bucket.trim();
+    request.createBucketIfMissing = form.createBucketIfMissing;
+    if (intents.accessKey?.kind === 'set') request.accessKey = intents.accessKey.value;
+    else if (intents.accessKey?.kind === 'clear') request.accessKey = '';
+    if (intents.secretKey?.kind === 'set') request.secretKey = intents.secretKey.value;
+    else if (intents.secretKey?.kind === 'clear') request.secretKey = '';
   }
-  if (form.backendType === DB_BACKEND) {
-    return request;
-  }
-  request.endpoint = form.endpoint.trim();
-  request.region = form.region.trim();
-  request.bucket = form.bucket.trim();
-  request.createBucketIfMissing = form.createBucketIfMissing;
-  request.directDownloadEnabled = form.directDownloadEnabled;
-  request.directDownloadExpireSeconds = form.directDownloadExpireSeconds;
-  if (intents.accessKey?.kind === 'set') {
-    request.accessKey = intents.accessKey.value;
-  } else if (intents.accessKey?.kind === 'clear') {
-    request.accessKey = '';
-  }
-  if (intents.secretKey?.kind === 'set') {
-    request.secretKey = intents.secretKey.value;
-  } else if (intents.secretKey?.kind === 'clear') {
-    request.secretKey = '';
-  }
+  request.download = {
+    mode: form.downloadMode,
+    directExpireSeconds: form.directExpireSeconds,
+    cdnProvider: form.cdnProvider,
+    cdnBaseUrl: form.cdnBaseUrl.trim(),
+    cdnAuthMode: form.cdnAuthMode,
+    cdnExpireSeconds: form.cdnExpireSeconds,
+  };
+  if (intents.cdnSecret?.kind === 'set') request.download.cdnSecret = intents.cdnSecret.value;
+  else if (intents.cdnSecret?.kind === 'clear') request.download.cdnSecret = '';
   return request;
 }
 
@@ -171,13 +176,6 @@ function ApplicationPreview({ backend }: { backend?: StorageBackendSettings }) {
         { key: 'region', label: '地域', children: backend?.region || '-' },
         { key: 'accessKey', label: 'Access Key', children: credentialText(backend?.hasAccessKey) },
         { key: 'secretKey', label: 'Secret Key', children: credentialText(backend?.hasSecretKey) },
-        {
-          key: 'direct',
-          label: '客户端直连',
-          children: backend?.directDownloadEnabled
-            ? `开启（${backend?.directDownloadExpireSeconds ?? 300} 秒）`
-            : '关闭（服务端代理）',
-        },
       ]}
     />
   );
@@ -415,27 +413,6 @@ export function StorageSettingsPanel() {
                           />
                         </Field>
                       </Col>
-                      <Col xs={24} md={12}>
-                        <Field label="客户端直链下载" hint="开启后客户端拿临时直链直接取文件；直链在有效期内等效于凭据。">
-                          <Switch
-                            checked={form.directDownloadEnabled}
-                            disabled={disabled}
-                            onChange={(checked) => patch({ directDownloadEnabled: checked })}
-                          />
-                        </Field>
-                      </Col>
-                      <Col xs={24} md={12}>
-                        <Field label="直链有效期（秒）" hint="上限 3600 秒。">
-                          <InputNumber
-                            min={1}
-                            max={3600}
-                            value={form.directDownloadExpireSeconds}
-                            disabled={disabled || !form.directDownloadEnabled}
-                            style={{ width: 160 }}
-                            onChange={(value) => patch({ directDownloadExpireSeconds: value ?? 300 })}
-                          />
-                        </Field>
-                      </Col>
                     </Row>
                   </>
                 ) : null}
@@ -452,6 +429,88 @@ export function StorageSettingsPanel() {
                 <Typography.Text type="secondary">
                   {`当前生效来源：${settings?.source === 'APPLICATION' ? 'application.yml' : '在线配置'}；保存后约 5 秒内生效。`}
                 </Typography.Text>
+              </Space>
+            </Card>
+
+            <Card title="下载策略" size="small">
+              <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+                {settings?.download?.validationError ? (
+                  <Alert type="warning" showIcon title="当前下载策略配置无效" description={settings.download.validationError} />
+                ) : null}
+                <Typography.Text type="secondary">
+                  {`字段来源：${Object.entries(settings?.download?.fieldSources ?? {})
+                    .map(([key, source]) => `${key.replace('storage.download.', '')}=${source}`).join('；') || '使用启动配置'}`}
+                </Typography.Text>
+                <Row gutter={16}>
+                  <Col xs={24} md={8}>
+                    <Field label="下载模式" hint="独立于正式文件存储后端；上传路径不受影响。">
+                      <Select
+                        aria-label="下载模式"
+                        value={form.downloadMode}
+                        disabled={disabled}
+                        style={{ width: '100%' }}
+                        options={[
+                          { value: 'proxy', label: '服务端代理' },
+                          { value: 'direct', label: '对象存储直链' },
+                          { value: 'cdn', label: 'CDN 下载' },
+                        ]}
+                        onChange={(value) => patch({ downloadMode: value })}
+                      />
+                    </Field>
+                  </Col>
+                  {form.downloadMode === 'direct' ? (
+                    <Col xs={24} md={8}>
+                      <Field label="对象存储直链有效期（秒）" hint="仅支持具备原生预签名能力的对象存储后端。">
+                        <InputNumber aria-label="对象存储直链有效期" min={1} value={form.directExpireSeconds}
+                          disabled={disabled} onChange={(value) => patch({ directExpireSeconds: value ?? 300 })} />
+                      </Field>
+                    </Col>
+                  ) : null}
+                  {form.downloadMode === 'cdn' ? (
+                    <>
+                      <Col xs={24} md={8}>
+                        <Field label="CDN 厂商" hint="已安装的独立 CDN URL 适配器。">
+                          <Select aria-label="CDN 厂商" value={form.cdnProvider} disabled={disabled}
+                            options={(settings?.installedCdnProviders ?? []).map((value) => ({
+                              value, label: value === 'aliyun' ? '阿里云 CDN' : '腾讯云 CDN',
+                            }))} onChange={(value) => patch({ cdnProvider: value })} />
+                        </Field>
+                      </Col>
+                      <Col xs={24} md={8}>
+                        <Field label="CDN 根地址" hint="HTTPS 根域名，不含路径、查询参数或片段。">
+                          <Input aria-label="CDN 根地址" value={form.cdnBaseUrl} disabled={disabled}
+                            placeholder="https://cdn.example.com"
+                            onChange={(event) => patch({ cdnBaseUrl: event.target.value })} />
+                        </Field>
+                      </Col>
+                      <Col xs={24} md={8}>
+                        <Field label="CDN 鉴权" hint={form.cdnAuthMode === 'none'
+                          ? '任何链接持有者均可访问，请仅用于公开内容。' : '签名密钥加密保存且不会回显。'}>
+                          <Select aria-label="CDN 鉴权" value={form.cdnAuthMode} disabled={disabled}
+                            options={[{ value: 'url-sign', label: 'URL 签名' }, { value: 'none', label: '无鉴权' }]}
+                            onChange={(value) => patch({ cdnAuthMode: value })} />
+                        </Field>
+                      </Col>
+                      {form.cdnAuthMode === 'url-sign' ? (
+                        <>
+                          <Col xs={24} md={8}>
+                            <Field label="CDN 签名有效期（秒）">
+                              <InputNumber aria-label="CDN 签名有效期" min={1} value={form.cdnExpireSeconds}
+                                disabled={disabled} onChange={(value) => patch({ cdnExpireSeconds: value ?? 300 })} />
+                            </Field>
+                          </Col>
+                          <Col xs={24} md={8}>
+                            <Field label="CDN 签名密钥" hint="仅保存设置或清除操作；读取时只显示是否已配置。">
+                              <EncryptedValueField value={{ configured: settings?.download?.hasSecret ?? false }}
+                                editing={!disabled} disabled={disabled}
+                                onChange={(change) => setIntents((previous) => ({ ...previous, cdnSecret: change }))} />
+                            </Field>
+                          </Col>
+                        </>
+                      ) : null}
+                    </>
+                  ) : null}
+                </Row>
               </Space>
             </Card>
 

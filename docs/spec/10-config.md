@@ -438,10 +438,6 @@ nebula:
         bucket: ${NEBULA_STORAGE_ALIYUN_OSS_BUCKET:}
         # 桶不存在时是否自动建；多数云厂商的 AK 无建桶权限，生产建议 false
         create-bucket-if-missing: false
-        # false（默认）时所有下载经服务端流式转发；true 时登录态下载签发对象存储临时直链
-        direct-download-enabled: ${NEBULA_STORAGE_ALIYUN_OSS_DIRECT_DOWNLOAD_ENABLED:false}
-        # 直链有效期（秒），上限 3600，超出按上限截断
-        direct-download-expire-seconds: ${NEBULA_STORAGE_ALIYUN_OSS_DIRECT_DOWNLOAD_EXPIRE_SECONDS:300}
 ```
 
 其余后端的键与上面同构，只换厂商段名与必填项：
@@ -454,15 +450,29 @@ nebula:
 - `aliyun-oss`：只需 `endpoint`，地域由 SDK 从 endpoint 推导，不需要填 region。
 - `filesystem` / `db` 的键见 5.1。
 
+统一下载策略配置（独立于 `storage.backend.*`）：
+
+| 参数键 | 说明 |
+|---|---|
+| `storage.download.mode` | `proxy` / `direct` / `cdn`，默认 `proxy` |
+| `storage.download.direct.expire-seconds` | 对象存储原生预签名有效期（默认 300 秒） |
+| `storage.download.cdn.provider` | `tencent` / `aliyun` CDN adapter |
+| `storage.download.cdn.base-url` | 独立 HTTPS CDN 根域名 |
+| `storage.download.cdn.auth-mode` | `none` / `url-sign` |
+| `storage.download.cdn.expire-seconds` | CDN 应用侧签发有效期（默认 300 秒） |
+| `storage.download.cdn.secret` | Type A 密钥，只写、加密保存、不回显 |
+
+`direct` 要求正式存储 provider 支持预签名；不支持时明确失败，不回退 `proxy`。`cdn` v1 使用腾讯云 CDN Type A / 阿里云 CDN Type A。无签名 CDN URL 可转发给任何持有者，配置面必须提示风险；CDN 模式禁止请求自定义 `filename`，传入即明确失败。腾讯 Type A 签名串 `path-timestamp-rand-0-key`，rand 0–100 位字母数字，key 6–40 字符，配置 TTL 上限 630720000 秒；阿里 Type A 同类签名串，key 6–128 字符，rand 推荐无连字符 UUID，边缘 TTL 1–31536000 秒。应用签发 TTL 可短于边缘 TTL。详见[官方签名研究](../plan/storage-cdn-signing-research.md)。
+
 约束：
 
-1. 对象存储后端默认**关闭直连**：endpoint 常常只有内网可达，开启是运维显式动作，需先确认 bucket 对客户端可达并配好跨域规则。
-2. `filesystem` 与 `db` 后端的内容对客户端不可达，**没有开关能让它们直连**，恒为服务端代理。
+1. 统一下载模式默认 `proxy`。选择 `direct` 是运维显式动作：endpoint 常常只有内网可达，需先确认 bucket 对客户端可达并配好跨域规则。
+2. `filesystem` 与 `db` 后端不支持原生预签名；配置 `direct` 时明确失败，不得静默回退 `proxy`。
 3. 内容类型在上传时按对象键扩展名随对象落上，直链不再承担纠正 Content-Type 的职责。
    阿里云 OSS 明确拒绝 `response-content-type` 覆盖（实测返回 400 `InvalidRequest`），`aliyun-oss` 模块因此不发送该参数。
 4. 强制下载的 `Content-Disposition` 真名按 RFC 5987 编码（`filename*=UTF-8''...`），中文名不再乱码。
-5. 签名分享下载 `/api/storage/download-signed` 恒经服务端代理，以强制下载次数与时效，不受该开关影响。
-6. 直链 URL 本身即下载凭据，禁止写入日志、审计快照或错误信息（见 08-logging）。
+5. 签名分享下载 `/api/storage/download-signed` 恒经服务端代理，以强制下载次数与时效，不受统一下载模式影响。
+6. 直链 URL 本身即下载凭据，禁止写入日志、审计快照或错误信息（见 08-logging）；CDN `none` URL 可转发给任何持有者，设置面需提示风险。
 7. 对象存储凭据优先从当前租户 `sys_param` 读取（`storage.backend.access-key` / `secret-key`），
    启动期 `nebula.storage.*` 只作为该租户未保存参数时的回退。凭据必须加密落库、只写不回显，禁止写入
    仓库、日志或审计快照。
@@ -484,8 +494,6 @@ nebula:
 | `storage.backend.access-key` | Access Key（加密存储、只写） |
 | `storage.backend.secret-key` | Secret Key（加密存储、只写） |
 | `storage.backend.create-bucket-if-missing` | 桶不存在时是否自动创建 |
-| `storage.backend.direct-download-enabled` | 是否启用直链下载 |
-| `storage.backend.direct-download-expire-seconds` | 直链有效期（1–3600 秒） |
 
 租户保存后存储后端最迟 5 秒热生效，无需重启。租户参数的单个字段为空时，回退到对应 provider 的
 `nebula.storage.content.<type>.*` 启动配置。

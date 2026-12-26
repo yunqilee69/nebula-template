@@ -9,8 +9,18 @@ export interface StorageBackendSettings {
   hasAccessKey?: boolean;
   hasSecretKey?: boolean;
   createBucketIfMissing?: boolean;
-  directDownloadEnabled?: boolean;
-  directDownloadExpireSeconds?: number;
+}
+
+export interface StorageDownloadSettings {
+  mode: 'proxy' | 'direct' | 'cdn';
+  directExpireSeconds: number;
+  cdnProvider?: string;
+  cdnBaseUrl?: string;
+  cdnAuthMode: 'none' | 'url-sign';
+  cdnExpireSeconds: number;
+  hasSecret: boolean;
+  validationError?: string;
+  fieldSources?: Record<string, 'APPLICATION' | 'PLATFORM' | 'TENANT'>;
 }
 
 /** 上传策略，单位统一为 MB。 */
@@ -36,6 +46,9 @@ export interface StorageSettings {
   /** 参数中心里的租户后端配置 */
   tenant?: StorageBackendSettings;
   uploadPolicy?: StorageUploadPolicySettings;
+  download?: StorageDownloadSettings;
+  downloadSource?: 'APPLICATION' | 'PLATFORM' | 'TENANT';
+  installedCdnProviders?: string[];
   /** 静态传输口径上限（MB），来自 spring.servlet.multipart.max-file-size */
   maxUploadFileSizeMb?: number;
   /** 不属于当前生效后端的正式文件数，用于切换风险提示 */
@@ -56,8 +69,15 @@ export interface UpdateStorageSettingsRequest {
   accessKey?: string;
   secretKey?: string;
   createBucketIfMissing?: boolean;
-  directDownloadEnabled?: boolean;
-  directDownloadExpireSeconds?: number;
+  download?: {
+    mode?: 'proxy' | 'direct' | 'cdn';
+    directExpireSeconds?: number;
+    cdnProvider?: string;
+    cdnBaseUrl?: string;
+    cdnAuthMode?: 'none' | 'url-sign';
+    cdnExpireSeconds?: number;
+    cdnSecret?: string;
+  };
   maxFileSize?: number;
   chunkThreshold?: number;
   chunkSize?: number;

@@ -259,8 +259,6 @@ nebula:
         access-key: ${NEBULA_STORAGE_ALIYUN_OSS_ACCESS_KEY}
         secret-key: ${NEBULA_STORAGE_ALIYUN_OSS_SECRET_KEY}
         bucket: nebula-storage
-        # 让客户端直连对象存储取文件（默认 false，恒经服务端代理）
-        direct-download-enabled: false
 ```
 
 `minio` / `tencent-cos` 的键同构，只换段名：`minio` 用 `content.minio.*`，`tencent-cos` 用 `content.tencent-cos.*`（多一项 `region`）。
@@ -377,7 +375,10 @@ nebula:
         access-key: ${NEBULA_STORAGE_ALIYUN_OSS_ACCESS_KEY}
         secret-key: ${NEBULA_STORAGE_ALIYUN_OSS_SECRET_KEY}
         bucket: nebula-storage
-        direct-download-enabled: false
+    download:                          # 登录态下载策略，独立于上传和签名下载
+      mode: proxy                      # proxy / direct / cdn
+      direct:
+        expire-seconds: 300
     signed-download:                   # 分享场景的短时签名下载
       enabled: true
       secret: ${NEBULA_STORAGE_SIGNED_DOWNLOAD_SECRET}

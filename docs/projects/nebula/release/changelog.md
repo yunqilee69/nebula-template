@@ -11,6 +11,10 @@ format: md
 
 ## [Unreleased]
 
+### Changed
+
+- **存储下载策略统一为 proxy / direct / CDN**：下载模式从对象存储 provider 配置中抽离，新增 `storage.download.*`，默认 `proxy`；`direct` 仅调用支持的对象存储原生预签名能力，不支持时明确失败且不回退。CDN v1 支持腾讯云 CDN Type A 与阿里云 CDN Type A，签名有效期由应用侧策略配置，同时受 CDN 云侧 TTL/鉴权配置约束。CDN 无签名 URL 可转发给任何持有者，配置时必须提示风险；CDN 模式禁止自定义 `filename`，传入时明确失败。初始化 SQL 更新新参数并清理旧 `storage.backend.direct-download-*` 参数；已有预览环境无自动迁移，需显式选择新模式。算法依据见[签名研究](../../../plan/storage-cdn-signing-research.md)。
+
 ### 📝 文档与注释
 
 - **按开发规范补齐 Java Javadoc 并同步文档差异**：所有 public 类、public 方法补齐中文 Javadoc，补充 `@param`/`@return`、Controller 入口路径与配置字段说明；同步 `notify/overview.md`、`notify/index.md`、`notify/ddl.md`、`auth/ddl.md`、`auth/business-capabilities.md` 至选人方案、投递目标与批次历史口径，新增 `notify/code-alignment.md` 记录差异点与未实现边界。升级时需执行 `docs/sql/unreleased/{mysql,postgresql}/26-notify-delivery-targets.sql`。

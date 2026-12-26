@@ -115,8 +115,6 @@ nebula:
         secret-key: minioadmin
         bucket: nebula-storage
         create-bucket-if-missing: true
-        direct-download-enabled: false
-        direct-download-expire-seconds: 300
 ```
 
 ### 4.2 `temp-dir`
@@ -397,12 +395,12 @@ try (InputStream temp = storageService.openUploadTaskContent(taskId)) {
 推荐先解析下载位置，再按返回的 `mode` 取文件：
 
 1. `GET /api/storage/download-location?fileId=...`（可带 `filename`）
-2. `mode=DIRECT`：把 `url` 当作裸 URL 直接取文件，不附加 `Authorization`
+2. `mode=DIRECT` / `mode=CDN`：把 `url` 当作裸 URL 直接取文件，不附加 `Authorization`
 3. `mode=PROXY`：`GET /api/storage/download?fileId=...`，带 `Authorization`。返回的 `url` 是**同源相对路径**
    （形如 `/api/storage/download?fileId=file-1`，不含 scheme / host / port），调用方按自身 origin
    请求即可；服务端刻意不猜客户端看到的 host 与协议，因此在网关、反向代理、remote 模式下都成立。
 
-也可以跳过第 1 步直接调用 `/api/storage/download`——服务端代理路径始终可用；`download-location` 只是让客户端在对象存储开启直连时少走一趟应用带宽。
+也可以跳过第 1 步直接调用 `/api/storage/download`——服务端代理路径始终可用；`download-location` 按统一策略返回代理、对象存储直链或 CDN URL。
 
 接口**恒返回数组**。要一次拿到某个业务单据下的全部附件，改用业务归属定位，省掉「先 list-by-source 再逐个解析」：
 
@@ -419,7 +417,7 @@ GET /api/storage/download-location?sourceEntity=deliveryOrder&sourceId=187000000
 - 移动端图片预览（直连时用直链、否则走 blob）
 - 业务单据的全部附件/签名照片一次性取下载位置
 
-> **注意**：`filesystem` / `db` 后端恒返回 `PROXY`；对象存储的直连开关默认关闭。预览场景**不要传 `filename`**，否则语义会从 `inline` 变成 `attachment`；按业务归属批量解析本身即按预览语义处理，传了也会被忽略。
+> **注意**：统一下载策略默认 `proxy`。`direct` 遇到不支持预签名的后端（例如 `filesystem` / `db`）明确失败，不回退代理。`cdn` 使用 CDN 域名；无签名 URL 可转发给任何持有者，配置页应提示风险。CDN 模式禁止传 `filename`，传入时明确失败；按业务归属批量解析按预览语义处理。
 
 ### 5.6 对外分享下载
 

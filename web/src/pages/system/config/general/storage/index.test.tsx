@@ -27,13 +27,16 @@ const applicationSourceSettings: StorageSettings = {
     hasAccessKey: false,
     hasSecretKey: false,
     createBucketIfMissing: false,
-    directDownloadEnabled: false,
-    directDownloadExpireSeconds: 300,
   },
   tenant: { type: 'application' },
   uploadPolicy: { maxFileSize: 100, chunkThreshold: 10, chunkSize: 5, allowedExtensions: '', tempRetentionDays: 14 },
   maxUploadFileSizeMb: 110,
   foreignFileCount: 0,
+  installedCdnProviders: ['aliyun', 'tencent'],
+  download: {
+    mode: 'proxy', directExpireSeconds: 300, cdnProvider: 'tencent', cdnBaseUrl: '',
+    cdnAuthMode: 'url-sign', cdnExpireSeconds: 300, hasSecret: false,
+  },
 };
 
 function renderPanel(settings: StorageSettings = applicationSourceSettings) {
@@ -123,6 +126,30 @@ describe('StorageSettingsPanel', () => {
     expect(payload.backendType).toBe('application');
     expect(payload).not.toHaveProperty('endpoint');
     expect(payload).not.toHaveProperty('bucket');
+  });
+
+  it('跟随 application.yml 的后端仍可独立配置 CDN 下载策略', async () => {
+    const user = userEvent.setup();
+    renderPanel();
+
+    await user.click(await screen.findByRole('combobox', { name: '下载模式' }));
+    await user.click(await screen.findByText('CDN 下载', { selector: '.ant-select-item-option-content' }));
+    await user.click(screen.getByRole('combobox', { name: 'CDN 厂商' }));
+    await user.click(await screen.findByText('腾讯云 CDN', { selector: '.ant-select-item-option-content' }));
+    await user.type(screen.getByRole('textbox', { name: 'CDN 根地址' }), 'https://cdn.example.com');
+    await user.click(screen.getByRole('combobox', { name: 'CDN 鉴权' }));
+    await user.click(await screen.findByText('无鉴权', { selector: '.ant-select-item-option-content' }));
+
+    expect(screen.getByText(/任何链接持有者均可访问/)).toBeInTheDocument();
+    expect(screen.queryByText('CDN 签名密钥')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /保\s*存/ }));
+
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1));
+    expect(updateSettings.mock.calls[0][0]).toMatchObject({
+      backendType: 'application',
+      download: { mode: 'cdn', cdnProvider: 'tencent', cdnBaseUrl: 'https://cdn.example.com', cdnAuthMode: 'none' },
+    });
+    expect(updateSettings.mock.calls[0][0]).not.toHaveProperty('download.cdnSecret');
   });
 
   it('没有保存权限时保存按钮禁用并提示只读', async () => {
