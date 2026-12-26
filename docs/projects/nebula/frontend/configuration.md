@@ -53,6 +53,20 @@ nebula:
 - 微服务消费者通过服务发现访问 frontend 服务
 - 本地开发时通过固定 URL 直连独立 frontend 服务
 
+### 2.3 国际化覆写缓存
+
+租户国际化覆写缓存使用稳定缓存名 `frontendI18nOverrideCache`，固定 TTL 由统一缓存配置管理，默认 600 秒。
+
+```yaml
+nebula:
+  cache:
+    caches:
+      frontendI18nOverrideCache:
+        ttl-seconds: 600
+```
+
+覆写缓存仍是进程内快照，不会切换到 Redis，也不会随通用缓存管理器的清理操作一起失效。保存或删除覆写时会主动清理本实例中该租户的快照；其他实例在 TTL 到期后重新加载。
+
 ---
 
 ## 3. 平台级前端参数 `frontend.*`

@@ -6,9 +6,9 @@ tags: [nebula, notify, configuration]
 
 # Nebula Notify 配置说明
 
-`nebula-notify` 的配置分五类：
+`nebula-notify` 的配置包含以下来源。
 
-1. **静态配置** `nebula.notify.*`（`NotifyProperties`）：运行模式、缓存、推送。
+1. **静态配置** `nebula.notify.*`（`NotifyProperties`）控制运行模式与推送，`nebula.cache.caches.*` 配置固定缓存 TTL。
 2. **系统参数** `notify.email.*`：邮件发送配置，运行期从参数中心读取。
 3. **模板渲染配置** `nebula.template.*`：模板目录、后缀、编码、缓存与启动校验，与通知/事务邮件共用。
 4. **远程配置** `nebula.notify.remote.*`：微服务消费者使用。
@@ -24,7 +24,6 @@ tags: [nebula, notify, configuration]
 nebula:
   notify:
     mode: local                      # local / remote
-    cache-ttl-seconds: 300           # 模板与类别缓存 TTL（秒）
     push:
       enabled: false                 # 移动推送总开关，默认 false
       max-devices-per-user: 10
@@ -48,7 +47,23 @@ nebula:
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
-| `nebula.notify.cache-ttl-seconds` | `300` | 通知模板与通知类别缓存 TTL（秒）。类别增删改会**主动清缓存**，无需等 TTL |
+| `nebula.cache.caches.notifyTemplateByCode.ttl-seconds` | `300` | 按编码读取通知模板的固定 TTL（秒） |
+| `nebula.cache.caches.notifyCategoryByCode.ttl-seconds` | `300` | 按编码读取通知类别的固定 TTL（秒） |
+| `nebula.cache.caches.notifyCategoryList.ttl-seconds` | `300` | 启用通知类别列表的固定 TTL（秒） |
+
+```yaml
+nebula:
+  cache:
+    caches:
+      notifyTemplateByCode:
+        ttl-seconds: 300
+      notifyCategoryByCode:
+        ttl-seconds: 300
+      notifyCategoryList:
+        ttl-seconds: 300
+```
+
+类别增删改会主动清理对应缓存，变更可立即生效。
 
 ### 1.3 订阅偏好
 

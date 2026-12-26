@@ -74,23 +74,34 @@ nebula:
 
 ## 4. 字典缓存 TTL 配置
 
-当前缓存定义使用以下配置项：
+固定 TTL 统一通过 `nebula.cache.caches.<cacheName>.ttl-seconds` 按缓存名配置，单位为秒。
 
 ```yaml
 nebula:
-  dict:
-    cache-ttl-seconds: 300
+  cache:
+    caches:
+      dictItemTreeByType:
+        ttl-seconds: 300
+      dictTypePage:
+        ttl-seconds: 300
+      dictTypeDetail:
+        ttl-seconds: 300
+      dictItemPage:
+        ttl-seconds: 300
+      dictItemDetail:
+        ttl-seconds: 300
 ```
 
 说明：
 
-- 默认 TTL 为 `300` 秒
-- 同时作用于平铺字典缓存和树形字典缓存
+- 各字典缓存默认 TTL 均为 `300` 秒
+- 每个缓存名可以独立调整 TTL
 
 当前缓存域包括：
 
-- `dictItemByType`
 - `dictItemTreeByType`
+- `dictTypePage` / `dictTypeDetail`
+- `dictItemPage` / `dictItemDetail`
 
 ---
 
@@ -158,5 +169,5 @@ nebula:
 建议：
 
 - 保留字典缓存
-- 通过 `cache-ttl-seconds` 调整失效时间
+- 通过 `nebula.cache.caches.<cacheName>.ttl-seconds` 调整失效时间
 - 依赖模块内自动清理机制保持一致性

@@ -13,6 +13,8 @@ format: md
 
 ### Changed
 
+- **固定缓存 TTL 集中配置**。字典、系统参数、通知、认证查询、签名下载计数与国际化覆写缓存统一使用 `nebula.cache.caches.<cacheName>.ttl-seconds`，原模块级固定 TTL 配置迁移到对应缓存名。模板与独立服务示例保留各缓存现有默认值，国际化覆写缓存使用 `frontendI18nOverrideCache`，默认 600 秒。
+
 - **存储下载策略统一为 proxy / direct / CDN**：下载模式从对象存储 provider 配置中抽离，新增 `storage.download.*`，默认 `proxy`；`direct` 仅调用支持的对象存储原生预签名能力，不支持时明确失败且不回退。CDN v1 支持腾讯云 CDN Type A 与阿里云 CDN Type A，签名有效期由应用侧策略配置，同时受 CDN 云侧 TTL/鉴权配置约束。CDN 无签名 URL 可转发给任何持有者，配置时必须提示风险；CDN 模式禁止自定义 `filename`，传入时明确失败。初始化 SQL 更新新参数并清理旧 `storage.backend.direct-download-*` 参数；已有预览环境无自动迁移，需显式选择新模式。算法依据见[签名研究](../../../plan/storage-cdn-signing-research.md)。
 
 ### 📝 文档与注释

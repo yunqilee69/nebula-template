@@ -343,6 +343,13 @@ nebula:
   cache:
     type: caffeine
     default-ttl: 300
+    caches:
+      authMenuEnabledListCache:
+        ttl-seconds: 60
+      onlineUserPageCache:
+        ttl-seconds: 15
+      frontendI18nOverrideCache:
+        ttl-seconds: 600
 
   auth:
     mode: local
@@ -590,6 +597,48 @@ nebula:
 > 覆写内容本身（`sys_i18n_message`）不是配置项，是租户数据，走参数中心之外的管理页维护；
 > 租户语言集合由参数 `frontend.default-locale` / `frontend.locale-options` 控制（见
 > `docs/projects/nebula/frontend/configuration.md`）。
+
+### 5.8 固定缓存 TTL 配置
+
+固定缓存 TTL 统一使用 `nebula.cache.caches.<cacheName>.ttl-seconds`，单位为秒。配置键中的缓存名必须与实现注册的稳定缓存名一致，保留大小写与连字符。
+
+```yaml
+nebula:
+  cache:
+    type: caffeine
+    default-ttl: 300
+    caches:
+      systemParamByKey:
+        ttl-seconds: 300
+      authMenuEnabledListCache:
+        ttl-seconds: 60
+      onlineUserPageCache:
+        ttl-seconds: 15
+      storage-signed-download-count:
+        ttl-seconds: 300
+      frontendI18nOverrideCache:
+        ttl-seconds: 600
+```
+
+| 缓存名 | 内置固定 TTL（秒） |
+|---|---|
+| `dictItemTreeByType`、`dictTypePage`、`dictTypeDetail`、`dictItemPage`、`dictItemDetail` | `300` |
+| `systemParamByKey` | `300` |
+| `notifyTemplateByCode`、`notifyCategoryByCode`、`notifyCategoryList` | `300` |
+| `authMenuEnabledListCache` | `60` |
+| `onlineUserPageCache` | `15` |
+| `tenantByDomainCache`、`authUserPermTsCache`、`forgotPasswordSendTimestampCache` | `60` |
+| `oauth2LoginStateCache`、`forgotPasswordCodeCache`、`forgotPasswordChangeTokenCache` | `600` |
+| `storage-signed-download-count` | `300` |
+| `frontendI18nOverrideCache` | `600` |
+
+后端模板在 `nebula.cache.caches` 显式列出以上固定 TTL。`userContextCache` 和 `authSessionCache` 的默认 TTL 从访问令牌有效期派生，`bindingTicketCache` 的默认 TTL 从绑定票据有效期派生；模板不为这些缓存另设固定值。
+
+缓存名可通过 `CacheDefinition` Bean 或 `nebula.cache.caches` 注册。模块可以提供内置回退值，部署侧通过上述统一配置覆盖。新增固定 TTL 配置必须归入 `nebula.cache.caches`，业务模块的 Properties 只保留令牌、票据、验证码等业务有效期配置。
+
+固定 TTL 在启动时解析，优先级依次为显式的单缓存 `ttl-seconds`、`CacheDefinition.ttlSeconds()` 内置值、全局 `default-ttl`。`default-ttl` 与显式单缓存 `ttl-seconds` 必须大于零，非法值会导致启动失败。运行期显式传入的单条数据 TTL 继续沿用对应缓存 API 的语义。
+
+Redis 中已有键不会因修改配置而自动重设 TTL；新 TTL 在后续写入时生效。
 
 ---
 

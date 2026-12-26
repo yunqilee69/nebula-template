@@ -176,6 +176,6 @@ public interface PushChannelSender {
 
 ## 8. 缓存
 
-模板等热点数据走缓存（`nebula.notify.cache-ttl-seconds`，默认 300s）。模板更新后缓存按 TTL 过期，未做主动失效——接入方若需强一致，写入后不要立即依赖旧缓存读取。
+模板等热点数据使用 `notifyTemplateByCode`、`notifyCategoryByCode`、`notifyCategoryList` 三个缓存域，固定 TTL 通过 `nebula.cache.caches.<cacheName>.ttl-seconds` 分别配置，默认均为 300 秒。模板更新后缓存按 TTL 过期，未做主动失效——接入方若需强一致，写入后不要立即依赖旧缓存读取。
 
 通知类别**做了主动失效**：`NOTIFY_CATEGORY_BY_CODE`（按 code 取，含停用）与 `NOTIFY_CATEGORY_LIST`（启用列表，供偏好判定与模板下拉）两个缓存在类别增删改后立即清空，因此「改完类别马上生效」，不必等 TTL。偏好判定读的是按 code 的单条缓存，模板下拉读的是启用列表缓存。

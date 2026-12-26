@@ -509,17 +509,34 @@ else:
 
 ## 6. 缓存相关配置语义
 
-`AuthCacheDefinitionConfiguration` 里有两项关键缓存定义：
+菜单与在线用户分页查询缓存的固定 TTL 通过统一缓存配置管理。
+
+```yaml
+nebula:
+  cache:
+    caches:
+      authMenuEnabledListCache:
+        ttl-seconds: 60
+      onlineUserPageCache:
+        ttl-seconds: 15
+```
+
+| 缓存域 | 配置项 | 默认值（秒） |
+|---|---|---|
+| 启用菜单列表 | `nebula.cache.caches.authMenuEnabledListCache.ttl-seconds` | `60` |
+| 在线用户分页 | `nebula.cache.caches.onlineUserPageCache.ttl-seconds` | `15` |
+
+登录会话与短时认证流程继续按对应业务有效期管理。
 
 | 缓存域 | TTL 来源 |
 |---|---|
-| 用户上下文缓存 | 跟随 `nebula.auth.token.access-token-expire` |
-| 微信网站登录状态缓存 | 固定 600 秒 |
+| 用户上下文与会话缓存 | 未配置单缓存 TTL 时，跟随 `nebula.auth.token.access-token-expire` |
+| OAuth2 登录状态缓存 | 未配置单缓存 TTL 时，默认 600 秒 |
 
 说明：
 
-- 用户上下文缓存过期时间与 access token 保持一致
-- 微信网站扫码登录状态属于短时流程态缓存，过期较快是合理设计
+- 建议保留用户上下文与会话缓存和 access token 的有效期关联。
+- 刷新令牌、绑定票据等在写入时显式指定的业务有效期不受固定 TTL 配置影响。
 
 ---
 

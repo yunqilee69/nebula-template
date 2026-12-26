@@ -359,7 +359,7 @@ public interface II18nMessageService {
 | 键 | 类型 | 默认 | 说明 |
 |---|---|---|---|
 | `nebula.web.default-locale` | String | `zh-CN` | 产品默认语言（技术基线为 en） |
-| `nebula.web.i18n.cache-ttl` | Duration | `10m` | 覆写缓存 TTL |
+| `nebula.cache.caches.frontendI18nOverrideCache.ttl-seconds` | Long | `600` | 租户覆写缓存固定 TTL（秒） |
 | `nebula.web.i18n.allow-override` | Boolean | `true` | 总开关，关闭后 `NebulaMessageSource` 直接走基线 |
 | `nebula.web.message-basenames` | List | 空 | **显式追加**项（主清单由扫描生成） |
 | `frontend.default-locale`（`sys_param`） | SINGLE | `zh-CN` | 租户默认语言 |

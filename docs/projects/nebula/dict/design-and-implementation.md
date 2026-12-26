@@ -247,14 +247,13 @@ GET /api/dict/items/dict/{dictCode}
 
 ### 5.1 缓存域
 
-当前至少包括：
+当前包括以下缓存域。
 
-- `dictItemByType`：按字典编码缓存平铺列表
 - `dictItemTreeByType`：按字典编码缓存树
 - `dictTypePage` / `dictTypeDetail`
 - `dictItemPage` / `dictItemDetail`
 
-TTL 由 `nebula.dict.cache-ttl-seconds` 控制，默认 300 秒。
+固定 TTL 由 `nebula.cache.caches.<cacheName>.ttl-seconds` 按上述缓存名分别配置，默认均为 300 秒。
 
 ### 5.2 缓存键
 

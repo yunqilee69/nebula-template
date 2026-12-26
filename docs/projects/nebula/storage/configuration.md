@@ -243,6 +243,11 @@ nebula:
   cache:
     type: caffeine
     default-ttl: 300
+    caches:
+      storage-signed-download-count:
+        ttl-seconds: 300
 ```
+
+计数缓存使用 `storage-signed-download-count`，固定 TTL 通过 `nebula.cache.caches.storage-signed-download-count.ttl-seconds` 配置，默认 300 秒。单条签名的剩余有效期继续作为运行期计数有效期的依据。
 
 多实例场景请统一缓存后端，避免计数分散在各节点内存里。

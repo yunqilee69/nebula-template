@@ -98,10 +98,13 @@ nebula:
 nebula:
   param:
     mode: local
-    cache-ttl-seconds: 300
     remote:
       service-name: nebula-param-service
       service-url: http://localhost:17780
+  cache:
+    caches:
+      systemParamByKey:
+        ttl-seconds: 300
 ```
 
 ### 4.2 `mode`
@@ -116,11 +119,11 @@ nebula:
 - 本地直接实现参数能力
 - 还是作为参数中心消费者转调远程服务
 
-### 4.3 `cache-ttl-seconds`
+### 4.3 `nebula.cache.caches.systemParamByKey.ttl-seconds`
 
 作用：
 
-- 控制按 key 读取参数缓存的默认 TTL
+- 控制按 key 读取参数缓存的固定 TTL，单位为秒，默认 `300`
 
 建议：
 

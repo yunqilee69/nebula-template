@@ -140,6 +140,53 @@ nebula:
     # 全局缓存后端及默认 TTL（秒）。
     type: redis
     default-ttl: 300
+    # 固定缓存 TTL 按缓存名配置（秒）；业务写入显式传入的 TTL 优先。
+    # 用户上下文、认证会话和绑定票据的默认 TTL 仍从对应业务有效期派生。
+    caches:
+      # 字典
+      dictItemTreeByType:
+        ttl-seconds: 300
+      dictTypePage:
+        ttl-seconds: 300
+      dictTypeDetail:
+        ttl-seconds: 300
+      dictItemPage:
+        ttl-seconds: 300
+      dictItemDetail:
+        ttl-seconds: 300
+      # 系统参数
+      systemParamByKey:
+        ttl-seconds: 300
+      # 通知
+      notifyTemplateByCode:
+        ttl-seconds: 300
+      notifyCategoryByCode:
+        ttl-seconds: 300
+      notifyCategoryList:
+        ttl-seconds: 300
+      # 认证、权限和租户解析
+      onlineUserPageCache:
+        ttl-seconds: 15
+      authMenuEnabledListCache:
+        ttl-seconds: 60
+      tenantByDomainCache:
+        ttl-seconds: 60
+      authUserPermTsCache:
+        ttl-seconds: 60
+      oauth2LoginStateCache:
+        ttl-seconds: 600
+      forgotPasswordCodeCache:
+        ttl-seconds: 600
+      forgotPasswordSendTimestampCache:
+        ttl-seconds: 60
+      forgotPasswordChangeTokenCache:
+        ttl-seconds: 600
+      # 存储下载次数
+      storage-signed-download-count:
+        ttl-seconds: 300
+      # 前端 i18n 覆写（进程内缓存）
+      frontendI18nOverrideCache:
+        ttl-seconds: 600
   threadpool:
     # 业务异步任务线程池；virtual-enabled 开启时优先使用虚拟线程执行任务。
     virtual-enabled: true
@@ -195,8 +242,6 @@ nebula:
   notify:
     # 通知在本地执行；推送另由 push.enabled 单独控制。
     mode: local
-    # 通知配置缓存存活时间（秒）。
-    cache-ttl-seconds: 300
     realtime:
       max-connections-per-user: 8
     remote:
@@ -253,12 +298,10 @@ nebula:
       topic: nebula-events
       consumer-group: nebula-event-consumer
   param:
-    cache-ttl-seconds: 300
     remote:
       service-name: nebula-param-service
       service-url: http://localhost:9902
   dict:
-    cache-ttl-seconds: 300
     remote:
       service-name: nebula-dict-service
       service-url: http://localhost:9901
@@ -266,8 +309,6 @@ nebula:
     remote:
       service-name: nebula-frontend-service
       service-url: http://localhost:9907
-    i18n:
-      cache-ttl-seconds: 600
   internal-auth:
     # 共享 HMAC 密钥未设置时内部签名功能 fail-closed；部署时通过不入库的配置注入。
     secret: ""
@@ -297,10 +338,6 @@ nebula:
       - /druid/**
     internal-paths:
       - /api/auth/internal/**
-    menu:
-      cache-ttl-seconds: 60
-    online-user:
-      cache-ttl-seconds: 15
     token:
       # Access / refresh token 有效期（秒）。
       access-token-expire: 7200
@@ -410,7 +447,6 @@ nebula:
       max-expire-seconds: 1800
       default-max-download-count:
       max-download-count-limit:
-      count-cache-ttl-seconds: 300
     remote:
       service-name: nebula-storage-service
       service-url: http://localhost:9905

@@ -4,7 +4,7 @@
 
 `nebula-param` 的配置来源主要分成两类：
 
-1. **静态 Spring Boot 配置项**：以 `nebula.param.*` 为主
+1. **静态 Spring Boot 配置项**：模块配置使用 `nebula.param.*`，固定缓存 TTL 使用 `nebula.cache.caches.*`
 2. **独立服务运行配置**：如端口、数据源、Redis、MyBatis 等
 
 理解这两类配置的边界很重要：
@@ -22,10 +22,13 @@
 nebula:
   param:
     mode: local
-    cache-ttl-seconds: 300
     remote:
       service-name: nebula-param-service
       service-url: http://localhost:17780
+  cache:
+    caches:
+      systemParamByKey:
+        ttl-seconds: 300
 ```
 
 ### 2.1 `nebula.param.mode`
@@ -40,11 +43,11 @@ nebula:
 - `local`：启用本地控制器与本地 service 实现
 - `remote`：当前应用作为参数服务消费者，通过 remote 层转调
 
-### 2.2 `nebula.param.cache-ttl-seconds`
+### 2.2 `nebula.cache.caches.systemParamByKey.ttl-seconds`
 
 作用：
 
-- 控制按 key 读取参数缓存的默认 TTL
+- 控制按 key 读取参数缓存的固定 TTL，单位为秒
 
 默认值：
 
