@@ -327,10 +327,10 @@ cn.cloudomni.nebula.auth.config.AuthRemoteAutoConfiguration
 
 ### 5.1 默认配置位置
 
-**nebula-app-starter** 的 `application.yml` 作为单体应用默认配置：
+`backend/` 可执行模板的 `application.yml` 作为单体应用默认配置：
 
 ```yaml
-# nebula-app-starter/src/main/resources/application.yml
+# backend/src/main/resources/application.yml
 nebula:
   architecture:
     mode: local
@@ -384,7 +384,7 @@ nebula:
 
 **实现方式**：
 1. Properties 类所有字段设置默认值
-2. `nebula-app-starter` 提供完整的默认配置文件
+2. `backend/` 可执行模板提供完整的默认配置文件；`nebula-app-starter` 仅聚合依赖，不提供应用级 `application.yml`
 3. Starter 或业务应用在依赖层默认引入 local 模块
 4. 基础设施（数据库、Redis）使用内嵌方案或开发友好默认值
 
@@ -760,7 +760,7 @@ public class AuthProperties {
 ### 9.4 配置文件禁止
 
 - ❌ 默认配置文件缺少关键配置项
-- ❌ 配置文件使用硬编码密码/密钥（**限于随仓库分发的默认配置文件**，如 `nebula-app-runner/application.yml`；运维自己的部署配置不进仓库，写值属正常用法，见下方说明）。**唯一例外**是模板工程显式标注的开发默认值（JWT 的 `*-dev-*` secret、`nebula.crypto` 的开发密钥）：只能用于本地联调，注释必须写明生产覆盖方式
+- ❌ 配置文件使用硬编码密码/密钥（**限于随仓库分发的默认配置文件**；运维自己的部署配置不进仓库，写值属正常用法，见下方说明）。**唯一例外**是模板工程显式标注的开发默认值（JWT 的 `*-dev-*` secret、`nebula.crypto` 的开发密钥）：只能用于本地联调，注释必须写明生产覆盖方式
 - ❌ 配置层级混乱（如 `nebula.auth.token.expire` 应为 `nebula.auth.token.access-token-expire`）
 
 > **加解密密钥的来源不做强制**：`nebula.crypto.keys[].secret` 直接写值即可用——框架不校验来源、不要求 `${ENV:}` 占位符，`keys`/`active-key-id` 的合法性校验与密钥来源无关。推荐环境变量注入只是因为它更省心：密钥写进随仓库分发的配置会随镜像层、备份与 Git 历史一起扩散。

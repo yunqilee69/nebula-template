@@ -14,7 +14,7 @@ pnpm typecheck  # 类型检查
 pnpm build      # 生产构建
 ```
 
-后端配套：单体模式直接启动 `nebula-app/nebula-app-starter`（默认 8080），或微服务模式启动 `nebula-gateway-service`（9999，见 `.env.local.example`）。完整后端接入见 [`backend/README.md`](./backend/README.md)。
+后端配套：单体模式启动仓库根目录 `backend/` 可执行模板（默认 8080），或微服务模式启动 `nebula-gateway-service`（9999，见 `.env.local.example`）。完整后端接入见 [`backend/README.md`](../backend/README.md)。
 
 ## Fork 工作流
 

@@ -2,7 +2,7 @@
 
 基于 `cn.cloudomni:nebula-app-starter` 的最小可运行 Spring Boot 工程。一个依赖即获得完整中台后端能力：认证（用户/角色/组织/菜单/权限/OAuth2）、数据字典、系统参数、通知、文件存储、审计、任务调度、前端配置。
 
-> 与主仓 `nebula-app/nebula-app-runner` 的区别：本工程完全独立于 nebula 主仓 Maven reactor，仅通过 Maven Central 依赖 starter，模拟真实使用者的接入形态。
+> 本工程是用户直接运行和修改的可执行应用模板，独立于主仓 Maven reactor，仅依赖已发布的 starter。主仓内的 `nebula-app/nebula-app-integration-tests` 则使用源码 reactor 验证跨模块集成行为，不是应用模板或发布制品。
 
 ## 环境要求
 

@@ -22,9 +22,9 @@ spring:
     driver-class-name: org.postgresql.Driver
     # 默认值与 backend/docker-compose.yml 对齐，零配置即可本地启动；
     # 环境差异（生产凭据、微信 secret 等）通过 application-local.yml 覆盖（已 gitignore）
-    url: jdbc:postgresql://localhost:5432/nebula
-    username: nebula
-    password: nebula
+    url: ${NEBULA_APP_DATASOURCE_URL:jdbc:postgresql://localhost:5432/nebula}
+    username: ${NEBULA_APP_DATASOURCE_USERNAME:nebula}
+    password: ${NEBULA_APP_DATASOURCE_PASSWORD:nebula}
     type: com.alibaba.druid.pool.DruidDataSource
     druid:
       initial-size: 5
@@ -35,9 +35,11 @@ spring:
       validation-query: SELECT 1
   data:
     redis:
-      host: localhost
-      port: 6379
-      database: 0
+      host: ${NEBULA_APP_REDIS_HOST:localhost}
+      port: ${NEBULA_APP_REDIS_PORT:6379}
+      username: ${NEBULA_APP_REDIS_USERNAME:}
+      password: ${NEBULA_APP_REDIS_PASSWORD:}
+      database: ${NEBULA_APP_REDIS_DATABASE:0}
 
 nebula:
   tenant:
@@ -100,7 +102,7 @@ nebula:
     security:
       jwt:
         # 本地开发默认值；生产环境必须在 application-local.yml 中覆盖（至少 32 字节随机串）
-        secret: nebula-template-dev-jwt-secret-change-me-0123456789abcdef
+        secret: ${NEBULA_AUTH_JWT_SECRET:nebula-template-dev-jwt-secret-change-me-0123456789abcdef}
         expire-hours: 24
         refresh-expire-hours: 168
       captcha:
