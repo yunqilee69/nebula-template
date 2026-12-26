@@ -114,9 +114,23 @@ export interface NebulaHeaderUserMessages {
   logout: string;
   preferencesTitle: string;
   themeLabel: string;
+  themeModeLabel: string;
+  themeCatalogLabel: string;
+  navigationLayoutLabel: string;
+  sidebarLayoutLabel: string;
+  compactLabel: string;
   languageLabel: string;
+  system: string;
   light: string;
   dark: string;
+  sideNavigation: string;
+  topNavigation: string;
+  mixedNavigation: string;
+  classicSidebar: string;
+  doubleSidebar: string;
+  collapsedSidebar: string;
+  preferenceLoadFailed: string;
+  preferenceSaveFailed: string;
   zhCN: string;
   enUS: string;
   save: string;
@@ -133,6 +147,8 @@ export interface NebulaHeaderTenantMessages {
 export interface NebulaLayoutMessages {
   sidebarCollapse: string;
   sidebarExpand: string;
+  groupNavigationAriaLabel: string;
+  topNavigationAriaLabel: string;
   breadcrumbAriaLabel: string;
   sidebarAriaLabel: string;
   tabContextMenu: NebulaTabContextMenuMessages;

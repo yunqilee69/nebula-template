@@ -5,7 +5,7 @@ import zhCN from 'antd/locale/zh_CN';
 import dayjs from 'dayjs';
 import 'dayjs/locale/en';
 import 'dayjs/locale/zh-cn';
-import { useEffect, useRef, type PropsWithChildren } from 'react';
+import { useEffect, useRef, useState, type PropsWithChildren } from 'react';
 import { NebulaBrandProvider, useNebulaBrand, type NebulaBrandConfig } from '@/providers/brand-context';
 import { NoticeProvider, type NoticeConfig } from '@/providers/notice';
 import { NebulaLoginBadgeProvider } from '@/providers/login-badge-provider';
@@ -16,6 +16,7 @@ import { useNebulaTheme } from '@/hooks/use-nebula-theme';
 import { useLocaleStore } from '@/stores/locale-store';
 import { NebulaThemeProvider, type NebulaThemeMode } from '@/providers/theme-provider';
 import { defaultDarkTheme, defaultLightTheme } from '@/providers/themes';
+import { applyFrontendPreferences, usePreferenceStore } from '@/stores/preference-store';
 
 const antdLocales = { 'zh-CN': zhCN, 'en-US': enUS } as const;
 
@@ -37,18 +38,61 @@ interface NebulaProviderProps extends PropsWithChildren {
 
 function AntdProviderBridge({ children, lightTheme, darkTheme, notice }: PropsWithChildren<Pick<NebulaProviderProps, 'lightTheme' | 'darkTheme' | 'notice'>>) {
   const mode = useNebulaTheme((state) => state.mode);
+  const compactMode = useNebulaTheme((state) => state.compactMode);
+  const resolvedBrand = useNebulaBrand();
   const locale = useLocaleStore((state) => state.locale);
-  const themeConfig = mode === 'dark' ? darkTheme ?? defaultDarkTheme : lightTheme ?? defaultLightTheme;
+  const themeCode = usePreferenceStore((state) => state.themeCode);
+  const themeCatalog = usePreferenceStore((state) => state.catalog);
+  const remoteLoad = usePreferenceStore((state) => state.remoteLoad);
+  const currentUser = useAuthStore((state) => state.user);
+  const currentScope = currentUser ? `${currentUser.id}:${currentUser.tenantCode ?? 'default'}` : 'anonymous:default';
+  const readyThemeCatalog = remoteLoad?.scope === currentScope && remoteLoad.status === 'ready' ? themeCatalog : [];
+  const [systemDark, setSystemDark] = useState(() => typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+  const resolvedMode = mode === 'system' ? (systemDark ? 'dark' : 'light') : mode;
+  const selectedTheme = readyThemeCatalog.find((entry) => entry.themeCode === themeCode);
+  const catalogConfig = selectedTheme?.themeConfig;
+  const mappedTokens = catalogConfig ? {
+    ...(typeof catalogConfig.primaryColor === 'string' ? { colorPrimary: catalogConfig.primaryColor } : {}),
+    ...(resolvedMode === 'light' && typeof catalogConfig.backgroundColor === 'string' ? { colorBgLayout: catalogConfig.backgroundColor } : {}),
+    ...(resolvedMode === 'light' && typeof catalogConfig.textColor === 'string' ? { colorText: catalogConfig.textColor } : {}),
+    ...(resolvedMode === 'light' && typeof catalogConfig.headerColor === 'string' ? { colorBgContainer: catalogConfig.headerColor } : {}),
+  } : undefined;
+  const baseTheme = resolvedMode === 'dark' ? darkTheme ?? defaultDarkTheme : lightTheme ?? defaultLightTheme;
+  const layoutTokens = typeof catalogConfig?.sidebarColor === 'string'
+    ? { Layout: { ...baseTheme.components?.Layout, siderBg: catalogConfig.sidebarColor } }
+    : undefined;
+  const catalogTokens = mappedTokens;
+  const themeConfig: ThemeConfig = {
+    ...baseTheme,
+    ...(catalogTokens || resolvedBrand.themeColor ? { token: {
+      ...baseTheme.token,
+      ...catalogTokens,
+      ...(resolvedBrand.themeColor ? { colorPrimary: resolvedBrand.themeColor } : {}),
+    } } : {}),
+    ...(layoutTokens ? { components: { ...baseTheme.components, ...layoutTokens } } : {}),
+    ...(compactMode ? { algorithm: [
+      ...(Array.isArray(baseTheme.algorithm) ? baseTheme.algorithm : baseTheme.algorithm ? [baseTheme.algorithm] : [antdTheme.defaultAlgorithm]),
+      antdTheme.compactAlgorithm,
+    ] } : {}),
+  };
 
   useEffect(() => {
     dayjs.locale(dayjsLocales[locale]);
   }, [locale]);
 
+  useEffect(() => {
+    const query = window.matchMedia?.('(prefers-color-scheme: dark)');
+    if (!query) return;
+    const update = () => setSystemDark(query.matches);
+    query.addEventListener?.('change', update);
+    return () => query.removeEventListener?.('change', update);
+  }, []);
+
   return (
     <ConfigProvider locale={antdLocales[locale]} theme={themeConfig}>
       <StyleProvider>
-        <AntdStyleThemeProvider appearance={mode} theme={themeConfig}>
-          <NebulaThemeDomBridge mode={mode} />
+        <AntdStyleThemeProvider appearance={resolvedMode} theme={themeConfig}>
+          <NebulaThemeDomBridge mode={resolvedMode} />
           <AntdApp>
             <NoticeProvider options={notice}>{children}</NoticeProvider>
           </AntdApp>
@@ -290,10 +334,38 @@ function NebulaBrandMetadata() {
 
 export function NebulaProvider({ authAdapter, loginBadge, brand, defaultThemeMode = 'light', lightTheme, darkTheme, notice, children }: NebulaProviderProps) {
   const refreshUser = useAuthStore((state) => state.refreshUser);
+  const currentUser = useAuthStore((state) => state.user);
+  const currentUserId = currentUser?.id;
+  const currentTenantCode = currentUser?.tenantCode;
 
   useEffect(() => {
     void refreshUser(authAdapter);
   }, [authAdapter, refreshUser]);
+
+  useEffect(() => {
+    usePreferenceStore.setState({ catalog: [], remoteLoad: null });
+    if (!loginBadge?.authService || !currentUserId) return;
+    const userId = currentUserId;
+    const tenantCode = currentTenantCode;
+    const scope = `${userId}:${tenantCode ?? 'default'}`;
+    let active = true;
+    const isCurrent = () => {
+      const latestUser = useAuthStore.getState().user;
+      return active && latestUser?.id === userId && latestUser.tenantCode === tenantCode;
+    };
+    void import('@/services/preferences').then(({ frontendPreferencesService }) =>
+      isCurrent() ? Promise.all([frontendPreferencesService.getPreferences(), frontendPreferencesService.getThemes()]) : null
+    ).then((result) => {
+      if (!result || !isCurrent()) return;
+      const [preferences, rawCatalog] = result;
+      const entries = Array.isArray(rawCatalog) ? rawCatalog : rawCatalog.themes;
+      applyFrontendPreferences(preferences, entries);
+      usePreferenceStore.setState({ catalog: entries, remoteLoad: { scope, status: 'ready' } });
+    }).catch(() => {
+      if (isCurrent()) usePreferenceStore.setState({ remoteLoad: { scope, status: 'failed' } });
+    });
+    return () => { active = false; };
+  }, [currentUserId, currentTenantCode, loginBadge?.authService]);
 
   return (
     <NebulaBrandProvider brand={brand}>

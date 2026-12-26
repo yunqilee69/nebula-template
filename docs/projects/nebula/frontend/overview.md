@@ -143,6 +143,8 @@ nebula-frontend/
 - `PUT /api/frontend/preferences/locale`
 - `PUT /api/frontend/preferences/theme`
 - `PUT /api/frontend/preferences/layout`
+- `GET /api/frontend/preferences`（只读获取当前用户有效偏好；无记录时回退到默认值）
+- `PUT /api/frontend/preferences`（事务性原子保存语言、主题、导航布局和侧边栏布局）
 
 ### 5.3 动态缓存管理
 

@@ -1,10 +1,11 @@
-import { Button, Drawer, Dropdown, Radio, Space, Typography, theme as antdTheme } from 'antd';
+import { Alert, Button, Drawer, Dropdown, Radio, Select, Space, Spin, Switch, Typography, message, theme as antdTheme } from 'antd';
 import type { MenuProps } from 'antd';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createStyles } from 'antd-style';
 import type { NebulaLocale } from '@/i18n/types';
 import { useNebulaLoginBadge } from '@/providers/login-badge-provider';
+import { useDefaultThemeMode } from '@/providers/theme-provider';
 import { clearAuthTokens } from '@/utils/auth/token-session';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
 import { useNebulaTheme } from '@/hooks/use-nebula-theme';
@@ -12,11 +13,23 @@ import { useAuthStore } from '@/stores/auth-store';
 import type { NebulaThemeMode } from '@/stores/theme-store';
 import { NeImage } from '@/components/ne-image';
 import { hasPermission } from '@/utils/permissions';
+import { frontendPreferencesService } from '@/services/preferences';
+import { applyFrontendPreferences, usePreferenceStore, type NavigationLayoutCode, type SidebarLayoutCode } from '@/stores/preference-store';
+import { useAppStore } from '@/stores/app-store';
 
 interface HeaderUserMenuProps {
   readonly compact?: boolean;
   onOpenProfile: () => void;
   onOpenEnterpriseSettings?: () => void;
+}
+
+interface PreferenceDraft {
+  mode: NebulaThemeMode;
+  locale: NebulaLocale;
+  themeCode: string;
+  navigation: NavigationLayoutCode;
+  sidebar: SidebarLayoutCode;
+  compact: boolean;
 }
 
 const useStyles = createStyles(({ token }) => ({
@@ -53,6 +66,15 @@ export function HeaderUserMenu({ compact = false, onOpenProfile, onOpenEnterpris
   const { locale, setLocale, t } = useNebulaI18n();
   const mode = useNebulaTheme((state) => state.mode);
   const setMode = useNebulaTheme((state) => state.setMode);
+  const compactMode = useNebulaTheme((state) => state.compactMode);
+  const setCompactMode = useNebulaTheme((state) => state.setCompactMode);
+  const defaultThemeMode = useDefaultThemeMode();
+  const themeCode = usePreferenceStore((state) => state.themeCode);
+  const setThemeCode = usePreferenceStore((state) => state.setThemeCode);
+  const navigationLayoutCode = usePreferenceStore((state) => state.navigationLayoutCode);
+  const sidebarLayoutCode = usePreferenceStore((state) => state.sidebarLayoutCode);
+  const setLayout = usePreferenceStore((state) => state.setLayout);
+  const activateSiderScope = useAppStore((state) => state.activateSiderScope);
   const user = useAuthStore((state) => state.user);
   const permissions = useAuthStore((state) => state.permissions);
   const roles = useAuthStore((state) => state.roles);
@@ -61,24 +83,92 @@ export function HeaderUserMenu({ compact = false, onOpenProfile, onOpenEnterpris
     // 企业设置并入高级配置页：入口权限跟高级配置菜单走
     && hasPermission(permissions, 'MENU:GENERAL_CONFIG:Allow', { roles });
   const displayName = user?.name || user?.username || t('layout.headerUser.anonymous');
-  const [preferencesOpen, setPreferencesOpen] = useState(false);
-  const [draftMode, setDraftMode] = useState<NebulaThemeMode>(mode);
-  const [draftLocale, setDraftLocale] = useState<NebulaLocale>(locale);
+  const [openScope, setOpenScope] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Partial<PreferenceDraft>>({});
+  const catalog = usePreferenceStore((state) => state.catalog);
+  const remoteLoad = usePreferenceStore((state) => state.remoteLoad);
+  const [saving, setSaving] = useState(false);
+  const preferenceScope = `${user?.id ?? 'anonymous'}:${user?.tenantCode ?? 'default'}`;
+  const setSiderPreference = useAppStore((state) => state.setSiderPreference);
+  const preferencesOpen = openScope === preferenceScope;
+  const loadStatus = !loginBadge.authService ? 'ready'
+    : remoteLoad?.scope === preferenceScope ? remoteLoad.status : 'loading';
+  const values: PreferenceDraft = {
+    mode, locale, themeCode, navigation: navigationLayoutCode, sidebar: sidebarLayoutCode, compact: compactMode,
+    ...draft,
+  };
+
+  useEffect(() => {
+    const key = `nebula-local-preferences:${preferenceScope}`;
+    let savedMode = defaultThemeMode;
+    let savedCompactMode = false;
+    try {
+      const stored = localStorage.getItem(key);
+      if (stored) {
+        const parsed = JSON.parse(stored) as { mode?: NebulaThemeMode; compactMode?: boolean };
+        if (parsed.mode === 'system' || parsed.mode === 'light' || parsed.mode === 'dark') savedMode = parsed.mode;
+        if (typeof parsed.compactMode === 'boolean') savedCompactMode = parsed.compactMode;
+      }
+    } catch { /* browser storage is optional */ }
+    setMode(savedMode);
+    setCompactMode(savedCompactMode);
+    const unsubscribe = useNebulaTheme.subscribe((state) => {
+      try { localStorage.setItem(key, JSON.stringify({ mode: state.mode, compactMode: state.compactMode })); } catch { /* browser storage is optional */ }
+    });
+    return unsubscribe;
+  }, [preferenceScope, defaultThemeMode, setMode, setCompactMode]);
+
+  useEffect(() => {
+    if (remoteLoad?.scope === preferenceScope && remoteLoad.status === 'ready') {
+      setSiderPreference(preferenceScope, sidebarLayoutCode === 'collapsed-sidebar');
+      return;
+    }
+    activateSiderScope(preferenceScope, sidebarLayoutCode === 'collapsed-sidebar');
+  }, [preferenceScope, sidebarLayoutCode, remoteLoad, activateSiderScope, setSiderPreference]);
 
   function openPreferences() {
-    setDraftMode(mode);
-    setDraftLocale(locale);
-    setPreferencesOpen(true);
+    setDraft({});
+    setOpenScope(preferenceScope);
   }
 
   function closePreferences() {
-    setPreferencesOpen(false);
+    if (saving) return;
+    setOpenScope(null);
   }
 
-  function savePreferences() {
-    setMode(draftMode);
-    setLocale(draftLocale);
-    setPreferencesOpen(false);
+  function changeDraft<K extends keyof PreferenceDraft>(key: K, value: PreferenceDraft[K]) {
+    setDraft((previous) => ({ ...previous, [key]: value }));
+  }
+
+  async function savePreferences() {
+    if (loadStatus !== 'ready' || saving) return;
+    const savingUserId = user?.id;
+    const savingTenantCode = user?.tenantCode;
+    setSaving(true);
+    try {
+      if (loginBadge.authService) {
+        const saved = await frontendPreferencesService.updatePreferences({
+          localeTag: values.locale,
+          themeCode: values.themeCode,
+          navigationLayoutCode: values.navigation,
+          sidebarLayoutCode: values.sidebar,
+        });
+        const currentUser = useAuthStore.getState().user;
+        if (currentUser?.id !== savingUserId || currentUser?.tenantCode !== savingTenantCode) return;
+        applyFrontendPreferences(saved, catalog);
+      } else {
+        setLocale(values.locale);
+        setThemeCode(values.themeCode);
+        setLayout(values.navigation, values.sidebar);
+      }
+      setMode(values.mode);
+      setCompactMode(values.compact);
+      setOpenScope(null);
+    } catch {
+      void message.error(t('layout.headerUser.preferenceSaveFailed'));
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function handleLogout() {
@@ -160,43 +250,76 @@ export function HeaderUserMenu({ compact = false, onOpenProfile, onOpenEnterpris
         open={preferencesOpen}
         placement="right"
         onClose={closePreferences}
+        closable={!saving}
+        maskClosable={!saving}
         extra={
           <Space>
-            <Button onClick={closePreferences}>{t('layout.headerUser.cancel')}</Button>
-            <Button type="primary" onClick={savePreferences}>
+            <Button disabled={saving} onClick={closePreferences}>{t('layout.headerUser.cancel')}</Button>
+            <Button type="primary" disabled={loadStatus !== 'ready'} loading={saving} onClick={() => void savePreferences()}>
               {t('layout.headerUser.save')}
             </Button>
           </Space>
         }
       >
-        <Space orientation="vertical" size={token.marginLG} className="w-full">
+        {loadStatus === 'loading' ? <Spin /> : loadStatus === 'failed' ? (
+          <Alert type="error" title={t('layout.headerUser.preferenceLoadFailed')} />
+        ) : <Space orientation="vertical" size={token.marginLG} className="w-full">
           <Space orientation="vertical" size={token.marginXS} className="w-full">
             <Typography.Text strong>{t('layout.headerUser.themeLabel')}</Typography.Text>
             <Radio.Group
+              aria-label={t('layout.headerUser.themeModeLabel')}
               optionType="button"
               buttonStyle="solid"
-              value={draftMode}
-              onChange={(event) => setDraftMode(event.target.value as NebulaThemeMode)}
+              value={values.mode}
+              onChange={(event) => changeDraft('mode', event.target.value)}
               options={[
+                { label: t('layout.headerUser.system'), value: 'system' },
                 { label: t('layout.headerUser.light'), value: 'light' },
                 { label: t('layout.headerUser.dark'), value: 'dark' },
               ]}
             />
           </Space>
           <Space orientation="vertical" size={token.marginXS} className="w-full">
+            <Typography.Text strong>{t('layout.headerUser.themeCatalogLabel')}</Typography.Text>
+            <Select aria-label={t('layout.headerUser.themeCatalogLabel')} value={values.themeCode} onChange={(value) => changeDraft('themeCode', value)}
+              options={(catalog.length ? catalog : [{ themeCode: 'nebula', themeName: 'Nebula' }]).map((entry) => ({ value: entry.themeCode, label: entry.themeName }))} />
+          </Space>
+          <Space orientation="vertical" size={token.marginXS} className="w-full">
+            <Typography.Text strong>{t('layout.headerUser.navigationLayoutLabel')}</Typography.Text>
+            <Radio.Group aria-label={t('layout.headerUser.navigationLayoutLabel')} optionType="button" buttonStyle="solid" value={values.navigation} onChange={(event) => changeDraft('navigation', event.target.value)}
+              options={[
+                { label: t('layout.headerUser.sideNavigation'), value: 'side-nav' },
+                { label: t('layout.headerUser.topNavigation'), value: 'top-nav' },
+                { label: t('layout.headerUser.mixedNavigation'), value: 'mix-nav' },
+              ]} />
+          </Space>
+          <Space orientation="vertical" size={token.marginXS} className="w-full">
+            <Typography.Text strong>{t('layout.headerUser.sidebarLayoutLabel')}</Typography.Text>
+            <Radio.Group aria-label={t('layout.headerUser.sidebarLayoutLabel')} optionType="button" buttonStyle="solid" value={values.sidebar} onChange={(event) => changeDraft('sidebar', event.target.value)}
+              options={[
+                { label: t('layout.headerUser.classicSidebar'), value: 'classic-sidebar' },
+                { label: t('layout.headerUser.doubleSidebar'), value: 'double-sidebar' },
+                { label: t('layout.headerUser.collapsedSidebar'), value: 'collapsed-sidebar' },
+              ]} />
+          </Space>
+          <Space className="w-full" align="center">
+            <Typography.Text strong>{t('layout.headerUser.compactLabel')}</Typography.Text>
+            <Switch aria-label={t('layout.headerUser.compactLabel')} checked={values.compact} onChange={(value) => changeDraft('compact', value)} />
+          </Space>
+          <Space orientation="vertical" size={token.marginXS} className="w-full">
             <Typography.Text strong>{t('layout.headerUser.languageLabel')}</Typography.Text>
             <Radio.Group
               optionType="button"
               buttonStyle="solid"
-              value={draftLocale}
-              onChange={(event) => setDraftLocale(event.target.value as NebulaLocale)}
+              value={values.locale}
+              onChange={(event) => changeDraft('locale', event.target.value)}
               options={[
                 { label: t('layout.headerUser.zhCN'), value: 'zh-CN' },
                 { label: t('layout.headerUser.enUS'), value: 'en-US' },
               ]}
             />
           </Space>
-        </Space>
+        </Space>}
       </Drawer>
     </>
   );

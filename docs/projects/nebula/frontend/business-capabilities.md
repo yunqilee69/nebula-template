@@ -87,6 +87,24 @@ PUT /api/frontend/config
 
 ## 4. 用户个性化偏好维护
 
+聚合接口支持读取和一次性保存四项服务端偏好：
+
+```text
+GET /api/frontend/preferences
+PUT /api/frontend/preferences
+```
+
+`GET` 返回当前登录用户有效值，不创建或修改记录；用户尚无偏好记录时，按平台默认语言/主题及内置布局回退。`PUT` 请求必须包含 `localeTag`、`themeCode`、`navigationLayoutCode`、`sidebarLayoutCode`，全部验证成功后在一个事务中保存并返回相同 DTO。响应数据结构为这四个同名字符串字段。现有分项接口继续兼容。
+
+| 字段 | 允许值 / 规则 |
+| --- | --- |
+| `localeTag` | 当前前端配置 `localeOptions` 中的值（默认 `zh-CN`、`en-US`） |
+| `themeCode` | 当前主题目录中的编码：`nebula-light`、`nebula-graphite` |
+| `navigationLayoutCode` | `side-nav`、`top-nav`、`mix-nav` |
+| `sidebarLayoutCode` | `classic-sidebar`、`double-sidebar`、`collapsed-sidebar` |
+
+客户端 `mode`、`compact`、`collapse` 等显示态不属于该 DTO，由 Web 按账号/租户本地保存。
+
 ### 4.1 切换语言
 
 当前接口：

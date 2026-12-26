@@ -13,6 +13,7 @@ import { useAuthStore } from '@/stores/auth-store';
 import { useLocaleStore } from '@/stores/locale-store';
 import { useNotifyStore } from '@/stores/notify';
 import { useThemeStore } from '@/stores/theme-store';
+import { usePreferenceStore } from '@/stores/preference-store';
 import type { AuthService } from '@/api/auth';
 import type { NebulaMenuItem } from '@/route/types';
 import type { CurrentAnnouncementResp } from '@/types/notify';
@@ -201,6 +202,7 @@ function renderDetailLayout(
 
 describe('NebulaLayout', () => {
   beforeEach(() => {
+    window.localStorage.clear();
     notifyMocks.getUnreadSiteMessageCount.mockResolvedValue(0);
     notifyMocks.pageSiteMessages.mockResolvedValue({ data: [], total: 0 });
     notifyMocks.listSiteMessageCategories.mockResolvedValue([]);
@@ -220,12 +222,68 @@ describe('NebulaLayout', () => {
     });
     useLocaleStore.getState().setLocale('zh-CN');
     useNotifyStore.getState().setUnreadCount(0);
+    useThemeStore.persist.clearStorage();
     useThemeStore.getState().setMode('light');
+    usePreferenceStore.setState({ navigationLayoutCode: 'side-nav', sidebarLayoutCode: 'classic-sidebar' });
     vi.spyOn(window, 'open').mockImplementation(() => null);
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('renders top navigation without a desktop sidebar and preserves the current route tab', async () => {
+    vi.spyOn(Grid, 'useBreakpoint').mockReturnValue({ lg: true });
+    usePreferenceStore.setState({ navigationLayoutCode: 'top-nav' });
+    renderLayout('/system/users');
+
+    expect(screen.queryByTestId('nebula-sidebar-brand')).not.toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: '顶部导航' })).toBeInTheDocument();
+    expect(screen.getByRole('main')).toHaveTextContent('用户内容');
+    expect(screen.getByRole('tab', { name: '用户管理' })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.click(screen.getByRole('menuitem', { name: '运维中心' }));
+    expect(screen.getByRole('main')).toHaveTextContent('运维内容');
+  });
+
+  it.each(['mix-nav', 'side-nav'] as const)('splits groups and descendants for %s', async (navigationLayoutCode) => {
+    vi.spyOn(Grid, 'useBreakpoint').mockReturnValue({ lg: true });
+    usePreferenceStore.setState({ navigationLayoutCode, sidebarLayoutCode: 'double-sidebar' });
+    renderLayout('/system/users');
+
+    const groups = screen.getByRole('navigation', { name: '分组导航' });
+    const secondary = screen.getByRole('navigation', { name: '主导航' });
+    expect(within(groups).getByRole('menuitem', { name: '系统管理' })).toHaveClass('ant-menu-item-selected');
+    expect(within(secondary).getByRole('menuitem', { name: '用户管理' })).toBeInTheDocument();
+    expect(within(secondary).queryByRole('menuitem', { name: '系统管理' })).not.toBeInTheDocument();
+    await userEvent.click(within(groups).getByRole('menuitem', { name: '运维中心' }));
+    expect(screen.getByRole('main')).toHaveTextContent('运维内容');
+    expect(screen.queryByRole('navigation', { name: '主导航' })).not.toBeInTheDocument();
+  });
+
+  it('uses a mobile menu drawer without overwriting the desktop layout preference', async () => {
+    vi.spyOn(Grid, 'useBreakpoint').mockReturnValue({ xs: true, lg: false });
+    usePreferenceStore.setState({ navigationLayoutCode: 'top-nav' });
+    renderLayout('/system/users');
+
+    expect(screen.queryByRole('navigation', { name: '顶部导航' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '展开侧边栏' }));
+    const drawer = screen.getByRole('dialog');
+    expect(within(drawer).getByRole('navigation', { name: '主导航' })).toBeInTheDocument();
+    await userEvent.click(within(drawer).getByRole('menuitem', { name: '运维中心' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('main')).toHaveTextContent('运维内容');
+    expect(usePreferenceStore.getState().navigationLayoutCode).toBe('top-nav');
+  });
+
+  it('keeps route tabs and page state when switching navigation layouts', async () => {
+    vi.spyOn(Grid, 'useBreakpoint').mockReturnValue({ lg: true });
+    renderLayout('/system/users');
+    await act(async () => usePreferenceStore.setState({ navigationLayoutCode: 'mix-nav' }));
+    expect(screen.getByRole('main')).toHaveTextContent('用户内容');
+    expect(screen.getByRole('tab', { name: '用户管理' })).toHaveAttribute('aria-selected', 'true');
+    await act(async () => usePreferenceStore.setState({ navigationLayoutCode: 'top-nav' }));
+    expect(screen.getByRole('main')).toHaveTextContent('用户内容');
+    expect(screen.getByRole('tab', { name: '用户管理' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('renders modern shell regions with brand, navigation, header actions, tabs, and main content', async () => {

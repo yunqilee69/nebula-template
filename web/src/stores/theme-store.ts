@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-export type NebulaThemeMode = 'light' | 'dark';
+export type NebulaThemeMode = 'system' | 'light' | 'dark';
 
 export interface ThemeState {
   mode: NebulaThemeMode;
@@ -17,7 +17,7 @@ export const useThemeStore = create<ThemeState>()(
       mode: 'light',
       compactMode: false,
       setMode: (mode) => set({ mode }),
-      toggleMode: () => set((state) => ({ mode: state.mode === 'light' ? 'dark' : 'light' })),
+      toggleMode: () => set((state) => ({ mode: state.mode === 'dark' ? 'light' : 'dark' })),
       setCompactMode: (compactMode) => set({ compactMode }),
     }),
     { name: 'nebula-theme' },

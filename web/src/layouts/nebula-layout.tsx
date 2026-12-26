@@ -1,5 +1,5 @@
 import { flushSync } from 'react-dom';
-import { Breadcrumb, Button, Dropdown, Grid, Input, Layout, Menu, Tabs, Typography } from 'antd';
+import { Breadcrumb, Button, Drawer, Dropdown, Grid, Input, Layout, Menu, Tabs, Typography } from 'antd';
 import { LeftOutlined, RightOutlined } from '@ant-design/icons';
 import type { BreadcrumbProps, MenuProps, TabsProps, InputRef } from 'antd';
 import type { ReactNode } from 'react';
@@ -10,6 +10,7 @@ import { useNebulaBrand } from '@/providers/brand-context';
 import { resolveNebulaIcon } from '@/utils/icons';
 import type { NebulaMenuItem } from '@/route/types';
 import { useAppStore } from '@/stores/app-store';
+import { usePreferenceStore } from '@/stores/preference-store';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
 import { resolveI18nName } from '@/i18n/key-catalog';
 import { nebulaTokens } from '@/providers/tokens';
@@ -24,8 +25,43 @@ const { Header, Sider, Content } = Layout;
 const useStyles = createStyles(({ token }) => ({
   shell: {
     height: '100dvh',
+    flexDirection: 'column' as const,
     overflow: 'hidden',
     background: token.colorBgLayout,
+  },
+  body: {
+    flex: 1,
+    height: '100dvh',
+    minHeight: 0,
+    overflow: 'hidden',
+  },
+  topNavigation: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: token.marginLG,
+    minHeight: nebulaTokens.headerHeight,
+    paddingInline: token.paddingLG,
+    background: token.colorBgContainer,
+    borderBottom: `1px solid ${token.colorBorderSecondary}`,
+    '& > .ant-menu': { flex: 1, minWidth: 0 },
+  },
+  groupRail: {
+    flex: '0 0 112px',
+    width: 112,
+    minHeight: 0,
+    overflow: 'hidden auto',
+    background: token.colorBgContainer,
+    borderRight: `1px solid ${token.colorBorderSecondary}`,
+    '& .ant-menu': { borderInlineEnd: 0 },
+  },
+  mobileMenu: {
+    padding: 0,
+  },
+  mobileHeader: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: token.marginXS,
+    minWidth: 0,
   },
   sider: {
     position: 'sticky' as const,
@@ -36,7 +72,6 @@ const useStyles = createStyles(({ token }) => ({
     height: '100dvh',
     overflow: 'visible',
     scrollbarWidth: 'thin' as const,
-    background: token.colorBgContainer,
     borderRight: `1px solid ${token.colorBorderSecondary}`,
     '& .ant-layout-sider-children': {
       display: 'flex',
@@ -417,6 +452,13 @@ export function NebulaLayout({
   const { styles, cx } = useStyles();
   const screens = Grid.useBreakpoint();
   const compactHeader = screens.xs === true;
+  const mobileNavigation = screens.xs === true && screens.lg === false;
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const navigationLayoutCode = usePreferenceStore((state) => state.navigationLayoutCode);
+  const sidebarLayoutCode = usePreferenceStore((state) => state.sidebarLayoutCode);
+  const topNavigation = !mobileNavigation && navigationLayoutCode !== 'side-nav';
+  const splitNavigation = !mobileNavigation && (navigationLayoutCode === 'mix-nav'
+    || (navigationLayoutCode === 'side-nav' && sidebarLayoutCode === 'double-sidebar'));
 
   const currentMenuPath = useMemo(
     () => findMenuPath(menuItems, location.pathname),
@@ -437,6 +479,18 @@ export function NebulaLayout({
     [location.pathname, menuItems, selectedMenuPath],
   );
   const openMenuKeys = selectedMenuHierarchy.slice(0, -1).map((item) => toTabKey(item.path));
+  const visibleRootItems = menuItems.filter((item) => !item.hidden);
+  const activeGroup = selectedMenuHierarchy[0];
+  const sidebarItems = splitNavigation
+    ? activeGroup && !isNavigableMenuItem(activeGroup) ? activeGroup.children ?? [] : []
+    : menuItems;
+  const showSidebar = !mobileNavigation && navigationLayoutCode !== 'top-nav'
+    && (!splitNavigation || sidebarItems.some((item) => !item.hidden));
+  const groupMenuItems: MenuProps['items'] = visibleRootItems.map((item) => ({
+    key: toTabKey(item.path),
+    label: resolveI18nName(item, t),
+    icon: item.iconNode ?? resolveNebulaIcon(item.icon),
+  }));
 
   const builtInRouteTabLabels = useMemo<Readonly<Record<string, string>>>(
     () => ({
@@ -587,7 +641,16 @@ export function NebulaLayout({
       } else {
         navigate(item.path);
       }
+      setMobileMenuOpen(false);
     }
+  }
+
+  function openGroup(key: string) {
+    const group = visibleRootItems.find((item) => toTabKey(item.path) === key);
+    if (!group) return;
+    const target = isNavigableMenuItem(group) ? group
+      : flattenMenuItems(group.children ?? []).find((item) => !item.hidden && isNavigableMenuItem(item));
+    if (target) openMenuKey(toTabKey(target.path));
   }
 
   function getWorkspaceFallbackTab(): RouteTab {
@@ -766,8 +829,54 @@ export function NebulaLayout({
   }
 
   return (
-    <Layout hasSider className={styles.shell}>
+    <Layout className={styles.shell}>
       <PopupAnnouncement />
+      {topNavigation && (
+        <nav className={styles.topNavigation} aria-label={t(navigationLayoutCode === 'mix-nav'
+          ? 'layout.groupNavigationAriaLabel' : 'layout.topNavigationAriaLabel')}>
+          <span className={styles.brandLogo} aria-hidden="true">{brandLogo}</span>
+          <Typography.Text strong className={styles.brandTitle}>{brandTitle}</Typography.Text>
+          <Menu
+            mode="horizontal"
+            selectedKeys={navigationLayoutCode === 'mix-nav'
+              ? activeGroup ? [toTabKey(activeGroup.path)] : []
+              : selectedMenuPath ? [toTabKey(selectedMenuPath)] : []}
+            items={navigationLayoutCode === 'mix-nav' ? groupMenuItems : toMenuItems(menuItems, t)}
+            onClick={({ key }) => navigationLayoutCode === 'mix-nav'
+              ? openGroup(String(key)) : openMenuKey(String(key))}
+          />
+        </nav>
+      )}
+      <Drawer
+        title={brandTitle}
+        placement="left"
+        open={mobileNavigation && mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
+        destroyOnHidden
+        classNames={{ body: styles.mobileMenu }}
+      >
+        <nav aria-label={t('layout.sidebarAriaLabel')}>
+          <Menu
+            mode="inline"
+            selectedKeys={selectedMenuPath ? [toTabKey(selectedMenuPath)] : []}
+            defaultOpenKeys={openMenuKeys}
+            items={toMenuItems(menuItems, t)}
+            onClick={({ key }) => openMenuKey(String(key))}
+          />
+        </nav>
+      </Drawer>
+      <Layout hasSider={showSidebar || (splitNavigation && !topNavigation)} className={styles.body}>
+      {splitNavigation && !topNavigation && (
+        <nav className={styles.groupRail} aria-label={t('layout.groupNavigationAriaLabel')}>
+          <Menu
+            mode="inline"
+            selectedKeys={activeGroup ? [toTabKey(activeGroup.path)] : []}
+            items={groupMenuItems}
+            onClick={({ key }) => openGroup(String(key))}
+          />
+        </nav>
+      )}
+      {showSidebar && (
       <Sider
         width={nebulaTokens.siderWidth}
         collapsedWidth={nebulaTokens.siderCollapsedWidth}
@@ -819,17 +928,29 @@ export function NebulaLayout({
             mode="inline"
             selectedKeys={selectedMenuPath ? [toTabKey(selectedMenuPath)] : []}
             defaultOpenKeys={openMenuKeys}
-            items={toMenuItems(menuItems, t)}
+            items={toMenuItems(sidebarItems, t)}
             onClick={({ key }) => openMenuKey(String(key))}
             className={styles.menu}
           />
         </div>
       </Sider>
+      )}
       <Layout className={styles.workspace}>
         <Header
           className={cx(styles.header, compactHeader && styles.compactHeader)}
         >
-          <Breadcrumb aria-label={t('layout.breadcrumbAriaLabel')} items={breadcrumbItems} />
+          <div className={styles.mobileHeader}>
+            {mobileNavigation && (
+              <Button
+                type="text"
+                icon={createSidebarCollapseIcon(!mobileMenuOpen, styles.collapseIcon)}
+                aria-label={t(mobileMenuOpen ? 'layout.sidebarCollapse' : 'layout.sidebarExpand')}
+                aria-expanded={mobileMenuOpen}
+                onClick={() => setMobileMenuOpen((open) => !open)}
+              />
+            )}
+            <Breadcrumb aria-label={t('layout.breadcrumbAriaLabel')} items={breadcrumbItems} />
+          </div>
           {rightContent ?? (
             <div className={cx(styles.headerActions, compactHeader && styles.compactHeaderActions)}>
               <NotificationBell onOpenInboxTab={(path) => addRouteTabWithLabel(path, t('layout.notificationInbox'))} />
@@ -896,6 +1017,7 @@ export function NebulaLayout({
             </div>
           </RouteTabTitleProvider>
         </Content>
+      </Layout>
       </Layout>
     </Layout>
   );

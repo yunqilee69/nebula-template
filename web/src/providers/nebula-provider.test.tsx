@@ -179,6 +179,7 @@ describe('NebulaProvider theme styling', () => {
   });
 
   it('exposes the current theme mode and token aliases for Tailwind and CSS Modules', async () => {
+    localStorage.removeItem('nebula-theme');
     render(
       <NebulaProvider
         defaultThemeMode="dark"
