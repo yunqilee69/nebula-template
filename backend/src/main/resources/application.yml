@@ -1,7 +1,7 @@
 server:
   port: 8080
   tomcat:
-    # 长文件名场景：默认 512B 容易触发上传失败
+    # 长文件名场景：默认 512B 容易触发上传失败。
     max-part-header-size: 10KB
 
 spring:
@@ -14,75 +14,314 @@ spring:
       # 否则超限请求会在进入业务校验前被容器以 413 拒绝。
       # nebula-storage 启动时会自检该约束，不满足直接启动失败。
       max-file-size: 110MB
+      # 单次 multipart 请求总大小，应大于单文件上限以容纳表单其他字段。
       max-request-size: 120MB
   autoconfigure:
     exclude:
+      # Quartz 使用 Nebula 自己的调度装配，避免 Spring Boot 再创建默认实例。
       - org.springframework.boot.autoconfigure.quartz.QuartzAutoConfiguration
   datasource:
     driver-class-name: org.postgresql.Driver
-    # 默认值与 backend/docker-compose.yml 对齐，零配置即可本地启动；
-    # 环境差异（生产凭据、微信 secret 等）通过 application-local.yml 覆盖（已 gitignore）
-    url: ${NEBULA_APP_DATASOURCE_URL:jdbc:postgresql://localhost:5432/nebula}
-    username: ${NEBULA_APP_DATASOURCE_USERNAME:nebula}
-    password: ${NEBULA_APP_DATASOURCE_PASSWORD:nebula}
+    # PostgreSQL 应用库连接。以下值须按部署环境调整；不要将生产凭据提交到仓库。
+    url: jdbc:postgresql://10.0.0.1:5432/nebula
+    username: root
+    password: 123456
     type: com.alibaba.druid.pool.DruidDataSource
     druid:
+      # Druid 连接池容量：max-active 为并发连接上限，initial-size/min-idle 控制预热和保底连接。
       initial-size: 5
       min-idle: 5
       max-active: 20
+      # 借出时校验连接；空闲连接也按驱动验证语句检查。
       test-on-borrow: true
       test-while-idle: true
       validation-query: SELECT 1
+      stat-view-servlet:
+        # 控制台地址为 http://<host>:8080/druid/。
+        enabled: true
+        url-pattern: /druid/*
+        # Druid 控制台使用独立登录，不走 Nebula JWT；生产环境必须更换此模板演示口令。
+        login-username: nebula-admin
+        login-password: change-this-druid-password
+        reset-enable: false
   data:
     redis:
-      host: ${NEBULA_APP_REDIS_HOST:localhost}
-      port: ${NEBULA_APP_REDIS_PORT:6379}
-      username: ${NEBULA_APP_REDIS_USERNAME:}
-      password: ${NEBULA_APP_REDIS_PASSWORD:}
-      database: ${NEBULA_APP_REDIS_DATABASE:0}
+      # Redis 缓存与会话存储连接。以下值须按部署环境调整；不要将生产凭据提交到仓库。
+      host: 10.0.0.1
+      port: 6379
+      username: default
+      password: 123456
+      database: 0
 
 nebula:
+  # local/remote 选择已安装依赖提供的模块实现；切换为 remote 还需要安装对应 remote 模块。
   tenant:
-    # 单租户模式的所有数据归属该租户；必须与初始化脚本中的默认租户行一致。
-    enabled: ${NEBULA_TENANT_ENABLED:false}
-    default-tenant-id: ${NEBULA_TENANT_DEFAULT_TENANT_ID:0194f3c8b6b77c0d91a7d9af9c7d0100}
+    # 多租户隔离总开关；关闭时所有数据使用 default-tenant-id 指定的单一租户。
+    enabled: false
+    # 开启后，无法识别或归属租户的数据访问会被拒绝，而非静默放行。
+    strict: true
+    # 请求头名称，网关/客户端传递租户标识时使用。
+    header: X-Tenant-Id
+    code-header: X-Tenant-Code
+    # 单租户默认归属；必须与初始化 SQL 中的默认租户记录一致。
+    default-tenant-id: 0194f3c8b6b77c0d91a7d9af9c7d0100
+    base-domains: []
+    entry-url-template:
+    entry-scheme: https
+    entry-port:
+    reserved-subdomains:
+      - www
+      - admin
+      - auth
+      - login
+      - static
+      - docs
+      - status
+      - api
+      - gateway
+    ignore-tables: []
+    tenant-tables: []
+    ignore-caches:
+      - authSessionCache
+      - bindingTicketCache
+      - oauth2LoginStateCache
+      - oauth2BindStateCache
+      - loginFailCountCache
+      - loginLockCache
+      - phoneVerificationCodeCache
+      - emailVerificationCodeCache
+      - phoneSendTimestampCache
+      - emailSendTimestampCache
+      - forgotPasswordCodeCache
+      - forgotPasswordSendTimestampCache
+      - forgotPasswordChangeTokenCache
+      - tenantByDomainCache
+      - personBindCodeCache
+      - personBindCodeSendTimestampCache
+    email:
+      # 控制平面邮件。未配置 SMTP 时保持 none，避免启动后误发邮件。
+      provider: none
+      smtp-host: smtp.example.com
+      smtp-port: 587
+      security: STARTTLS
+      username: nebula@example.com
+      password: ""
   architecture:
+    # local 表示模块在本进程运行；remote 需要安装对应远程模块并配置服务地址。
     mode: local
   crypto:
-    # 加密能力默认开启：模板内置一把开发密钥，克隆工程后无需额外配置即可写入加密参数。
-    # ⚠️ 这把密钥随模板仓库公开，只能用于本地开发 / 联调；生产必须通过环境变量
-    #    NEBULA_CRYPTO_KEY_1 覆盖，或改到 application-local.yml（已 gitignore）。
+    # 加密能力默认开启：模板内置一把仅供本地开发的公开密钥。
+    # 此模板禁用变量占位符，NEBULA_CRYPTO_KEY_1 不会自动覆盖此值；生产部署必须通过
+    # 部署专属 Spring 配置覆盖 nebula.crypto.keys，不要继续使用此密钥。
     # 轮换密钥时保留旧 key 条目用于解密历史密文，再把 active-key-id 指向新 key。
     algorithm: aes-gcm
     active-key-id: "1"
     keys:
       - id: "1"
-        secret: "${NEBULA_CRYPTO_KEY_1:GHofrULf2Yhnt33ILyysC0iBJn9LORFtcxjlJIktTHk=}"
+        secret: "GHofrULf2Yhnt33ILyysC0iBJn9LORFtcxjlJIktTHk="
   web:
-    result-advice-enable: true
-    # 跨域配置：默认关闭。浏览器端跨域访问（H5 / 移动端 WebView / 独立前端域名）时按需开启：
-    # cors:
-    #   allowed-origins:
-    #     - http://localhost:8081
-    #     - https://*.your-domain.com
-    #   allow-credentials: true
+    # 统一 API 响应包装开关；request-body-cache-limit 单位为字节。
+    enable-result-advice: true
+    request-body-cache-limit: 1048576
+    default-locale: zh-CN
+    trusted-proxy-cidrs: []
+    message-basenames: []
+    i18n:
+      allow-override: true
+    # 跨域配置：默认关闭。需要跨域时填写 allowed-origins。
+    cors:
+      allowed-origins: []
+      allowed-methods: [GET, POST, PUT, DELETE, PATCH, OPTIONS]
+      allowed-headers: [Authorization, Content-Type, Accept, Accept-Language, Origin, X-Requested-With, X-Client-Type, X-OAuth2-Poll-Token]
+      exposed-headers: [Content-Disposition]
+      allow-credentials: true
+      max-age: 3600
   cache:
+    # 全局缓存后端及默认 TTL（秒）。
     type: redis
     default-ttl: 300
+  threadpool:
+    # 业务异步任务线程池；virtual-enabled 开启时优先使用虚拟线程执行任务。
+    virtual-enabled: true
+    thread-name-prefix: nebula-async-
+    shutdown-await-seconds: 30
+    core-pool-size: 8
+    max-pool-size: 32
+    queue-capacity: 1000
   scheduler:
+    # 当前使用本地调度及 Quartz 引擎；切换引擎需确保对应依赖已安装。
     mode: local
     engine: quartz
     definition-sync:
       enabled: true
       startup-failure-policy: DEGRADED
-  auth:
+      # 当前 backend 仅安装 Quartz；下面 xxl 配置保留为未启用示例。
+      xxl:
+        # XXL-JOB 插件未安装，保持关闭；以下字段仅供安装插件后配置。
+        enabled: false
+      admin-addresses: http://localhost:8080/xxl-job-admin
+      appname: nebula-scheduler
+      job-group-mapping: {}
+      job-author: nebula-scheduler
+      alarm-email:
+      executor-route-strategy: FIRST
+      executor-block-strategy: SERIAL_EXECUTION
+      misfire-strategy: DO_NOTHING
+      address:
+      ip:
+      port:
+      access-token:
+      log-path: ./logs/xxl-job
+      log-retention-days: 30
+      dispatcher-handler-name: nebulaSchedulerDispatcher
+    remote:
+      service-name: nebula-scheduler-service
+      service-url: http://localhost:9906
+  audit:
+    # 审计事件在本地持久化；remote 模式需安装审计远程模块。
     mode: local
+    mask-fields: [password, pwd, token, accessToken, refreshToken, secret, secretKey, idCard, phone, mobile, email, receiver, loginAccount]
+    retention:
+      clean-enabled: true
+    local:
+      persist-success-only: false
+      event-enabled: true
+    remote:
+      service-name: nebula-audit-service
+      service-url: http://localhost:9908
+      connect-timeout-ms: 2000
+      read-timeout-ms: 3000
+      fail-open: true
+  notify:
+    # 通知在本地执行；推送另由 push.enabled 单独控制。
+    mode: local
+    # 通知配置缓存存活时间（秒）。
+    cache-ttl-seconds: 300
+    realtime:
+      max-connections-per-user: 8
+    remote:
+      service-name: nebula-notify-service
+      service-url: http://localhost:9903
+    push:
+      enabled: false
+      max-devices-per-user: 10
+      apns:
+        # 推送禁用。启用 APNs 时从部署配置提供凭据和真实 App topic。
+        key-id: ""
+        team-id: ""
+        private-key: ""
+        topic: ""
+        production: false
+        endpoint: ""
+  channel:
+    feishu:
+      # 调度基础设施默认不开启；企业凭据由对应 channel integration 配置提供。
+      scheduling:
+        enabled: false
+      outbox-poll-ms: 1000
+      inbound-recovery-poll-ms: 5000
+      # 需要启用飞书 Stream 时，在此增加 credential ref；敏感值只应来自部署专属配置。
+      # credentials:
+      #   primary:
+      #     app-id: ""
+      #     app-secret: ""
+      #     tenant-key: ""
+      #     verification-token: ""
+      #     encrypt-key: ""
+      #     domain: ""
+      credentials: {}
+  event:
+    # 本地事件实现；RocketMQ 远程发布需要安装插件并配置 broker。
+    mode: local
+    local:
+      publish-after-commit: true
+      async-enabled: false
+      failure-policy: CONTINUE_ON_ERROR
+    remote:
+      relay-enabled: true
+      batch-size: 100
+      retry-max-count: 3
+      retry-interval-seconds: 60
+      lease-seconds: 60
+      scan-fixed-delay-ms: 5000
+    consumer:
+      dedup-enabled: true
+      default-idempotent: true
+    rocketmq:
+      # 只有安装 RocketMQ event 插件并配置真实 broker 后才启用。
+      enabled: false
+      topic: nebula-events
+      consumer-group: nebula-event-consumer
+  param:
+    cache-ttl-seconds: 300
+    remote:
+      service-name: nebula-param-service
+      service-url: http://localhost:9902
+  dict:
+    cache-ttl-seconds: 300
+    remote:
+      service-name: nebula-dict-service
+      service-url: http://localhost:9901
+  frontend:
+    remote:
+      service-name: nebula-frontend-service
+      service-url: http://localhost:9907
+    i18n:
+      cache-ttl-seconds: 600
+  internal-auth:
+    # 共享 HMAC 密钥未设置时内部签名功能 fail-closed；部署时通过不入库的配置注入。
+    secret: ""
+    # 内部请求签名允许的时间偏差窗口（秒）。
+    clock-skew-seconds: 300
+  cloud:
+    user-context:
+      # Feign 服务间调用透传的用户/租户上下文头。
+      user-id-header-name: X-User-Id
+      username-header-name: X-Username
+      tenant-id-header-name: X-Tenant-Id
+      tenant-code-header-name: X-Tenant-Code
+      propagate-tenant: true
+      propagate-enabled: true
+      restore-enabled: false
+    feign:
+      connect-timeout: 5000
+      read-timeout: 10000
+      retry-enabled: true
+      retry-period: 3
+      retry-interval: 1000
+  auth:
+    # 本地认证实现；此列表追加到框架固定公开接口白名单，支持 Ant 路径模式。
+    mode: local
+    # Druid 监控 Servlet 使用自身账号密码认证，排除 Nebula JWT 鉴权。
+    excluded-paths:
+      - /druid/**
+    internal-paths:
+      - /api/auth/internal/**
+    menu:
+      cache-ttl-seconds: 60
+    online-user:
+      cache-ttl-seconds: 15
+    token:
+      # Access / refresh token 有效期（秒）。
+      access-token-expire: 7200
+      refresh-token-expire: 604800
+      header: Authorization
+    password:
+      salt-length: 8
+    remote:
+      service-name: nebula-auth-service
+      service-url: http://localhost:9900
     oauth2:
+      # GitHub 配置未启用，保留完整字段便于人工填写；启用前请填写真实凭据。
       providers:
         github:
           enabled: false
-          client-id:
-          client-secret:
+          client-id: ""
+          client-secret: ""
+          authorize-url: https://github.com/login/oauth/authorize
+          token-url: https://github.com/login/oauth/access_token
+          user-url: https://api.github.com/user
+          emails-url: https://api.github.com/user/emails
           scope: read:user user:email
           redirect-uri: http://localhost:8080/api/auth/github/callback
           frontend-callback-uri: http://localhost:5173/login/github-callback
@@ -90,64 +329,134 @@ nebula:
           # 运行时以系统参数 login.oauth2.provider.wechat.enabled 为准，此处仅承载凭据与接口地址
           enabled: false
           mini:
-            app-id:
-            app-secret:
+            app-id: ""
+            app-secret: ""
+            js-code2-session-url: https://api.weixin.qq.com/sns/jscode2session
+            access-token-url: https://api.weixin.qq.com/cgi-bin/token
+            phone-number-url: https://api.weixin.qq.com/wxa/business/getuserphonenumber
           web:
-            app-id:
-            app-secret:
-            redirect-uri:
+            app-id: ""
+            app-secret: ""
+            authorize-url: https://open.weixin.qq.com/connect/qrconnect
+            access-token-url: https://api.weixin.qq.com/sns/oauth2/access_token
+            redirect-uri: http://localhost:8080/api/auth/wechat/web/callback
+            scope: snsapi_login
             frontend-callback-uri: /login/wechat-callback
+          access-token-safety-margin-seconds: 300
       bind:
         frontend-callback-uri: http://localhost:5173/profile/bind-callback
-    security:
-      jwt:
-        # 本地开发默认值；生产环境必须在 application-local.yml 中覆盖（至少 32 字节随机串）
-        secret: ${NEBULA_AUTH_JWT_SECRET:nebula-template-dev-jwt-secret-change-me-0123456789abcdef}
-        expire-hours: 24
-        refresh-expire-hours: 168
-      captcha:
-        enabled: false
-      rate-limit:
-        enabled: false
+      login-state:
+        multi-instance: false
+    client-scope:
+      # 开启后校验 OAuth client scope；dry-run 只记录结果，不阻断请求。
+      enabled: true
+      dry-run: false
+      default-scope: INTERNAL
+      scopes: {}
+    permission:
+      enforce-enabled: false
+      strict-registry: false
     code:
       # 手机/邮箱验证码发送器：框架只提供 VerificationCodeSender 扩展点，
       # 业务工程实现该接口并注册为 Bean 即可对接短信/邮件网关。
       # 未注册发送器时发送验证码会失败；本地联调可临时开启此项，把验证码打到日志（生产禁用）。
+      sms-provider:
       log-enabled: false
   storage:
+    # 存储元数据和内容使用本地实现；正式内容后端由 content.type 选择。
     mode: local
-    # 临时区：上传过程中的文件与分片，落各操作系统临时目录下的 nebula 子目录
-    temp-dir: ${java.io.tmpdir}/nebula
-    # 正式区：绑定成功后文件内容写入 storage_content 表
+    # 临时区：上传过程中的文件与分片。路径相对应用工作目录。
+    temp-dir: build/nebula-storage/temp
+    # 创建阶段临时内容清理周期（毫秒）。
+    content-cleanup-delay-ms: 30000
+    # 正式区：绑定成功后文件内容写入文件系统。默认 filesystem，便于模板开箱即用。
     # type 取值须是已安装的后端：filesystem / db / minio / aliyun-oss / tencent-cos。
     # 对象存储后端由 nebula-app-starter 里的独立模块提供，只有被选中的那个会建立外部连接；
     # 填了未安装的类型会启动失败并列出已安装类型。
     content:
-      type: db
-      # 以下对象存储段默认留空，按选中的 type 填对应的一组即可（凭据只应来自环境变量）
+      type: filesystem
+      filesystem:
+        base-dir: build/nebula-storage/files
+      # 以下对象存储段当前未启用，保留完整字段供人工切换后填写。
       aliyun-oss:
         # 地域由 SDK 从 endpoint 推导，不需要单填 region
-        endpoint: ${NEBULA_STORAGE_ALIYUN_OSS_ENDPOINT:}
-        access-key: ${NEBULA_STORAGE_ALIYUN_OSS_ACCESS_KEY:}
-        secret-key: ${NEBULA_STORAGE_ALIYUN_OSS_SECRET_KEY:}
-        bucket: ${NEBULA_STORAGE_ALIYUN_OSS_BUCKET:}
+        endpoint: https://oss-cn-hangzhou.aliyuncs.com
+        access-key: ""
+        secret-key: ""
+        bucket: nebula-storage
+        create-bucket-if-missing: false
       tencent-cos:
         # bucket 必须是 <桶名>-<APPID> 形式
-        region: ${NEBULA_STORAGE_TENCENT_COS_REGION:}
-        access-key: ${NEBULA_STORAGE_TENCENT_COS_ACCESS_KEY:}
-        secret-key: ${NEBULA_STORAGE_TENCENT_COS_SECRET_KEY:}
-        bucket: ${NEBULA_STORAGE_TENCENT_COS_BUCKET:}
-        # 自定义服务地址：留空按 region 推导官方域名；非空时正式区读写与直链都走它（固定 https）
+        region: ap-guangzhou
+        access-key: ""
+        secret-key: ""
+        bucket: nebula-storage-0000000000
+        create-bucket-if-missing: false
+        # 自定义服务地址可留空并按 region 推导官方域名；填写后读写与直链都走该地址（固定 https）。
         # 可写裸域名或 https:// 域名；该域名必须与该桶一一绑定，生产建议把 create-bucket-if-missing 设为 false 并预建桶
-        endpoint: ${NEBULA_STORAGE_TENCENT_COS_ENDPOINT:}
+        endpoint: ""
       minio:
-        endpoint: ${NEBULA_STORAGE_MINIO_ENDPOINT:}
-        access-key: ${NEBULA_STORAGE_MINIO_ACCESS_KEY:}
-        secret-key: ${NEBULA_STORAGE_MINIO_SECRET_KEY:}
-        bucket: ${NEBULA_STORAGE_MINIO_BUCKET:}
+        endpoint: http://localhost:9000
+        access-key: ""
+        secret-key: ""
+        bucket: nebula-storage
+        create-bucket-if-missing: false
+    signed-download:
+      # 分享签名下载默认关闭；启用前须设置独立签名密钥。
+      enabled: false
+      secret: ""
+      # 分享链接的默认及最大有效时间（秒）；下载次数上限留空表示不限制。
+      default-expire-seconds: 300
+      max-expire-seconds: 1800
+      default-max-download-count:
+      max-download-count-limit:
+      count-cache-ttl-seconds: 300
+    remote:
+      service-name: nebula-storage-service
+      service-url: http://localhost:9905
+    download:
+      # 文件下载默认由应用代理，避免把对象存储地址暴露给客户端。
+      mode: proxy
+      # 预览缓存和下载地址缓存 TTL（秒）。
+      preview-max-age-seconds: 300
+      location-max-age-seconds: 60
+      direct:
+        expire-seconds: 300
+      cdn:
+        # proxy 模式下闲置；切换 cdn 模式时再填写真实厂商、域名与密钥。
+        provider: ""
+        base-url: ""
+        auth-mode: url-sign
+        expire-seconds: 300
+        secret: ""
+  mybatis:
+    # MyBatis 分页及单页查询上限，防止无界查询拖垮数据库。
+    enable-pagination: true
+    db-type: POSTGRE_SQL
+    pagination:
+      overflow: false
+      max-limit: 500
+  template:
+    # 模板文件位置、编码与启动校验；validate-on-startup 可提前发现模板错误。
+    locations:
+      - classpath:/templates/
+    text-suffix: .txt
+    html-suffix: .html
+    encoding: UTF-8
+    cacheable: true
+    validate-on-startup: true
+    app-name: Nebula
+  person:
+    # 绑定票据时效（秒）以及用户名、密码长度边界（字符数）。
+    binding-ticket-ttl-seconds: 600
+    username-min-length: 3
+    username-max-length: 32
+    password-min-length: 8
+    password-max-length: 20
 
 org:
   quartz:
+    # Quartz JDBC JobStore 参数；表需由对应数据库初始化脚本预建。
     scheduler:
       instanceName: nebula-template-quartz
       instanceId: AUTO
@@ -180,7 +489,9 @@ management:
   endpoints:
     web:
       exposure:
+        # 只暴露健康与基本信息端点；不要无保护开放 env、beans 等管理端点。
         include: health,info
   endpoint:
     health:
+      # 健康详情可能包含基础设施状态，仅应暴露在可信运维网络。
       show-details: always

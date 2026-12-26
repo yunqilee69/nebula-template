@@ -773,7 +773,7 @@ public class AuthProperties {
 
 > **加解密密钥的来源不做强制**：`nebula.crypto.keys[].secret` 直接写值即可用——框架不校验来源、不要求 `${ENV:}` 占位符，`keys`/`active-key-id` 的合法性校验与密钥来源无关。推荐环境变量注入只是因为它更省心：密钥写进随仓库分发的配置会随镜像层、备份与 Git 历史一起扩散。
 >
-> **模板开发默认密钥是显式例外**：模板 `backend/src/main/resources/application.yml` 内置的 `nebula.crypto` 开发密钥只为克隆后开箱可用；它随仓库公开，生产必须用 `NEBULA_CRYPTO_KEY_1` 覆盖。
+> **模板开发默认密钥是显式例外**：模板 `backend/src/main/resources/application.yml` 内置的 `nebula.crypto` 开发密钥只为克隆后开箱可用；该文件使用字面量配置，`NEBULA_CRYPTO_KEY_1` 不会自动覆盖它。生产部署必须通过部署专属 Spring 配置整体覆盖 `nebula.crypto.keys`，不可继续使用模板密钥。
 
 ---
 
