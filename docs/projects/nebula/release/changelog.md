@@ -11,6 +11,8 @@ format: md
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-27
+
 ### Changed
 
 - **固定缓存 TTL 集中配置**。字典、系统参数、通知、认证查询、签名下载计数与国际化覆写缓存统一使用 `nebula.cache.caches.<cacheName>.ttl-seconds`，原模块级固定 TTL 配置迁移到对应缓存名。模板与独立服务示例保留各缓存现有默认值，国际化覆写缓存使用 `frontendI18nOverrideCache`，默认 600 秒。

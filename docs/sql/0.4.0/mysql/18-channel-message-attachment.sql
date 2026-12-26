@@ -1,0 +1,25 @@
+-- Tenant-scoped channel message-to-Storage file relationship; Storage source binding is not a substitute.
+CREATE TABLE IF NOT EXISTS sys_channel_message_attachment (
+    id CHAR(32) NOT NULL,
+    tenant_id CHAR(32) NOT NULL CHECK (tenant_id <> ''),
+    message_id CHAR(32) NOT NULL,
+    file_id CHAR(32) NOT NULL,
+    direction VARCHAR(16) NOT NULL,
+    kind VARCHAR(32) NOT NULL,
+    role VARCHAR(64),
+    ordinal INT NOT NULL CHECK (ordinal >= 0),
+    file_name_snapshot VARCHAR(512),
+    mime_type_snapshot VARCHAR(255),
+    file_size_snapshot BIGINT NOT NULL,
+    file_extension_snapshot VARCHAR(64),
+    provider_media_reference VARCHAR(255),
+    transfer_status VARCHAR(32) NOT NULL,
+    metadata_json TEXT,
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_channel_attachment_message_ordinal (tenant_id, message_id, ordinal),
+    UNIQUE KEY uk_channel_attachment_message_file (tenant_id, message_id, file_id),
+    KEY idx_channel_attachment_tenant_file (tenant_id, file_id),
+    KEY idx_channel_attachment_message (tenant_id, message_id, ordinal)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='渠道消息附件关系';
