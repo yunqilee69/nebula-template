@@ -1,6 +1,6 @@
 # NEBULA SaaS 公共能力重构：总体设计与改造说明
 
-> 状态：**已实施**（2026-07，分支 `feat/saas-platform-refactor`）。本文保留为设计记录；与代码不一致时以代码为准。
+> 状态：**已实施**（2026-07，分支 `feat/saas-platform-refactor`）。本文保留为设计记录；与代码不一致时以代码为准。2026-12 起普通上传统一经服务端中转，旧直传字段由未发布迁移删除；配额管理与 GET 下载直链保留。下文未逐项改写的直传、配额预留与 quarantine 方案均为早期设计记录，不代表当前实现。
 > 范围：业务字典、系统参数、定时任务、附件存储、第三方登录（含后续租户自配微信小程序），以及 `web/`、`control/`、`mobile/` 三端配合。
 > 前置结论来自：`docs/plan/saas-common-capabilities-research.md`（现状体检）、`docs/plan/saas-refactor-options.md`（业界方案）、`docs/plan/oauth2-identity-tenant-resolution.md`（身份与租户识别）。
 > 已确认的约束：单体默认内嵌 `-local`；缓存默认 Redis；**代码是真源**（文档跟随代码）；保留默认租户概念。
@@ -13,7 +13,7 @@
 2. **默认租户保留，并且它就是单租户模式下的全部世界。** 单租户不是另一套数据模型，而是 `nebula.tenant.enabled=false` 时 `TenantIdResolver` 恒定解析到 `default-tenant-id`。因此**单 → 多切换不需要迁移业务数据**，只需补齐域名、状态、权限。
 3. **`__system__` 直接删除，不保留过渡期。** 模板只来自代码内置模板与 `auth_tenant_template`，平台数据只存在于 `tenant_id='0'`；字典、参数、通知模板同批切成平台行 + 租户覆盖，避免"模板租户 / 平台行"两套系统级语义长期并存。
 4. **定时任务加独立表，不复用 `sys_param`。** 任务参数是「带 JSON Schema 的文档」，有版本、有级联、有独立权限；塞进通用 KV 参数表会同时污染两边。
-5. **存储直传只对对象存储开放。** `filesystem`/`db` 永远走中转；对象存储采用"quarantine + 短时凭证 + 配额预留 + HEAD 复核 + 生命周期"五件套，防爆破的经济学才成立。
+5. **存储上传由服务端中转。** 普通文件写入临时区，业务保存时由后端绑定并转入正式区；对象存储仍可提供 GET 下载直链。
 6. **第三方登录必须先定租户，再走 OAuth。** Web 靠子域名，移动端靠租户码/深链，小程序靠 `appId` 反查；`openid/unionid` 只回答"这个人是谁"，永远不回答"进哪个企业"。
 7. **开户模板要独立设计。** 不能继续"复制 `__system__` 这个租户"，而要"版本化模板 + 步骤表 + 状态机"；核心规则是**身份与授权复制、配置与目录引用**。
 8. **控制平面必须补齐平台配置页面。** 平台行不能只有数据没有入口：字典/参数/任务/存储/登录/通知/模板/审计八类各有一页，加上租户详情的"开通步骤/配置覆盖"两个页签，闭环才成立。
@@ -26,7 +26,7 @@
 ### 1.1 两个特殊标识：平台层（`'0'`）与默认租户（`__system__` 直接删除）
 
 | 标识 | 值 | 语义 | 能否登录 | 有域名 | 数据范围 |
-|---|---|---|---|---|---|
+|---|---|---|---|---|
 | 平台层 | `tenant_id = '0'`（常量 `TenantScopes.PLATFORM`） | 平台默认配置行的归属者 | 否 | 否 | 只存配置类数据 |
 | 默认租户 | `nebula.tenant.default-tenant-id`（现为 `0194f3c8…0100`） | 第一个**普通**租户 | 是 | 是（多租户下必配） | 完整业务数据 |
 
@@ -791,13 +791,13 @@ Quartz Trigger（平台级，JobKey = "0:jobCode"）
 
 ### 5.1 后端能力矩阵
 
-| 后端 | 服务端中转 | 预签名直传上传 | 预签名下载 | 分片 | 说明 |
+| 后端 | 服务端中转上传 | 预签名下载 | 分片 | 说明 |
 |---|---|---|---|---|---|
-| `filesystem` | ✅ | ❌ | ❌ | 自研 | 文件在应用磁盘，客户端不可达 |
-| `db` | ✅ | ❌ | ❌ | 自研 | 内容在 `storage_content`，只能服务端读 |
-| `minio` | ✅ | ✅ | ✅ | 厂商 multipart | S3 兼容 |
-| `aliyun-oss` | ✅ | ✅（PostObject + policy） | ✅ | 厂商 multipart | `content-length-range` 服务端强制 |
-| `tencent-cos` | ✅ | ✅（POST Object + policy） | ✅ | 厂商 multipart | 需 `cos:PostObject` 权限 |
+| `filesystem` | ✅ | ❌ | 服务端自研 | 文件在应用磁盘，客户端不可达 |
+| `db` | ✅ | ❌ | 服务端自研 | 内容在 `storage_content`，只能服务端读 |
+| `minio` | ✅ | ✅ | 服务端自研 | S3 兼容下载直链 |
+| `aliyun-oss` | ✅ | ✅ | 服务端自研 | 下载直链使用厂商预签名能力 |
+| `tencent-cos` | ✅ | ✅ | 服务端自研 | 下载直链使用厂商预签名能力 |
 
 ### 5.2 SPI 扩展
 
@@ -810,49 +810,32 @@ public interface StorageBinaryStore {
     void delete(String key);
     boolean supportsDirectAccess();
     Optional<StorageDirectUrl> presignGet(String key, String downloadFilename, String contentType);
-
-    // 新增：直传能力
-    default boolean supportsDirectUpload() { return false; }
-    default Optional<StorageUploadTicket> presignPut(
-            String key, String contentType, long maxBytes, Duration ttl) {
-        return Optional.empty();
-    }
-    // 新增：厂商 multipart（可选）
-    default Optional<String> initMultipart(String key, String contentType) { return Optional.empty(); }
-    default Optional<StoragePartTicket> presignPart(String uploadId, String key, int partNumber, Duration ttl) { return Optional.empty(); }
-    default void completeMultipart(String uploadId, String key, List<StoragePartETag> parts) { }
 }
 ```
 
-`filesystem`/`db` 不实现新方法，默认返回"不支持"，调用方自动降级为中转。
+所有后端的上传均由服务端中转；对象存储后端仅可额外提供 GET 下载直链。
 
-### 5.3 直传链路
+### 5.3 服务端上传链路
 
 ```text
-1. POST /api/storage/upload-tasks        （带 uploadMode=DIRECT, fileName, fileSize, chunkSize, chunkCount, contentType, sourceEntity）
-   → 鉴权 + 扩展名/大小校验 + 配额预留 + 生成 key = t/{tenantId}/quarantine/{taskId}/{uuid}.{ext}
-   → 返回 { taskId, uploadUrl, method, headers, expireAt }
-2. 浏览器直传对象存储（PUT 或 POST policy）
-3. POST /api/storage/upload-tasks/{taskId}/complete
-   → HEAD Object 校验存在/大小/Content-Type
-   → 魔数校验 → 病毒扫描（异步或同步）
-   → 服务端 copy 到正式区 → 写 storage_file → 绑定业务
-   → 释放预留、计入已用
-4. 定时清理：过期 quarantine 对象 + 未完成任务 + 释放预留
+1. POST /api/storage/upload 或创建分片任务
+   → 鉴权 + 扩展名/大小校验 + 将内容写入服务端临时区
+2. 分片场景逐片上传并合并；整文件场景一次完成临时上传
+3. 业务保存时绑定上传任务
+   → 服务端转入正式区 → 写 storage_file → 绑定业务
+4. 定时清理：过期未完成任务及其临时内容
 ```
 
-**防爆破的六道闸：**
+**服务端上传的安全闸：**
 
 | 闸 | 实现 |
 |---|---|
-| 签发限流 | 每用户 / 每租户 QPS + 每日任务数上限（`storage.upload.daily-task-limit`） |
-| 配额预留 | 创建任务即 `reserved += size`，超限拒绝 |
-| 大小强制 | POST policy `content-length-range`（OSS/COS/S3 均服务端强制） |
-| 短 TTL | 5–15 分钟，过期凭证不可用 |
-| quarantine + 生命周期 | 未转正对象 24h 自动删除 |
-| HEAD 复核 | 完成时以服务端 HEAD 结果为准，不信前端申报 |
+| 鉴权限流 | 每用户 / 每租户 QPS 与请求大小受服务端策略约束 |
+| 大小强制 | 服务端校验文件大小上限与分片策略 |
+| 临时区隔离 | 未绑定任务只写入临时区，定时清理未完成任务 |
+| 正式绑定 | 业务保存事务内转入正式区并写入 `storage_file` |
 
-> "直传会不会被刷爆"的答案是：**能刷的只有 quarantine 前缀下、有限大小、24h 后自动删除的对象，且要先过限流与配额**。反过来，中转模式下攻击者直接打满应用带宽与线程，更容易被打死。
+> 上传请求统一经过服务端鉴权、大小校验与临时区清理策略；对象存储下载直链仍按下载策略单独控制。
 
 ### 5.4 配额（只做租户级）
 
@@ -900,16 +883,16 @@ WHERE tenant_id = #{tenantId};
 
 | 接口 | 说明 |
 |---|---|
-| `POST /api/storage/upload-tasks` | 新增 `uploadMode` 字段（`SERVER_PROXY`/`DIRECT`），DIRECT 返回凭证；与已有 `task_mode`（simple/chunk）正交 |
-| `POST /api/storage/upload-tasks/{id}/complete` | 直传完成复核 |
+| `POST /api/storage/upload-tasks` | 创建服务端分片上传任务 |
+| `POST /api/storage/upload-tasks/{id}/complete` | 合并并完成服务端分片上传 |
 | `GET /api/storage/quota` | 当前租户配额与用量 |
 | `GET/PUT /api/platform/storage/quota/{tenantId}` | 控制平面设置配额 |
 
-**`web/`**：上传组件增加"直传/中转"自动选择（按后端能力与文件大小），显示进度与配额；存储设置页展示"当前后端是否支持直传"。
+**`web/`**：整文件与分片上传统一使用服务端中转，显示上传进度与配额；对象存储能力只影响 GET 下载直链。
 
 **`control/`**：新增「平台配置 → 存储」：平台默认后端、各租户配额、存储用量排行、后端能力矩阵。
 
-**`mobile/`（本期）**：`authenticated-image` 与上传逻辑继续走服务端中转；直传与断点续传留到后续版本（移动端接第三方登录/大文件时），接口契约先预留 `uploadMode`。
+**`mobile/`（本期）**：`authenticated-image` 与上传逻辑使用服务端中转；分片上传仍由服务端接收并合并。
 
 ### 5.6 安全补充
 
@@ -1101,7 +1084,7 @@ CREATE TABLE auth_external_identity (
 | `nebula-dict` | 合并算法、覆盖行、平台 API、**删除 `DictTenantDataProvisioner`** |
 | `nebula-param` | 平台行解析、历史表、AAD 迁移、平台 API、**删除 `ParamTenantDataProvisioner`** |
 | `nebula-scheduler` | 平台定义、`scheduler_job_param`、fanout、按租户 run、保留策略 |
-| `nebula-storage` | 直传 SPI、`storage_quota_usage`、配额校验、扫描钩子、endpoint 白名单 |
+| `nebula-storage` | 服务端中转上传、`storage_quota_usage`、配额校验、扫描钩子、endpoint 白名单 |
 | `nebula-auth` | 平台 provider 配置、统一 prepare/callback、身份命名空间、小程序多租户、**开户模板与步骤表、删除 `TenantResourceProvisioner` 与 `__system__`** |
 | `nebula-notify` | 删除 `NotifyTenantDataProvisioner`；类别/模板/字段/渠道变体切 `tenant_id='0'` 平台行 + 租户覆盖（**连带改造**，见 §1.7.12） |
 | `nebula-frontend` | `init` 可返回平台配置最近更新时间，供前端提示配置已更新（不作为缓存键） |
@@ -1206,7 +1189,7 @@ CREATE TABLE auth_external_identity (
 - 登录：租户码 + 账号密码（不做第三方登录）；
 - 切换租户：清空旧租户缓存；
 - 字典/参数：只读缓存（缓存随平台变更事件清理）；
-- 存储：先只做"服务端中转"上传（直传在对象存储后端上线后再接）；
+- 存储：整文件与分片上传均由服务端中转，业务保存时后端绑定并转入正式区；
 - 推送：按租户注册（已有 `tenant-push-coordinator`）。
 
 ---
@@ -1218,7 +1201,7 @@ CREATE TABLE auth_external_identity (
 | **P0 内核** | `TenantScopes.PLATFORM`、`PlatformConfigStore`、缓存清理与广播、审计扩展、`TenantTableRegistry` 登记 | 平台行可读写；租户上下文读不到平台行；平台改配置后全量缓存可清 |
 | **P1 字典 + 参数** | 合并算法、覆盖行、平台 API、前端页面、迁移脚本 | 平台改值后租户立即生效（TTL 内）；租户覆盖优先；恢复默认可用 |
 | **P2 定时任务** | `scheduler_job_param`、平台定义、fanout、每租户 run、保留策略 | 新增租户自动获得任务执行；单租户失败不影响其他；参数覆盖生效 |
-| **P3 存储** | 直传 SPI、配额、quarantine、扫描、控制平面配额页 | 大文件直传成功；超配额拒绝；过期对象自动清理 |
+| **P3 存储** | 服务端中转上传、配额、临时区清理、控制平面配额页 | 整文件/分片上传与业务绑定成功；超配额拒绝；过期临时任务清理 |
 | **P4 登录/身份** | 平台 provider 配置、统一 prepare/callback、命名空间、小程序多租户 | 平台默认登录可用；租户覆盖生效；微信 web+mini 同人可关联；跨租户不误归一 |
 | **P5 开户模板 + 删除 `__system__`** | `auth_tenant_template`、`auth_tenant_provision_step`、模板升级、控制平面模板页；导出模板后**物理删除 `__system__`** | 新租户按步骤表开通；失败可重试；模板升级只做加法；`__system__` 无残留行 |
 | **P6 清理** | 删除 `DictTenantDataProvisioner`/`ParamTenantDataProvisioner`/`NotifyTenantDataProvisioner`、**通知模板切平台行**、文档对齐、删死代码 | 文档与代码一致；无残留复制逻辑；通知发送走合并模板 |

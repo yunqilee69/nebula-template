@@ -69,16 +69,6 @@ export interface StorageSignedDownloadResp {
   url: string;
 }
 
-/** 对象存储直传凭证：拿到 URL 后由浏览器直接 PUT，再回调 complete 做 HEAD 复核。 */
-export interface DirectUploadTicket {
-  taskId: string;
-  url: string;
-  method?: string;
-  headers?: Record<string, string>;
-  expireAt?: string;
-  objectKey?: string;
-}
-
 /** 租户存储配额视图。 */
 export interface StorageQuotaView {
   /** 是否启用配额上限校验；false 时仍记录用量，但不做超限拦截。 */

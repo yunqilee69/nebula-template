@@ -11,6 +11,14 @@ format: md
 
 ## [Unreleased]
 
+### Changed
+
+- **存储上传统一改为服务端中转**：浏览器上传统一进入服务端临时区，业务保存后由后端绑定并转入正式区；删除 `storage_upload_task.upload_mode`、`object_key`、`expire_time`。已有数据库执行 `docs/sql/unreleased/{mysql,postgresql}/27-storage-remove-direct-upload-columns.sql` 前，须先盘点并清理 quarantine 前缀下的遗留对象；SQL 不会删除对象存储对象。
+
+### Breaking
+
+- **移除对象存储浏览器直传链路**：调用方需改用服务端临时区上传及后端绑定流程；旧直传字段和相关任务过期时间列将由升级脚本删除。
+
 ## [0.4.0] - 2026-12-27
 
 ### Changed
@@ -41,7 +49,7 @@ format: md
   - 新增 `TenantScopes.PLATFORM`、`PlatformConfigStore`、`PlatformConfigChangedEvent`、`PlatformConfigCacheEvictor`（`SCAN`+`UNLINK` 前缀清理）；删除 `TenantProperties.systemTenantId`、`TenantContext.runAsSystem/configureSystemTenantId/isSystemTenantId`、`TenantResolver` 的 `SYSTEM_TENANT_ID` 分支。
   - 字典/参数/任务参数/通知模板/登录 provider 统一"平台行 + 租户覆盖"；字典按 `platform_item_id` 合并、参数三级回退、任务 fanout 每租户一次、通知模板按 `platform_template_id` 合并。
   - `scheduler_job` 定义行收敛到 `tenant_id='0'`，新增 `scheduler_job_param`；Quartz `JobKey/TriggerKey` 从 `tenantId:jobCode` 改为 `0:jobCode`。
-  - 存储新增直传 SPI（`supportsDirectUpload`/`presignPut`/`stat`）、`storage_quota_usage`、租户配额 `auth_tenant.storage_limit_bytes`、quarantine + HEAD 复核 + 清理作业。
+  - 存储历史上新增对象存储直传 SPI（`supportsDirectUpload`/`presignPut`/`stat`）、`storage_quota_usage`、租户配额 `auth_tenant.storage_limit_bytes` 与 quarantine 清理作业；直传 SPI 和 quarantine 流程后续已移除，租户配额能力保留。
   - 参数密文 AAD 改为 `tenantId:paramKey`，**必须**执行 `param.encrypt.scope-migrate` 作业一次性重加密；不保留旧 AAD 双读。
   - 删除 `TenantResourceProvisioner`、`DictTenantDataProvisioner`、`ParamTenantDataProvisioner`、`NotifyTenantDataProvisioner` 与 `TenantDataProvisioner` SPI；新开户走 `TenantProvisioningService` 的 12 步步骤表与状态机。
   - 数据迁移：`docs/sql/unreleased/{mysql,postgresql}/14~15` 为一次性破坏式脚本（含 `__system__` 物理删除），`99-verify-saas-platform.sql` 为迁移后校验；执行前必须物理备份。

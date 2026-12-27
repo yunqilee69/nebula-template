@@ -153,7 +153,8 @@ scripts/set-version.sh X.Y.Z --release
   - `16-auth-person-contact-identifiers.sql`：为全局 `auth_person` 增加可空的规范化手机号、邮箱及验证时间列，并为非空个人联系方式建立全局唯一索引；不从租户用户联系方式回填。执行前分别运行 MySQL/PostgreSQL 脚本注释中的 `(person_id, tenant_id)` 重复关联预检，人工解决重复并复查至无结果；避免预检与建唯一索引之间继续写入冲突关联。初始化 DDL 已同步该结构。
   - `22-tenant-provisioning-columns.sql`：给 `auth_tenant` 补 `provision_attempt`、`provision_input_json`，给 `auth_tenant_template` 补 `snapshot_json`；初始化 DDL 已同步该结构，存量库执行本脚本补齐后可正常支持租户开通与模板升级。
   - `23-auth-person-column-names.sql`：把 `auth_person` 的 `password_hash` → `password`、`email_normalized` → `email`、`phone_normalized` → `phone`，并同步重命名唯一索引；列内数据语义不变（`password` 仍为 BCrypt 单向哈希，`email` / `phone` 仍为规范化值）。可重复执行，兼容已执行过旧版 `16-auth-person-contact-identifiers.sql` 的环境。
-  - `24-storage-quota-formal-files.sql`：存储配额口径切换为只统计正式文件——按 `storage_file` 记录汇总重算各租户 `used_bytes`，将 `reserved_bytes` 清零，并删除废弃的 `storage_upload_task.reserve_bytes` 列。修复旧口径把临时直传完成也算入用量、且正式文件释放未扣减造成的历史偏差；可重复执行，PostgreSQL 用 `DROP COLUMN IF EXISTS`，MySQL 用 `information_schema.columns` 动态判断。
+  - `24-storage-quota-formal-files.sql`：存储配额口径切换为只统计正式文件——按 `storage_file` 记录汇总重算各租户 `used_bytes`，将 `reserved_bytes` 清零，并删除废弃的 `storage_upload_task.reserve_bytes` 列。修复历史配额统计与正式文件记录不一致造成的偏差；可重复执行，PostgreSQL 用 `DROP COLUMN IF EXISTS`，MySQL 用 `information_schema.columns` 动态判断。
+  - `27-storage-remove-direct-upload-columns.sql`：删除 `storage_upload_task.upload_mode`、`object_key`、`expire_time` 三个已废弃字段；PostgreSQL 使用 `DROP COLUMN IF EXISTS`，MySQL 逐列检查 `information_schema.columns` 后用 `PREPARE` 动态删除，可重复执行。执行前须盘点并按存储服务商流程清理历史 quarantine 前缀下的遗留对象；本 SQL 只删数据库列，不会删除对象存储对象。历史迁移中给未完成任务设置 `expire_time` 的更新逻辑不需单独运行，删除该列已覆盖其用途。
 
 `0.1.0`、`0.2.0` 没有版本目录：这两个版本没有需要落库的变更，全新环境直接执行 `init/` 即可。
 

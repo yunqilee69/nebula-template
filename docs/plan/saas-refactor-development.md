@@ -2,7 +2,7 @@
 
 > 配套文档：总体设计见 `docs/plan/saas-refactor-design.md`；行业对照见 `docs/plan/saas-refactor-options.md`；身份专题见 `docs/plan/oauth2-identity-tenant-resolution.md`。
 > 本文回答：**具体改哪些文件、按什么顺序改、每步怎么验收、怎么回滚**。
-> 状态：**已实施**（2026-07，分支 `feat/saas-platform-refactor`）。下文保留为实施记录；与代码不一致时以代码为准。
+> 状态：**已实施**（2026-07，分支 `feat/saas-platform-refactor`）。下文保留为实施记录；与代码不一致时以代码为准。2026-12 起普通上传统一由服务端中转；旧直传字段由 `docs/sql/unreleased/27-storage-remove-direct-upload-columns.sql` 删除，配额 API 保留。其余未逐项改写的直传、配额预留与 quarantine 条目均属于早期实施记录，不代表当前实现。
 
 ---
 
@@ -37,7 +37,7 @@ feat(base): 引入平台配置作用域与平台行读写入口
 feat(dict): 支持平台字典与租户项级覆盖
 feat(param): 支持平台参数与租户覆盖
 feat(scheduler): 任务定义平台化与租户参数覆盖
-feat(storage): 对象存储直传与租户配额
+feat(storage): 服务端上传与租户配额
 feat(auth): 平台默认登录方式与外部身份命名空间
 feat(auth): 租户开通模板与步骤表
 docs(spec): 更新多租户规范中的平台作用域与 JobKey
@@ -125,13 +125,13 @@ P1–P5 之间**没有强依赖**，可以并行；但都依赖 P0。P5 建议�
 | 任务 | 文件/位置 | 产出 |
 |---|---|---|
 | P3-1 DDL | `auth_tenant.storage_limit_bytes`、`storage_quota_usage`、`storage_upload_task` 扩展 | 见 §3 |
-| P3-2 SPI | `StorageBinaryStore` | `supportsDirectUpload` / `presignPut` / multipart |
-| P3-3 厂商实现 | `-provider-minio` / `-aliyun-oss` / `-tencent-cos` | 各自签名 |
+| P3-2 SPI | `StorageBinaryStore` | 服务端内容读写与 GET 下载直链 |
+| P3-3 厂商实现 | `-provider-minio` / `-aliyun-oss` / `-tencent-cos` | 下载直链签名 |
 | P3-4 配额 | `StorageQuotaService` | 原子预留/释放/转正 |
-| P3-5 直传链路 | `StorageServiceImpl` | `uploadMode=DIRECT`、complete、HEAD |
-| P3-6 清理 | `StorageUploadTaskCleanupJobHandler` | 过期任务 + 释放预留 |
+| P3-5 上传链路 | `StorageServiceImpl` | 整文件/分片服务端中转、业务绑定转正式区 |
+| P3-6 清理 | `StorageUploadTaskCleanupJobHandler` | 过期任务及临时内容 |
 | P3-7 安全 | `StorageSecurityValidator` | 魔数、endpoint 白名单、扫描钩子 |
-| P3-8 前端 | `web/src/pages/system/storage` + 上传组件 | 直传/中转、配额展示 |
+| P3-8 前端 | `web/src/pages/system/storage` + 上传组件 | 服务端上传、分片、配额展示 |
 | P3-9 控制台 | `control/src/pages/platform/storage` | 平台后端、租户配额 |
 
 **验收**：`STORAGE-*` 用例。
@@ -197,7 +197,7 @@ P1–P5 之间**没有强依赖**，可以并行；但都依赖 P0。P5 建议�
 | P2 | `scheduler_job_param` | 新建 |
 | P3 | `auth_tenant` | `storage_limit_bytes`（配额上限） |
 | P3 | `storage_quota_usage` | 新建（用量/预留） |
-| P3 | `storage_upload_task` | `upload_mode`、`reserve_bytes`、`object_key`、`expire_time` |
+| P3 | `storage_upload_task` | 本阶段历史字段 `upload_mode`、`reserve_bytes`、`object_key`、`expire_time`（后续迁移已删除） |
 | P4 | `auth_oauth2_account` | `provider_config_id`、`namespace_type`、`namespace_id`、`external_subject`；重建唯一键 |
 | P4 | `auth_external_identity` | 新建（可选） |
 | P5 | `auth_tenant_template`、`auth_tenant_provision_step`、`auth_tenant_template_apply` | 新建 |
@@ -266,6 +266,7 @@ CREATE TABLE storage_quota_usage (
     PRIMARY KEY (tenant_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='租户存储用量';
 
+-- 以下为重构阶段的历史草案；当前字段已由未发布迁移脚本删除。
 ALTER TABLE storage_upload_task
     ADD COLUMN upload_mode VARCHAR(16) NOT NULL DEFAULT 'SERVER_PROXY' COMMENT 'SERVER_PROXY/DIRECT',
     ADD COLUMN reserve_bytes BIGINT NOT NULL DEFAULT 0 COMMENT '配额预留',
@@ -478,13 +479,12 @@ fanout：
 - 任一租户失败只记该租户 `FAILED`，批次继续；
 - 批次结束发 `SchedulerFanoutCompletedEvent`（含成功/失败计数）。
 
-### 4.5 存储直传与配额
+### 4.5 服务端上传与配额
 
-- 创建任务：`quotaService.reserve(tenantId, size)`，失败抛 `STORAGE_QUOTA_EXCEEDED`；
-- `presignPut` 必须传 `contentType`、`maxBytes`、`ttl`；
-- `complete`：`HEAD` 校验大小与 `Content-Type`，再走魔数/扫描；
-- 转正失败：释放预留、删除临时对象、任务置 `FAILED`；
-- 定时任务：清理过期任务并释放预留（幂等：按 `reserve_bytes>0` 判断）。
+- 整文件及分片上传均由服务端写入临时区；
+- 业务保存时绑定上传任务，由后端转入正式区并更新正式文件配额；
+- 临时任务由清理作业清除，清理不得删除已绑定的正式文件；
+- `/api/storage/quota` 与平台租户配额管理 API 保留。
 
 ### 4.6 登录
 
@@ -600,7 +600,7 @@ public interface NotifyTemplateMergeResolver {
 | dict | 200xx | `DICT_ITEM_VALUE_IMMUTABLE`、`DICT_PLATFORM_ITEM_REFERENCED` |
 | param | 210xx | `PARAM_PLATFORM_ROW_READONLY`、`PARAM_HISTORY_NOT_FOUND` |
 | scheduler | 270xx | `JOB_PARAM_INVALID`、`JOB_PARAM_NOT_OVERRIDABLE` |
-| storage | 240xx | `STORAGE_QUOTA_EXCEEDED`、`STORAGE_DIRECT_UPLOAD_UNSUPPORTED`、`STORAGE_OBJECT_MISMATCH` |
+| storage | 240xx | `STORAGE_QUOTA_EXCEEDED`、`STORAGE_CONTENT_CLEANUP_PENDING` |
 | auth | 19xxx | `OAUTH2_PROVIDER_CONFIG_MISSING`、`OAUTH2_NAMESPACE_CONFLICT` |
 | tenant | 19xxx | `TENANT_PROVISION_INCOMPLETE`、`TENANT_TEMPLATE_VERSION_CONFLICT` |
 

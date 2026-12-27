@@ -1697,9 +1697,6 @@ CREATE TABLE IF NOT EXISTS storage_upload_task (
     status VARCHAR(20) NOT NULL,
     upload_user_id CHAR(32),
     last_chunk_time TIMESTAMP,
-    upload_mode VARCHAR(16) NOT NULL DEFAULT 'SERVER_PROXY',
-    object_key VARCHAR(500),
-    expire_time TIMESTAMP,
     create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -2154,9 +2151,6 @@ COMMENT ON COLUMN sys_notify_channel_target.channel_endpoint_id IS '关联的渠
 COMMENT ON COLUMN sys_notify_record.message_type IS '标准消息类型';
 COMMENT ON COLUMN sys_notify_record.schema_version IS '消息载荷结构版本';
 COMMENT ON COLUMN sys_notify_record.payload_snapshot_json IS '平台中立结构化 payload 快照';
-COMMENT ON COLUMN storage_upload_task.upload_mode IS '上传模式：SERVER_PROXY/DIRECT';
-COMMENT ON COLUMN storage_upload_task.object_key IS '直传对象键（quarantine 前缀）';
-COMMENT ON COLUMN storage_upload_task.expire_time IS '凭证/任务过期时间';
 COMMENT ON COLUMN storage_content_lock.tenant_id IS '租户ID';
 COMMENT ON COLUMN storage_content_lock.file_hash IS '规范化内容SHA-256';
 COMMENT ON COLUMN storage_content_lock.file_size IS '规范化内容字节数';

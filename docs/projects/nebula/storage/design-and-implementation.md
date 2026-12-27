@@ -192,7 +192,7 @@ storage 模块最关键的实现设计，是把上传拆成两个阶段。
 - `POST /api/storage/upload-tasks/page`：按模式、文件名、状态和上传用户分页查询任务
 - `DELETE /api/storage/upload-tasks/{taskId}`：删除任务及其临时数据
 
-任务管理页面只展示任务元数据，例如任务 ID、绑定状态、上传模式、文件名、MIME 类型、大小、哈希、分片进度、状态、上传用户和时间字段；不展示或下载临时内容，也不把临时任务当作正式文件列表。删除临时上传任务会删除其 temp 主内容、已记录分片的 temp 内容、分片元数据和任务元数据；即使任务已经绑定，操作也**不会删除 `storage_file` 记录或正式文件内容**。正式文件仍须通过正式文件释放/删除流程处理。
+任务管理页面只展示任务元数据，例如任务 ID、绑定状态、任务模式、文件名、MIME 类型、大小、哈希、分片进度、状态、上传用户和时间字段；不展示或下载临时内容，也不把临时任务当作正式文件列表。删除临时上传任务会删除其 temp 主内容、已记录分片的 temp 内容、分片元数据和任务元数据；即使任务已经绑定，操作也**不会删除 `storage_file` 记录或正式文件内容**。正式文件仍须通过正式文件释放/删除流程处理。
 
 > 转正阶段按 `fileHash + fileSize` 复用已有正式内容，只是正式区的存储复用。上传前按哈希跳过传输的秒传已明确不做：临时文件会定期清理，上传前命中也无法省掉后续转正。
 
@@ -390,7 +390,7 @@ storage 模块把二进制内容存储抽象为两层。
 
 绑定成功后不再发布上传任务绑定事件，也不存在绑定后立即删除的清理处理器。绑定只负责生成/复用正式文件、写入 `storage_file`，并更新上传任务的 `updateTime`；任务行、分片记录和 temp 内容在保留期内继续存在，便于任务管理与排障。
 
-`storage.upload.task.cleanup` 调度任务（`StorageUploadTaskCleanupJobHandler`）按 `storage.upload.temp-retention-days` 扫描 `COMPLETED` 且 `updateTime` 已过期的任务，清理：
+`storage.upload.task.cleanup` 调度任务（`StorageUploadTaskCleanupJobHandler`）按 `storage.upload.temp-retention-days` 扫描 `COMPLETED`、`INIT`、`UPLOADING`、`FAILED` 且 `updateTime` 已过期的任务，清理：
 
 1. 任务的 temp 主内容
 2. 已记录分片的 temp 内容
