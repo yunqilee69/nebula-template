@@ -122,13 +122,19 @@ spring:
 | `storage.download.cdn.provider` | CDN URL adapter：`tencent` / `aliyun` | 空 |
 | `storage.download.cdn.base-url` | HTTPS CDN 根域名，不含路径、query 或 fragment | 空 |
 | `storage.download.cdn.auth-mode` | `none` 或 `url-sign` | `url-sign` |
+| `storage.download.cdn.auth-type` | 腾讯云 CDN Type `A` / `B` / `C` / `D`；阿里云固定 `A` | `A` |
+| `storage.download.cdn.auth-algorithm` | 腾讯云 CDN `md5` 或 `sha256`；阿里云固定 `md5` | `md5` |
 | `storage.download.cdn.expire-seconds` | CDN 签名 URL 的应用签发有效期（秒） | `300` |
-| `storage.download.cdn.secret` | CDN Type A 签名密钥，只写、加密且不回显 | 空 |
+| `storage.download.cdn.secret` | CDN 签名密钥，只写、加密且不回显 | 空 |
 
 `direct` 仅适用于支持原生预签名的对象存储；`filesystem`、`db` 或 provider 不支持时明确失败，不回退代理。
-`cdn` 使用独立 CDN 域名与腾讯云/阿里云 CDN Type A 鉴权，不复用对象存储签名。`none` 链接可转发给任何持有者，配置页/运维必须提示此风险；私密内容建议 `url-sign`。
+`cdn` 使用独立 CDN 域名与腾讯云/阿里云 CDN URL 鉴权，不复用对象存储签名。腾讯支持生成 Type A/B/C/D URL；阿里当前适配器仅支持 Type A + MD5。`none` 链接可转发给任何持有者，配置页/运维必须提示此风险；私密内容建议 `url-sign`。
 CDN 模式禁止传自定义 `filename`，使用正式对象名与元数据；传入时明确失败，不静默忽略。
-腾讯 Type A 签名串为 `{path}-{timestamp}-{rand}-0-{key}`，rand 为 0–100 位字母数字，key 长度 6–40；阿里 Type A 结构相同，rand 推荐无连字符 UUID，key 长度 6–128。应用签发时间可以选择较短过期时间；腾讯 CDN 配置 TTL 上限为 630720000 秒，阿里 CDN 边缘 TTL 为 1–31536000 秒，实际可用时间还受 CDN 控制台 TTL 和云侧鉴权设置约束。详细算法依据见[签名研究](../../../plan/storage-cdn-signing-research.md)。
+腾讯各类型的签名串/URL 结构不同：A 为 `{path}-{timestamp}-{rand}-0-{key}`；B 为 `{key}{UTC+8 yyyyMMddHHmm}{path}`；C 为 `{key}{path}{十六进制 Unix 时间戳}`；D 为 `{key}{path}{十进制 Unix 时间戳}`。当前 D 适配器采用十进制时间戳与默认参数名 `sign` / `t`；腾讯控制台允许配置参数名，D 的十六进制时间戳选项以及自定义参数名尚未纳入本应用配置。Type A 的 rand 为 0–100 位字母数字；腾讯密钥长度 6–40，阿里 Type A 密钥长度 6–128 且 rand 推荐无连字符 UUID。
+
+Type B 在腾讯云 CDN API 数据类型文档中标注为升级中、暂不支持配置，虽然独立 Type B 指南仍在；页面会提示该云侧可用性差异，但应用仍允许保存/生成该格式，以便与可用控制台配置对接。腾讯 API 数据类型和 2023-06-07 发布说明列出 `md5` / `sha256`，但逐类型算法指南仍以 MD5 为例，没有逐类型明确说明 SHA-256 的输出格式；选择 SHA-256 时请先在目标 CDN 域名实测云侧配置与验证行为。
+
+应用签发时间可以选择较短过期时间；腾讯 CDN 配置 TTL 上限为 630720000 秒，阿里 CDN 边缘 TTL 为 1–31536000 秒。B 时间戳只有分钟精度，返回的应用过期时间按实际签入 URL 的分钟时间戳计算；所有类型实际可用时间还受 CDN 控制台 TTL 和云侧鉴权设置约束。详细算法依据见[签名研究](../../../plan/storage-cdn-signing-research.md)。
 
 启动配置同样放在 `nebula.storage.download`，作为平台级默认值，例如：
 
@@ -143,6 +149,8 @@ nebula:
         provider: tencent
         base-url: https://cdn.example.com
         auth-mode: url-sign
+        auth-type: A
+        auth-algorithm: md5
         expire-seconds: 300
 ```
 

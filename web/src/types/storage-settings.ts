@@ -17,6 +17,8 @@ export interface StorageDownloadSettings {
   cdnProvider?: string;
   cdnBaseUrl?: string;
   cdnAuthMode: 'none' | 'url-sign';
+  cdnAuthType: 'A' | 'B' | 'C' | 'D';
+  cdnAuthAlgorithm: 'md5' | 'sha256';
   cdnExpireSeconds: number;
   hasSecret: boolean;
   validationError?: string;
@@ -75,6 +77,8 @@ export interface UpdateStorageSettingsRequest {
     cdnProvider?: string;
     cdnBaseUrl?: string;
     cdnAuthMode?: 'none' | 'url-sign';
+    cdnAuthType?: 'A' | 'B' | 'C' | 'D';
+    cdnAuthAlgorithm?: 'md5' | 'sha256';
     cdnExpireSeconds?: number;
     cdnSecret?: string;
   };

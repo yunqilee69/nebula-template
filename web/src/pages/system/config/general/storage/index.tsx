@@ -62,6 +62,8 @@ interface FormState {
   cdnProvider: string;
   cdnBaseUrl: string;
   cdnAuthMode: 'none' | 'url-sign';
+  cdnAuthType: 'A' | 'B' | 'C' | 'D';
+  cdnAuthAlgorithm: 'md5' | 'sha256';
   cdnExpireSeconds: number;
   maxFileSize?: number;
   chunkThreshold?: number;
@@ -99,6 +101,8 @@ function toFormState(settings: StorageSettings): FormState {
     cdnProvider: settings.download?.cdnProvider ?? settings.installedCdnProviders?.[0] ?? '',
     cdnBaseUrl: settings.download?.cdnBaseUrl ?? '',
     cdnAuthMode: settings.download?.cdnAuthMode ?? 'url-sign',
+    cdnAuthType: settings.download?.cdnAuthType ?? 'A',
+    cdnAuthAlgorithm: settings.download?.cdnAuthAlgorithm ?? 'md5',
     cdnExpireSeconds: settings.download?.cdnExpireSeconds ?? 300,
     maxFileSize: settings.uploadPolicy?.maxFileSize,
     chunkThreshold: settings.uploadPolicy?.chunkThreshold,
@@ -136,6 +140,8 @@ function toRequest(form: FormState, intents: CredentialIntents): UpdateStorageSe
     cdnProvider: form.cdnProvider,
     cdnBaseUrl: form.cdnBaseUrl.trim(),
     cdnAuthMode: form.cdnAuthMode,
+    cdnAuthType: form.cdnAuthType,
+    cdnAuthAlgorithm: form.cdnAuthAlgorithm,
     cdnExpireSeconds: form.cdnExpireSeconds,
   };
   if (intents.cdnSecret?.kind === 'set') request.download.cdnSecret = intents.cdnSecret.value;
@@ -473,7 +479,10 @@ export function StorageSettingsPanel() {
                           <Select aria-label="CDN 厂商" value={form.cdnProvider} disabled={disabled}
                             options={(settings?.installedCdnProviders ?? []).map((value) => ({
                               value, label: value === 'aliyun' ? '阿里云 CDN' : '腾讯云 CDN',
-                            }))} onChange={(value) => patch({ cdnProvider: value })} />
+                            }))} onChange={(value) => patch({
+                              cdnProvider: value,
+                              ...(value === 'aliyun' ? { cdnAuthType: 'A', cdnAuthAlgorithm: 'md5' } : {}),
+                            })} />
                         </Field>
                       </Col>
                       <Col xs={24} md={8}>
@@ -493,6 +502,32 @@ export function StorageSettingsPanel() {
                       </Col>
                       {form.cdnAuthMode === 'url-sign' ? (
                         <>
+                          {form.cdnProvider === 'tencent' ? (
+                            <>
+                              <Col xs={24} md={8}>
+                                <Field label="CDN 鉴权类型" hint={form.cdnAuthType === 'B'
+                                  ? '腾讯云 Type B 在部分控制台/API 版本中暂不可配置；请确认云侧支持后再启用。'
+                                  : '腾讯云 CDN 支持 Type A、B、C、D；其中 Type B 在部分控制台/API 版本中暂不可配置。'}>
+                                  <Select aria-label="CDN 鉴权类型" value={form.cdnAuthType} disabled={disabled}
+                                    options={['A', 'B', 'C', 'D'].map((value) => ({ value, label: `Type ${value}` }))}
+                                    onChange={(value) => patch({ cdnAuthType: value })} />
+                                </Field>
+                              </Col>
+                              <Col xs={24} md={8}>
+                                <Field label="CDN 签名算法" hint="腾讯云 CDN 可配置 MD5 或 SHA-256。">
+                                  <Select aria-label="CDN 签名算法" value={form.cdnAuthAlgorithm} disabled={disabled}
+                                    options={[{ value: 'md5', label: 'MD5' }, { value: 'sha256', label: 'SHA-256' }]}
+                                    onChange={(value) => patch({ cdnAuthAlgorithm: value })} />
+                                </Field>
+                              </Col>
+                            </>
+                          ) : (
+                            <Col xs={24} md={8}>
+                              <Field label="CDN 鉴权类型与算法" hint="阿里云 CDN 当前配置固定为 Type A + MD5。">
+                                <Input aria-label="CDN 鉴权类型与算法" value="Type A + MD5" disabled />
+                              </Field>
+                            </Col>
+                          )}
                           <Col xs={24} md={8}>
                             <Field label="CDN 签名有效期（秒）">
                               <InputNumber aria-label="CDN 签名有效期" min={1} value={form.cdnExpireSeconds}

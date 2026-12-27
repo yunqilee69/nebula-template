@@ -35,7 +35,7 @@ const applicationSourceSettings: StorageSettings = {
   installedCdnProviders: ['aliyun', 'tencent'],
   download: {
     mode: 'proxy', directExpireSeconds: 300, cdnProvider: 'tencent', cdnBaseUrl: '',
-    cdnAuthMode: 'url-sign', cdnExpireSeconds: 300, hasSecret: false,
+    cdnAuthMode: 'url-sign', cdnAuthType: 'A', cdnAuthAlgorithm: 'md5', cdnExpireSeconds: 300, hasSecret: false,
   },
 };
 
@@ -150,6 +150,39 @@ describe('StorageSettingsPanel', () => {
       download: { mode: 'cdn', cdnProvider: 'tencent', cdnBaseUrl: 'https://cdn.example.com', cdnAuthMode: 'none' },
     });
     expect(updateSettings.mock.calls[0][0]).not.toHaveProperty('download.cdnSecret');
+  });
+
+  it('腾讯 CDN 鉴权配置可选择 Type C 与 SHA-256 并提交', async () => {
+    const user = userEvent.setup();
+    renderPanel();
+
+    await screen.findByText('application.yml 当前配置');
+    await user.click(await screen.findByRole('combobox', { name: '下载模式' }));
+    await user.click(await screen.findByText('CDN 下载', { selector: '.ant-select-item-option-content' }));
+    await user.click(screen.getByRole('combobox', { name: 'CDN 鉴权类型' }));
+    await user.click(await screen.findByText('Type C', { selector: '.ant-select-item-option-content' }));
+    await user.click(screen.getByRole('combobox', { name: 'CDN 签名算法' }));
+    await user.click(await screen.findByText('SHA-256', { selector: '.ant-select-item-option-content' }));
+    await user.click(screen.getByRole('button', { name: /保\s*存/ }));
+
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1));
+    expect(updateSettings.mock.calls[0][0].download).toMatchObject({
+      cdnAuthType: 'C',
+      cdnAuthAlgorithm: 'sha256',
+    });
+  });
+
+  it('选择腾讯 Type B 时提示当前控制台/API 可能不可配置', async () => {
+    const user = userEvent.setup();
+    renderPanel();
+
+    await screen.findByText('application.yml 当前配置');
+    await user.click(await screen.findByRole('combobox', { name: '下载模式' }));
+    await user.click(await screen.findByText('CDN 下载', { selector: '.ant-select-item-option-content' }));
+    await user.click(screen.getByRole('combobox', { name: 'CDN 鉴权类型' }));
+    await user.click(await screen.findByText('Type B', { selector: '.ant-select-item-option-content' }));
+
+    expect(screen.getByText(/Type B.*暂不可配置/)).toBeInTheDocument();
   });
 
   it('没有保存权限时保存按钮禁用并提示只读', async () => {

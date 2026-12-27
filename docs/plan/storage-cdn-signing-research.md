@@ -1,6 +1,6 @@
 # Tencent Cloud and Alibaba Cloud CDN URL signing (Java research)
 
-**Scope.** Provider-native URL authentication for Tencent Cloud CDN and Alibaba Cloud CDN. These are MD5-based URL signatures, not the providers' control-plane API request-signing schemes. Implement the exact configured type; the types are not interchangeable.
+**Scope.** Provider-native URL authentication for Tencent Cloud CDN and Alibaba Cloud CDN, not the providers' control-plane API request-signing schemes. The per-type worked examples use MD5; Tencent's general CDN authentication API also lists SHA-256, but the per-type pages do not spell out its behavior. Implement the exact configured type and selected digest; the types are not interchangeable.
 
 ## Tencent Cloud CDN
 
@@ -16,6 +16,8 @@ Tencent documents four types: A, B, C, and D. The canonical inputs are the resou
 Expiry for these types is based on timestamp + configured authentication URL validity duration; expired or mismatching signatures return 403. Tencent documents max configured validity 630,720,000 seconds. B/C strip their authentication path segments after successful verification for cache/origin use. A and D preserve the signed query on origin fetch (origin can ignore or re-check it); cache keys ignore configured auth fields. Tencent Type A/B/C pages explicitly require encoding Chinese/non-ASCII URL characters before signing and state that URL authentication does not support URLs with query parameters (the Type B/C caveat is especially explicit; confirm Type A/D behavior in the selected deployment/config rather than assuming generic query preservation).
 
 **Primary sources:** [Tencent Type A](https://cloud.tencent.com/document/product/228/41623), [Type B](https://cloud.tencent.com/document/product/228/41871), [Type C](https://cloud.tencent.com/document/product/228/41624), [Type D](https://cloud.tencent.com/document/product/228/41625), and [configuration overview / sample code](https://cloud.tencent.com/document/product/228/41622). The four URL shapes and timestamp/hash ordering are also summarized by Tencent's [URL authentication scenario guide](https://cloud.tencent.com/document/product/228/76110). The per-type docs provide worked MD5 examples and the expiry and origin/cache behavior.
+
+**Algorithm and availability caveats (2026-12):** Tencent's CDN [data type reference](https://cloud.tencent.com/document/product/228/30987) lists `md5` and `sha256` on the general `Authentication` object, and Tencent's [CDN release notes](https://cloud.tencent.com/document/product/228/6540) state that authentication configuration supports SHA-256 (2023-06-07). Neither source enumerates SHA-256 behavior separately for A/B/C/D, and each per-type formula page still describes MD5. Treat SHA-256 as a cloud capability that must be verified against the target domain/configuration; preserve the documented URL shape and encode the selected digest as lowercase hex. The same data type reference marks Type B as being upgraded and temporarily unsupported for configuration, while the separate Type B guide remains published. Application support therefore does not guarantee that a given Tencent account/control plane can enable Type B.
 
 ## Alibaba Cloud CDN
 
@@ -34,11 +36,13 @@ Alibaba CDN verifies `timestamp + configured CDN TTL` against current time; expi
 
 ## Java implementation checklist
 
-- Use `MessageDigest.getInstance("MD5")`; encode the exact concatenated string as UTF-8; output lowercase two-digit hex per byte. Alibaba's official Python 3 examples explicitly hash UTF-8 bytes; Tencent examples specify MD5 and lower-case 32-character output.
+- Encode the exact concatenated string as UTF-8 and output lowercase two-digit hex per byte. Use MD5 for the documented worked examples; for Tencent SHA-256, keep the same concatenation and URL shape but confirm behavior against the target CDN configuration because the general API lists the algorithm without per-type worked examples. Alibaba's official Python 3 examples explicitly hash UTF-8 bytes.
 - Separate **URL path to hash** from query string and hostname. Include the leading slash. For Type B, format the timestamp in UTC+8; for Unix timestamps use UTC epoch seconds (timezone-independent). For hex types use lowercase hexadecimal without `0x`, unless provider configuration/example explicitly says otherwise.
 - Avoid decoding/re-encoding an already percent-encoded path. Non-ASCII input must be encoded before hashing per the providers; exact percent-encoding must match the sent path. Preserve case and path separators.
 - Make provider, type, parameter names, key, timestamp format, TTL, and query-preservation behavior explicit configuration. Keep private keys server-side; never log full signed URLs or keys.
-- Validate against the official worked examples above, then against a URL generated/verified by the provider console. MD5 here is provider protocol compatibility, not a recommendation for new proprietary signing designs.
+- Validate MD5 against the official worked examples above, then verify each selected algorithm against the provider console or target domain. These digests are provider protocol compatibility, not recommendations for new proprietary signing designs.
+
+The application adapter currently uses Type D's documented default `sign` / `t` parameter names and decimal timestamp. Tencent allows configurable parameter names for Type A/D and a decimal-or-hex timestamp choice for Type D; supporting these cloud-side options requires matching application settings, so deployments using non-default values must not assume generated links will validate until those controls are exposed.
 
 ## Evidence caveats
 
