@@ -32,7 +32,8 @@ describe('i18n', () => {
       expect(messages.layout.headerUser.preferences).toBe('偏好设置');
       expect(messages.layout.headerUser.logout).toBe('退出登录');
       expect(messages.layout.headerUser.preferencesTitle).toBe('偏好设置');
-      expect(messages.layout.headerUser.themeLabel).toBe('主题');
+      expect(messages.layout.headerUser.themeLabel).toBe('显示模式');
+      expect(messages.layout.headerUser.themeCatalogLabel).toBe('配色方案');
       expect(messages.layout.headerUser.languageLabel).toBe('语言');
       expect(messages.layout.headerUser.light).toBe('浅色');
       expect(messages.layout.headerUser.dark).toBe('深色');
@@ -86,7 +87,8 @@ describe('i18n', () => {
       expect(messages.layout.headerUser.preferences).toBe('Preferences');
       expect(messages.layout.headerUser.logout).toBe('Sign out');
       expect(messages.layout.headerUser.preferencesTitle).toBe('Preferences');
-      expect(messages.layout.headerUser.themeLabel).toBe('Theme');
+      expect(messages.layout.headerUser.themeLabel).toBe('Appearance');
+      expect(messages.layout.headerUser.themeCatalogLabel).toBe('Color scheme');
       expect(messages.layout.headerUser.languageLabel).toBe('Language');
       expect(messages.layout.headerUser.light).toBe('Light');
       expect(messages.layout.headerUser.dark).toBe('Dark');

@@ -264,7 +264,7 @@ test('waits for one preference load before allowing edits or saving', async ({ p
     load.resolve();
   }
   await expect(page.getByRole('button', { name: /保\s*存|Save/i })).toBeEnabled();
-  await expect(page.locator('.ant-select').filter({ has: page.getByLabel('主题方案', { exact: true }) })).toContainText('Nebula Light');
+  await expect(page.locator('.ant-select').filter({ has: page.getByLabel('配色方案', { exact: true }) })).toContainText('Nebula Light');
   expect(api.getPreferenceReads()).toBe(1);
 });
 
@@ -273,14 +273,14 @@ test('preference drawer loads built-in themes and saves every field atomically a
   await login(page);
   await openPreferences(page);
 
-  await expect(page.getByText('主题', { exact: true })).toBeVisible();
-  const themeSelect = page.getByLabel('主题方案', { exact: true });
+  await expect(page.getByText('显示模式', { exact: true })).toBeVisible();
+  const themeSelect = page.getByLabel('配色方案', { exact: true });
   await themeSelect.focus();
   await themeSelect.press('ArrowDown');
   await themeSelect.press('ArrowDown');
   await themeSelect.press('Enter');
 
-  await chooseRadio(page, /主题模式/, /深色|Dark/);
+  await chooseRadio(page, /显示模式/, /深色|Dark/);
   await chooseRadio(page, /导航模式/, /顶部导航|Top navigation/i);
   await chooseRadio(page, /侧栏模式/, /双列侧栏|Double sidebar/i);
   await page.getByRole('button', { name: /保\s*存|Save/i }).click();
@@ -303,7 +303,7 @@ test('preference drawer loads built-in themes and saves every field atomically a
   // Preferences load asynchronously during the authenticated app bootstrap.
   await expect(page.getByRole('navigation', { name: '顶部导航' })).toBeVisible();
   await openPreferences(page);
-  const restoredTheme = page.locator('.ant-select').filter({ has: page.getByLabel('主题方案', { exact: true }) });
+  const restoredTheme = page.locator('.ant-select').filter({ has: page.getByLabel('配色方案', { exact: true }) });
   await expect(restoredTheme).toContainText('Nebula Graphite');
   await expect(page.getByRole('radio', { name: /深色|Dark/ })).toBeChecked();
   await expect(page.getByRole('radio', { name: /顶部导航|Top navigation/i })).toBeChecked();
@@ -320,7 +320,7 @@ test('supports light, dark, system and each navigation layout in the settings dr
     [/深色|Dark/i, 'dark'],
     [/跟随系统|System/i, 'system'],
   ] as const) {
-    await chooseRadio(page, /主题模式|Theme mode/i, label);
+    await chooseRadio(page, /显示模式|Appearance mode/i, label);
     await expect(page.getByRole('radio', { name: label })).toBeChecked();
     expect(['light', 'dark', 'system']).toContain(code);
   }
@@ -328,6 +328,7 @@ test('supports light, dark, system and each navigation layout in the settings dr
   await chooseRadio(page, /导航模式/, /侧边导航|Side navigation/i);
   await page.getByRole('button', { name: /保\s*存|Save/i }).click();
   await expect.poll(() => api.getPreferences().navigationLayoutCode).toBe('side-nav');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('nebula-local-preferences:e2e-user:default'))).toContain('"mode":"system"');
   await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible();
 
   await page.reload();
@@ -377,6 +378,12 @@ test('applies the selected theme catalog sidebar color', async ({ page }) => {
   await installMockApi(page);
   await login(page);
   await expect.poll(() => page.locator('.ant-layout-sider').evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(51, 68, 85)');
+  await expect.poll(() => page.locator('.ant-layout-sider .ant-menu-root').getAttribute('class')).toContain('ant-menu-dark');
+  await expect.poll(() => page.locator('.ant-layout-sider .ant-menu-root').evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(51, 68, 85)');
+  await page.getByRole('menuitem', { name: '工作台分组' }).click();
+  await expect(page.getByRole('link', { name: '仪表盘' })).toBeVisible();
+  await expect.poll(() => page.locator('.ant-layout-sider .ant-menu-sub').evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(51, 68, 85)');
+  await expect.poll(() => page.locator('[data-testid="nebula-sidebar-brand"] .ant-typography').evaluate((element) => getComputedStyle(element).color)).toBe('rgb(255, 255, 255)');
 });
 
 test('failed save keeps the current layout unchanged and leaves the drawer open', async ({ page }) => {

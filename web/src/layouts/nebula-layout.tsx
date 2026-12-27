@@ -101,7 +101,7 @@ const useStyles = createStyles(({ token }) => ({
     color: token.colorPrimary,
   },
   brandTitle: {
-    color: token.colorText,
+    color: token.colorTextLightSolid,
   },
   collapseButton: {
     border: `1px solid ${token.colorBorderSecondary}`,
@@ -925,6 +925,7 @@ export function NebulaLayout({
         </div>
         <div className={styles.menuWrapper}>
           <Menu
+            theme="dark"
             mode="inline"
             selectedKeys={selectedMenuPath ? [toTabKey(selectedMenuPath)] : []}
             defaultOpenKeys={openMenuKeys}

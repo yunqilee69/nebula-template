@@ -59,7 +59,14 @@ function AntdProviderBridge({ children, lightTheme, darkTheme, notice }: PropsWi
   } : undefined;
   const baseTheme = resolvedMode === 'dark' ? darkTheme ?? defaultDarkTheme : lightTheme ?? defaultLightTheme;
   const layoutTokens = typeof catalogConfig?.sidebarColor === 'string'
-    ? { Layout: { ...baseTheme.components?.Layout, siderBg: catalogConfig.sidebarColor } }
+    ? {
+      Layout: { ...baseTheme.components?.Layout, siderBg: catalogConfig.sidebarColor },
+      Menu: {
+        ...baseTheme.components?.Menu,
+        darkItemBg: catalogConfig.sidebarColor,
+        darkSubMenuItemBg: catalogConfig.sidebarColor,
+      },
+    }
     : undefined;
   const catalogTokens = mappedTokens;
   const themeConfig: ThemeConfig = {
