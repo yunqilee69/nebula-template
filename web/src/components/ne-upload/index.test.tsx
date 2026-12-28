@@ -73,10 +73,10 @@ describe('NeImageUpload 上传态与交互', () => {
 
     await userEvent.upload(getFileInput(), createImage('portrait.png'));
 
-    expect(await screen.findByRole('dialog', { name: '裁切头像' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: '裁切图片' })).toBeInTheDocument();
     expect(uploadRequest).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: /^取\s*消$/ }));
-    expect(screen.queryByRole('dialog', { name: '裁切头像' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: '裁切图片' })).not.toBeInTheDocument();
     expect(uploadRequest).not.toHaveBeenCalled();
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:crop-source');
   });
@@ -89,8 +89,8 @@ describe('NeImageUpload 上传态与交互', () => {
     const originalFile = createImage('portrait.png');
     renderWithApp(<NeImageUpload crop={{ shape: 'circle', aspect: 1 }} uploadRequest={uploadRequest} />);
     await userEvent.upload(getFileInput(), originalFile);
-    await screen.findByRole('dialog', { name: '裁切头像' });
-    await userEvent.click(screen.getByRole('button', { name: '使用此头像' }));
+    await screen.findByRole('dialog', { name: '裁切图片' });
+    await userEvent.click(screen.getByRole('button', { name: /^确\s*认$/ }));
 
     await waitFor(() => expect(uploadRequest).toHaveBeenCalledTimes(1));
     const uploadedFile = uploadRequest.mock.calls[0][0] as File;
@@ -111,11 +111,17 @@ describe('NeImageUpload 上传态与交互', () => {
     expect(input.multiple).toBe(false);
     await userEvent.upload(input, [createImage('first.png'), createImage('second.png')]);
 
-    expect(await screen.findByRole('dialog', { name: '裁切头像' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: '裁切图片' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '上传图片' })).toBeDisabled();
     expect(uploadRequest).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: /^取\s*消$/ }));
     expect(uploadRequest).not.toHaveBeenCalled();
+  });
+
+  it('未启用裁切且允许多张图片时可在文件选择器中批量选择', () => {
+    renderWithApp(<NeImageUpload maxCount={3} uploadRequest={vi.fn()} />);
+
+    expect(getFileInput().multiple).toBe(true);
   });
 
   it('图片上传中显示进度条与实时进度', async () => {

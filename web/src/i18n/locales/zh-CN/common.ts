@@ -19,6 +19,9 @@ export const common: NebulaCommonMessages = {
     refresh: '刷新',
     export: '导出',
   },
+  imageCrop: {
+    title: '裁切图片',
+  },
   status: {
     enabled: '启用',
     disabled: '禁用',

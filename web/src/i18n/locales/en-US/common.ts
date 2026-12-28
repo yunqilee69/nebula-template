@@ -19,6 +19,9 @@ export const common: NebulaCommonMessages = {
     refresh: 'Refresh',
     export: 'Export',
   },
+  imageCrop: {
+    title: 'Crop image',
+  },
   status: {
     enabled: 'Enabled',
     disabled: 'Disabled',

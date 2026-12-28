@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mockCropCanvas } from '@/test/image-crop';
+import { useLocaleStore } from '@/stores/locale-store';
 import { ImageCropDialog } from './image-crop-dialog';
 
 vi.mock('react-easy-crop', async () => ({ default: (await import('@/test/image-crop')).MockCropper }));
@@ -14,6 +15,7 @@ describe('ImageCropDialog', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    useLocaleStore.getState().setLocale('zh-CN');
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: originalCreateObjectURL });
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: originalRevokeObjectURL });
   });
@@ -31,9 +33,9 @@ describe('ImageCropDialog', () => {
       </App>,
     );
 
-    expect(await screen.findByRole('dialog', { name: '裁切头像' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: '裁切图片' })).toBeInTheDocument();
     expect(screen.getByText('圆形裁切 · 1:1')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: '使用此头像' }));
+    await userEvent.click(screen.getByRole('button', { name: /^确\s*认$/ }));
 
     await waitFor(() => expect(onApply).toHaveBeenCalledTimes(1));
     const croppedFile = onApply.mock.calls[0][0] as File;
@@ -60,7 +62,28 @@ describe('ImageCropDialog', () => {
       </App>,
     );
 
-    await userEvent.click(await screen.findByRole('button', { name: '使用此头像' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^确\s*认$/ }));
     expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ name: 'portrait.png', type: 'image/png' }));
+  });
+
+  it('uses localized generic crop labels instead of avatar-specific labels', async () => {
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:crop-source') });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
+    useLocaleStore.getState().setLocale('en-US');
+    render(
+      <App>
+        <ImageCropDialog
+          file={new File(['original'], 'photo.png', { type: 'image/png' })}
+          open
+          shape="rect"
+          aspect={4 / 3}
+          onCancel={vi.fn()}
+          onApply={vi.fn()}
+        />
+      </App>,
+    );
+
+    expect(await screen.findByRole('dialog', { name: 'Crop image' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeInTheDocument();
   });
 });

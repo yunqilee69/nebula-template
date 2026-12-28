@@ -3,6 +3,7 @@ import { createStyles } from 'antd-style';
 import { useEffect, useRef, useState } from 'react';
 import Cropper, { type Area } from 'react-easy-crop';
 import 'react-easy-crop/react-easy-crop.css';
+import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
 import type { NeImageUploadProps } from './types';
 import styles from './image-crop-dialog.module.css';
 
@@ -60,6 +61,7 @@ async function makeCroppedFile(file: File, image: HTMLImageElement, area: Area, 
 
 export function ImageCropDialog({ file, open, shape = 'circle', aspect = 1, onCancel, onApply }: ImageCropDialogProps) {
   const { message } = App.useApp();
+  const { t } = useNebulaI18n();
   const { styles: themed, cx } = useStyles();
   const imageRef = useRef<HTMLImageElement | null>(null);
   const [sourceUrl, setSourceUrl] = useState('');
@@ -97,15 +99,15 @@ export function ImageCropDialog({ file, open, shape = 'circle', aspect = 1, onCa
   return (
     <Modal
       open={open}
-      title="裁切头像"
+      title={t('common.imageCrop.title')}
       width={720}
       destroyOnHidden
       mask={{ closable: !applying }}
       closable={!applying}
       onCancel={onCancel}
       cancelButtonProps={{ disabled: applying }}
-      okText="使用此头像"
-      cancelText="取消"
+      okText={t('common.actions.confirm')}
+      cancelText={t('common.actions.cancel')}
       okButtonProps={{ disabled: !cropArea || applying }}
       confirmLoading={applying}
       keyboard={!applying}

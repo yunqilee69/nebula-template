@@ -136,7 +136,7 @@ describe('ProfileInfoPage avatar previews', () => {
 
     const file = new File(['avatar'], 'new-avatar.png', { type: 'image/png' });
     await user.upload(fileInput, file);
-    await user.click(await screen.findByRole('button', { name: '使用此头像' }));
+    await user.click(await screen.findByRole('button', { name: /^确\s*认$/ }));
 
     await waitFor(() => expect(service.updateProfile).toHaveBeenCalledWith({
       nickname: '云起',

@@ -35,6 +35,9 @@ export interface NebulaCommonMessages {
     refresh: string;
     export: string;
   };
+  imageCrop: {
+    title: string;
+  };
   status: {
     enabled: string;
     disabled: string;

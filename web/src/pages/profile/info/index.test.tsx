@@ -25,7 +25,7 @@ vi.mock('@/request/request', () => ({
 vi.mock('react-easy-crop', async () => ({ default: (await import('@/test/image-crop')).MockCropper }));
 
 async function confirmAvatarCrop(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole('button', { name: '使用此头像' }));
+  await user.click(await screen.findByRole('button', { name: /^确\s*认$/ }));
 }
 
 const originalCreateObjectURL = URL.createObjectURL;
