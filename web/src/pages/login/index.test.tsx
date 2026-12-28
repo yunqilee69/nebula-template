@@ -96,6 +96,7 @@ const fullConfig: AuthInitResp = {
   usernameEnabled: true,
   phoneEnabled: true,
   emailEnabled: true,
+  usernameRegisterAllowed: true,
   githubEnabled: true,
   phoneSendIntervalSeconds: 60,
   emailSendIntervalSeconds: 60,
@@ -105,6 +106,7 @@ const passwordOnlyConfig: AuthInitResp = {
   usernameEnabled: true,
   phoneEnabled: false,
   emailEnabled: false,
+  usernameRegisterAllowed: true,
 };
 
 const loginResp: LoginResp = {
@@ -264,6 +266,20 @@ describe('LoginPage', () => {
     await user.click(usernameTab);
     expect(screen.getByRole('textbox', { name: '用户名' })).toBeInTheDocument();
     expect(usernameTab).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('hides the registration link when the server disables username registration', async () => {
+    const authService = createMockAuthService({
+      loginConfigLoader: vi.fn().mockResolvedValue({
+        ...fullConfig,
+        usernameRegisterAllowed: false,
+      }),
+    });
+
+    renderLoginPage({ authService });
+
+    expect(await screen.findByRole('textbox', { name: '用户名' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '注册' })).not.toBeInTheDocument();
   });
 
   it('keeps the primary username login form unchanged when the unified methods are absent', async () => {

@@ -740,6 +740,7 @@ function LoginMethodSwitcher({
   const canGoBack = Boolean(activeOther) && primaryMethods.length > 0;
   // 注册与租户账号找回只适用于租户账号登录，平台账号登录不展示这两个入口。
   const showsTenantAccountLinks = activePrimary?.method === 'password';
+  const showsRegistration = config?.usernameRegisterAllowed === true;
 
   const tabItems = useMemo(
     () => primaryMethods.map((method) => ({ key: method.key, label: method.label, children: null })),
@@ -829,7 +830,7 @@ function LoginMethodSwitcher({
         </Button>
       ) : null}
 
-      {showsTenantAccountLinks && registerPath ? (
+      {showsTenantAccountLinks && showsRegistration && registerPath ? (
         <Flex
           justify="flex-end"
           style={{
