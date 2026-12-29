@@ -49,12 +49,14 @@ tags: [nebula, storage, configuration]
 `StorageMigrationService.migrate(source, target)` 在 `StorageBinaryStore` 之间做一次性迁移：
 
 - 遍历全部正式文件，逐条迁移。
-- **逐项 MD5 校验**：源内容 MD5 与 `fileHash` 不一致 → `MIGRATION_CHECKSUM_MISMATCH`（`storage.24025`）；写入目标后复核一次。
+- **逐项 SHA-256 校验**：源内容 SHA-256 与 `fileHash` 不一致 → `MIGRATION_CHECKSUM_MISMATCH`（`storage.24025`）；写入目标后复核一次。
 - **可重入跳过**：目标已存在且哈希匹配的文件直接跳过。
 - **不删除源内容**：调用方在「双写 + 校验完成」后自行切换读取配置，最后清理旧内容。
 - 返回 `MigrationReport(total, migrated, skipped)`。
 
 方向对源/目标泛化：`db → filesystem`、`db → 对象存储`、`filesystem → 对象存储` 等任意组合皆可。
+
+> **摘要算法升级说明**：文件内容摘要统一为 64 位小写十六进制 SHA-256。此次升级不保留历史 MD5 摘要的兼容读取或双写分支；上线前需对现有内容执行全量重建，重新计算并写回 `fileHash` / `partHash`，并按新摘要重建依赖摘要的去重或存储定位信息。全量重建完成前不得混用新旧摘要。
 
 > **该工具尚未交付触发入口**：管理接口与命令行均未提供，目前只能在测试或集成代码中显式调用 `migrate()`。
 
@@ -68,7 +70,7 @@ tags: [nebula, storage, configuration]
 
 ```text
 1. 停写窗口（安排停机/维护公告）
-2. 启动迁移：源后端 → 目标后端，逐项 MD5 校验
+2. 启动迁移：源后端 → 目标后端，逐项 SHA-256 校验
 3. 迁移完成（migrated + skipped 覆盖全部正式文件）
 4. 切换后端（application.yml 或 高级配置 → 存储 tab）并生效
 5. 抽样校验读取（服务端代理及配置启用的 direct/CDN 路径）

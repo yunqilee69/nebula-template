@@ -13,6 +13,7 @@ format: md
 
 ### Changed
 
+- `nebula-storage`：文件内容摘要统一迁移为 64 位小写十六进制 SHA-256，覆盖普通上传、分片上传、合并校验、内容锁和后端迁移。该变更不兼容历史 MD5，不提供运行时双算法读取或自动回填；上线前必须完成现有 `fileHash` / `partHash` 的全量重建，并按新摘要重建依赖的去重/定位数据。
 - **存储上传统一改为服务端中转**：浏览器上传统一进入服务端临时区，业务保存后由后端绑定并转入正式区；删除 `storage_upload_task.upload_mode`、`object_key`、`expire_time`。已有数据库执行 `docs/sql/unreleased/{mysql,postgresql}/27-storage-remove-direct-upload-columns.sql` 前，须先盘点并清理 quarantine 前缀下的遗留对象；SQL 不会删除对象存储对象。
 
 ### Breaking
@@ -410,7 +411,7 @@ format: md
   - 图片派生版本 `storage_file_variant`（`thumb` 等）：上传后按配置生成（`image.enabled` **默认 `false`**，关闭时行为与改造前完全一致），内容按 `(fileHash, variant)` 寻址去重，多个业务引用同一张图只存一份缩略图。派生是"可选存在"——未开启或处理失败时没有派生行，读取端回退原图。
   - 读取：`GET /api/storage/download` 增加可选 `variant` 参数（缺省为原图，既有调用不变），文件详情响应增加 `variants`（可用派生版本与尺寸）。
   - **防解压炸弹**：解码前先读图片头部尺寸，超过像素或字节上限直接拒绝（`IMAGE_DIMENSION_EXCEEDED`），格式白名单 jpeg/png/bmp/gif，非图片或畸形输入返回"无派生"而不是硬试。
-  - 存储后端迁移入口（`StorageMigrationService`，`db` → `filesystem` / `s3`）：逐项 MD5 校验 + 守卫拒绝写入（`MIGRATION_IN_PROGRESS`），避免迁移与写入互相覆盖。**注意：该工具尚未交付触发入口（管理接口/命令行均未提供）**，属规划中能力；守卫为进程内状态，前提是迁移期间应用单实例运行（或停机窗口内执行）。
+  - 存储后端迁移入口（`StorageMigrationService`，`db` → `filesystem` / `s3`）：逐项 SHA-256 校验 + 守卫拒绝写入（`MIGRATION_IN_PROGRESS`），避免迁移与写入互相覆盖。**注意：该工具尚未交付触发入口（管理接口/命令行均未提供）**，属规划中能力；守卫为进程内状态，前提是迁移期间应用单实例运行（或停机窗口内执行）。
   - `POST /api/storage/files/list-by-source` 由内部能力开放为正式接口（按业务实体查附件，供移动端列表页取图）；文件删除补齐 `STORAGE_FILE_DELETE` 权限码。
   - `docs/sql`：新增 `0.2.4/{mysql,postgresql}/04-storage-file-variant.sql` 升级脚本（纯新增表，幂等），`init/` 全量脚本同步。
 - `nebula-auth`：**恢复「自动建号默认角色 / 默认组织」并新增用户创建事件**。此前 bdd85606 移除了 OAuth2 默认角色/组织参数、把「建号不绑角色」交给业务侧，但业务侧拿到建号时机太晚——登录在创建用户后紧接着签发会话，而领域事件在事务提交后才派发，届时不绑角色则本次会话拿不到角色，绑定（若触发权限刷新）反而会让刚发的 token 失效。因此恢复同步绑定 + 补建号事件供事后反应。

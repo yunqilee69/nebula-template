@@ -6,6 +6,8 @@
 
 当前仓库里明确可读到的是 H2 测试 schema。本文档只描述这份可见 schema 中实际存在的字段与约束；如果生产环境还存在额外 MySQL DDL 或演进脚本，应以实际生产脚本为准。
 
+内容摘要约定：`file_hash` 与 `part_hash` 统一存储内容的 SHA-256 摘要，采用 64 位小写十六进制编码。该约定不兼容历史 MD5 摘要，升级时需对现有内容执行全量重建。
+
 ---
 
 ## 1. 建表语句
@@ -96,7 +98,7 @@ CREATE TABLE storage_content (
 | `file_extension` | 文件扩展名 |
 | `file_mime_type` | MIME 类型 |
 | `file_size` | 文件大小 |
-| `file_hash` | 文件 hash，当前实现中用于完整性校验与内容复用判断 |
+| `file_hash` | 文件内容摘要，64 位小写十六进制 SHA-256；用于完整性校验与内容复用判断 |
 | `chunk_size` | 分片大小 |
 | `chunk_count` | 分片总数 |
 | `uploaded_chunk_count` | 已上传分片数 |
@@ -128,7 +130,7 @@ CREATE TABLE storage_content (
 | `id` | 分片记录 ID |
 | `task_id` | 所属上传任务 ID |
 | `part_number` | 分片序号 |
-| `part_hash` | 分片 hash |
+| `part_hash` | 分片内容摘要，64 位小写十六进制 SHA-256 |
 | `part_storage_key` | 分片临时存储位置 |
 | `status` | 分片状态 |
 | `upload_time` | 上传时间 |
@@ -165,7 +167,7 @@ UNIQUE KEY uk_storage_upload_part_task_no (task_id, part_number)
 | `file_extension` | 文件扩展名 |
 | `file_mime_type` | MIME 类型 |
 | `file_size` | 文件大小 |
-| `file_hash` | 文件 hash |
+| `file_hash` | 文件内容摘要，64 位小写十六进制 SHA-256 |
 | `storage_provider` | 正式内容存储 provider，如 `filesystem`、`db`、`minio` |
 | `storage_key` | 正式内容存储 key |
 | `storage_bucket` | 正式内容所在 bucket 或逻辑桶 |

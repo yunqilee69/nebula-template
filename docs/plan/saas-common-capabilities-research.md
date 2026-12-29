@@ -473,7 +473,7 @@ SPI 是**两层**接口，分工明确：
 
 #### 4.2.2 上传链路：服务端中转 + 两阶段转正，**没有直传、没有厂商 multipart**
 
-- 单文件：`POST /api/storage/upload` → `StorageServiceImpl#uploadSimpleFile`（`StorageServiceImpl.java:194`）把流写进 temp 区并同步计算 MD5/size；若实际字节数超过 `chunk-threshold`，直接删临时内容并抛 `INVALID_UPLOAD_MODE`（24009），强制走分片。
+- 单文件：`POST /api/storage/upload` → `StorageServiceImpl#uploadSimpleFile`（`StorageServiceImpl.java:194`）把流写进 temp 区并同步计算 SHA-256/size；若实际字节数超过 `chunk-threshold`，直接删临时内容并抛 `INVALID_UPLOAD_MODE`（24009），强制走分片。
 - 分片：`POST /api/storage/upload-tasks` → `PUT /api/storage/upload-tasks/{taskId}/parts/{partNo}`（`uploadTaskPart`，`:224`）→ `POST /api/storage/upload-tasks/{taskId}/complete`（`:265`）。这是**自研分片**：分片键 `part/<taskId>_<n>.part` 固定生成，先按 `(taskId, partNo)` 判幂等再落盘，重传时校验 `partHash`（24006）；complete 用 `SequenceInputStream` 在 temp 区合并、再整体算 `fileHash`。**没有断点查询接口**（`UploadTaskDetailDto` 只暴露 `uploadedChunkCount`），续传靠"已传分片数 + 分片幂等重传"实现。
 - 转正（bind）：`applyFileChanges`（`:330`）由业务保存流程调用；本地为 `POST /api/storage-internal/files/changes`（`StorageInternalController`，签名保护），remote 模式由 `StorageFeignClient` 转调。上传成功**不等于**正式入库，bind 才生成 `storage_file`。
 - 关键结论：**整条上传链路不触达对象存储**。`RoutingStorageContentRepository#storeTemp/storeTempPart/mergeTempParts` 只碰 `tempStore`（本地 FS），只有 `promoteToFormal` / `openFormal` / `presignFormal` / `deleteFormal` 才第一次访问 provider。
@@ -521,7 +521,7 @@ MySQL 建表在 `docs/sql/init/mysql/01-init-structure.sql`，四张表**全部�
 - 释放正式文件：`StorageServiceImpl#deleteStorageFile`（`:686`）与 `applyFileChanges` 的 `removedFileIds`，都只做"删记录 + 发事件"；先 `assertCurrentFormalLocation` 校验记录确属当前后端，否则抛 `STORAGE_BACKEND_MISMATCH`（24026，防止删记录留下旧后端孤儿）。
 - 内容回收：事件 `storage-files-released` 提交后投递，`StorageContentReleaseHandler#onEvent`（`:42`）用 `countEachByStorageKeys` 一次查出各 `storage_key` 的剩余引用数，**为 0 才 `deleteFormal`**；失败只 warn（"留下的只是孤儿内容，不影响业务数据"）。类注释自认一个已知窗口：统计与删除之间有并发绑定复用同一键时可能误删，选择接受、不加分布式锁。
 - 临时区治理：调度任务 `storage.upload.task.cleanup`（`StorageUploadTaskCleanupJobHandler`）按 `temp-retention-days` 清理 `COMPLETED` 且 `updateTime` 过期的任务：temp 主内容、各分片 temp 内容、`storage_upload_part` 与 `storage_upload_task` 行；**不删 `storage_file` 与正式区内容**。bind 成功后不立即删临时内容，只刷新任务 `updateTime` 作为保留期新基线。
-- 后端切换：`StorageSettingsDto.foreignFileCount`（`StorageFileDao#countNotInBackend`）在配置页提示"多少条正式文件不在当前后端"，配 `StorageMigrationService.migrate()`（逐项 MD5 校验、可重入跳过、不删源）+ `StorageMigrationGuard` 迁移期间拒写（24024）。
+- 后端切换：`StorageSettingsDto.foreignFileCount`（`StorageFileDao#countNotInBackend`）在配置页提示"多少条正式文件不在当前后端"，配 `StorageMigrationService.migrate()`（逐项 SHA-256 校验、可重入跳过、不删源）+ `StorageMigrationGuard` 迁移期间拒写（24024）。
 
 #### 4.2.8 安全限制
 
