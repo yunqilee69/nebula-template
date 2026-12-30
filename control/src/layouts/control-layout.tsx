@@ -91,7 +91,13 @@ export function ControlLayout() {
 
   return (
     <Layout className="control-shell">
-      <Sider width={236} className="control-shell__sider" breakpoint="lg" collapsedWidth={0}>
+      <Sider
+        width={236}
+        theme="light"
+        className="control-shell__sider"
+        breakpoint="lg"
+        collapsedWidth={0}
+      >
         <div className="control-shell__brand">
           <span className="control-shell__logo">N</span>
           <div>
@@ -100,7 +106,7 @@ export function ControlLayout() {
           </div>
         </div>
         <Menu
-          theme="dark"
+          theme="light"
           mode="inline"
           selectedKeys={[selectedKey]}
           items={menuItems}

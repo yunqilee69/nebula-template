@@ -195,8 +195,14 @@ body {
   position: sticky;
   top: 0;
   height: 100vh;
+}
+
+.control-shell__sider:not(.ant-layout-sider-zero-width) {
+  border-inline-end: 1px solid #e8edf5;
+}
+
+.control-shell__sider > .ant-layout-sider-children {
   overflow: auto;
-  background: #0b1220 !important;
 }
 
 .control-shell__brand {
@@ -219,20 +225,20 @@ body {
 }
 
 .control-shell__brand-name {
-  color: #f8fafc;
+  color: #0f172a;
   font-size: 15px;
   font-weight: 700;
   letter-spacing: 0.14em;
 }
 
 .control-shell__brand-sub {
-  color: #94a3b8;
+  color: #64748b;
   font-size: 12px;
 }
 
-.control-shell__menu {
-  border-inline-end: none !important;
-  background: transparent !important;
+.control-shell__sider .control-shell__menu.ant-menu {
+  border-inline-end: 0;
+  background: transparent;
 }
 
 .control-shell__sider-footer {
