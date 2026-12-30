@@ -45,6 +45,22 @@ describe('authManagementService', () => {
     });
   });
 
+  it('creates an invitation with expiry and usage limits', async () => {
+    mockedRequest.mockResolvedValueOnce({ id: 'inv-1', status: 'PENDING', code: 'AB12CD34' });
+
+    await authManagementService.createTenantInvitation({
+      email: 'invitee@example.com',
+      expiresInDays: 14,
+      maxUses: 3,
+    });
+
+    expect(mockedRequest).toHaveBeenCalledWith({
+      method: 'POST',
+      url: '/api/auth/tenant/invitations',
+      data: { email: 'invitee@example.com', expiresInDays: 14, maxUses: 3 },
+    });
+  });
+
   it('deletes a user and fetches user detail', async () => {
     mockedRequest.mockResolvedValueOnce(undefined);
     mockedRequest.mockResolvedValueOnce({ id: 'user-1', username: 'yunqi', status: 1 });

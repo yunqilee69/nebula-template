@@ -1,4 +1,4 @@
-import { Alert, Button, Form, Input, Modal, Select, Space, Typography } from 'antd';
+import { Alert, Button, Form, Input, InputNumber, Modal, Select, Space, Typography } from 'antd';
 import { useEffect } from 'react';
 import type { CreateTenantInvitationReq } from '@/api/auth-management';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
@@ -16,11 +16,6 @@ interface InviteMemberModalProps {
   onSubmit: (values: CreateTenantInvitationReq) => void;
 }
 
-/**
- * 邀请成员。
- *
- * <p>邀请只创建租户内账号，不创建平台账号；被邀请人首次登录时仍按多租户规则绑定平台账号。</p>
- */
 export function InviteMemberModal({
   open,
   roles,
@@ -39,8 +34,9 @@ export function InviteMemberModal({
     }
   }, [form, invitation, open]);
 
-  const invitationUrl = invitation?.token
-    ? buildInvitationUrl(invitation.token, getTenantCode() ?? '')
+  const invitationCode = invitation?.code ?? invitation?.token;
+  const invitationUrl = invitationCode
+    ? buildInvitationUrl(invitationCode, getTenantCode() ?? '')
     : '';
 
   return (
@@ -58,9 +54,9 @@ export function InviteMemberModal({
           <Alert type="success" showIcon title={t('auth.userManagement.feedback.inviteSuccess')} />
           <Typography.Text type="secondary">{t('auth.userManagement.invite.tokenHint')}</Typography.Text>
           <div>
-            <Typography.Text strong>{t('auth.userManagement.invite.tokenLabel')}</Typography.Text>
-            <Typography.Paragraph copyable={{ text: invitation.token ?? '' }} style={{ marginBottom: 8, wordBreak: 'break-all' }}>
-              {invitation.token}
+            <Typography.Text strong>{t('auth.userManagement.invite.codeLabel')}</Typography.Text>
+            <Typography.Paragraph copyable={{ text: invitationCode ?? '' }} style={{ marginBottom: 8, wordBreak: 'break-all' }}>
+              {invitationCode}
             </Typography.Paragraph>
             <Typography.Text strong>{t('auth.userManagement.invite.linkLabel')}</Typography.Text>
             <Typography.Paragraph copyable={{ text: invitationUrl }} style={{ marginBottom: 0, wordBreak: 'break-all' }}>
@@ -78,12 +74,6 @@ export function InviteMemberModal({
             name="email"
             rules={[
               { type: 'email', message: t('auth.userManagement.invite.emailInvalid') },
-              ({ getFieldValue }) => ({
-                validator: (_, value: string | undefined) =>
-                  value || getFieldValue('phone')
-                    ? Promise.resolve()
-                    : Promise.reject(new Error(t('auth.userManagement.invite.emailOrPhoneRequired'))),
-              }),
             ]}
           >
             <Input placeholder={t('auth.userManagement.placeholders.email')} />
@@ -92,12 +82,7 @@ export function InviteMemberModal({
             label={t('auth.userManagement.fields.phone')}
             name="phone"
             rules={[
-              ({ getFieldValue }) => ({
-                validator: (_, value: string | undefined) =>
-                  value || getFieldValue('email')
-                    ? Promise.resolve()
-                    : Promise.reject(new Error(t('auth.userManagement.invite.emailOrPhoneRequired'))),
-              }),
+              { whitespace: true },
             ]}
           >
             <Input placeholder={t('auth.userManagement.placeholders.phone')} />
@@ -119,6 +104,22 @@ export function InviteMemberModal({
               placeholder={t('auth.userManagement.placeholders.orgs')}
               options={orgs.map((org) => ({ value: org.id, label: org.name }))}
             />
+          </Form.Item>
+          <Form.Item
+            label={t('auth.userManagement.invite.expiresInDays')}
+            name="expiresInDays"
+            initialValue={7}
+            rules={[{ type: 'number', min: 1, max: 365, message: t('auth.userManagement.invite.expiresInDaysInvalid') }]}
+          >
+            <InputNumber min={1} max={365} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item
+            label={t('auth.userManagement.invite.maxUses')}
+            name="maxUses"
+            initialValue={1}
+            rules={[{ type: 'number', min: 1, message: t('auth.userManagement.invite.maxUsesInvalid') }]}
+          >
+            <InputNumber min={1} style={{ width: '100%' }} />
           </Form.Item>
           <Button type="primary" htmlType="submit" loading={submitting} block>
             {t('auth.userManagement.invite.submit')}

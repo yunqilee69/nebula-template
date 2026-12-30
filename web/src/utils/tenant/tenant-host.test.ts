@@ -22,6 +22,11 @@ describe('resolveTenantHost', () => {
     expect(resolveTenantHost('acme.localhost').tenantCode).toBe('acme');
     expect(resolveTenantHost('localhost').tenantCode).toBeUndefined();
   });
+
+  it('treats IPv4 and IPv6 addresses as bare hosts', () => {
+    expect(resolveTenantHost('127.0.0.1')).toEqual({ hostname: '127.0.0.1' });
+    expect(resolveTenantHost('[::1]')).toEqual({ hostname: '[::1]' });
+  });
 });
 
 describe('stored tenant code', () => {
@@ -58,14 +63,14 @@ describe('stored tenant code', () => {
 describe('buildInvitationUrl', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('keeps tenantCode in the link for bare hosts', () => {
+  it('keeps tenantCode in the link for bare hosts and uses the code query key', () => {
     vi.stubGlobal('window', {
       location: { hostname: 'localhost', port: '5173', protocol: 'http:', origin: 'http://localhost:5173' },
     });
 
-    const url = buildInvitationUrl('token-1', 'acme');
+    const url = buildInvitationUrl('A7KD92MX', 'acme');
 
-    expect(url).toBe('http://localhost:5173/invitations/accept?token=token-1&tenantCode=acme');
+    expect(url).toBe('http://localhost:5173/invitations/accept?code=A7KD92MX&tenantCode=acme');
   });
 
   it('omits tenantCode when the host already identifies the tenant', () => {
@@ -73,9 +78,19 @@ describe('buildInvitationUrl', () => {
       location: { hostname: 'acme.localhost', port: '5173', protocol: 'http:', origin: 'http://acme.localhost:5173' },
     });
 
-    const url = buildInvitationUrl('token-1', 'acme');
+    const url = buildInvitationUrl('A7KD92MX', 'acme');
 
-    expect(url).toBe('http://acme.localhost:5173/invitations/accept?token=token-1');
+    expect(url).toBe('http://acme.localhost:5173/invitations/accept?code=A7KD92MX');
+  });
+
+  it('keeps tenantCode for an IPv4 host rather than parsing an octet as tenant code', () => {
+    vi.stubGlobal('window', {
+      location: { hostname: '127.0.0.1', port: '5173', protocol: 'http:', origin: 'http://127.0.0.1:5173' },
+    });
+
+    expect(buildInvitationUrl('A7KD92MX', 'acme')).toBe(
+      'http://127.0.0.1:5173/invitations/accept?code=A7KD92MX&tenantCode=acme',
+    );
   });
 });
 

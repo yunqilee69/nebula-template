@@ -286,14 +286,39 @@ export interface PersonLink {
 export interface TenantInvitation {
   id: string;
   tenantId: string;
+  /** One-time invite code returned by the create endpoint. */
+  code?: string;
   email?: string;
   phone?: string;
   roleId?: string;
   orgId?: string;
   status: string;
   expiresAt?: string;
+  expiresInDays?: number;
+  maxUses?: number;
+  usedCount?: number;
   acceptedAt?: string;
+  /** Deprecated raw-code alias retained during migration. */
   token?: string;
+}
+
+export type InvitationChannel = 'PHONE' | 'EMAIL';
+
+export interface SendInvitationCodeReq {
+  channel: InvitationChannel;
+  contact: string;
+}
+
+export interface RegisterInvitationReq {
+  email?: string;
+  emailCode?: string;
+  phone?: string;
+  phoneCode?: string;
+  displayName?: string;
+}
+
+export interface RegisterInvitationResp {
+  status: 'ACCEPTED';
 }
 
 export interface TenantDomainSummary {

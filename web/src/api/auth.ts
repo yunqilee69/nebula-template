@@ -2,6 +2,7 @@ import { request } from '@/request/request';
 import { applyI18nOverridesFromInit } from '@/i18n/overrides';
 import { cacheUploadPolicyFromInit } from '@/stores/upload-policy-store';
 import { getAccountOnlyPerson, setAccountOnlyPassword } from '@/api/account-only';
+import { confirmsInvitationJoin } from '@/utils/auth/invitation-result';
 import type {
   FrontendInitResp,
   LoginReq,
@@ -31,6 +32,9 @@ import type {
   PersonPhoneLoginReq,
   PersonEmailLoginReq,
   TenantInvitation,
+  SendInvitationCodeReq,
+  RegisterInvitationReq,
+  RegisterInvitationResp,
   PersonSummary,
   TenantLoginEntryResp,
 } from '@/types/auth';
@@ -43,6 +47,8 @@ export interface AuthService {
   login: (data: LoginReq) => Promise<LoginResp>;
   continueTenantSelection?: (data: ContinueTenantSelectionReq) => Promise<LoginResp>;
   acceptInvitationForPerson?: (accountAccessToken: string, token: string) => Promise<TenantInvitation>;
+  sendInvitationCode?: (code: string, data: SendInvitationCodeReq) => Promise<void>;
+  registerInvitation?: (code: string, data: RegisterInvitationReq) => Promise<RegisterInvitationResp>;
   getAccountOnlyPerson?: (accountAccessToken: string) => Promise<PersonSummary>;
   setAccountOnlyPassword?: (accountAccessToken: string, data: { oldPassword?: string; newPassword: string }) => Promise<void>;
   personPhoneLogin?: (data: PersonPhoneLoginReq) => Promise<LoginResp>;
@@ -81,7 +87,7 @@ async function acceptInvitationForPerson(accountAccessToken: string, token: stri
     });
     if (response.ok) {
       const result = await response.json() as { code?: unknown; data?: TenantInvitation } | null;
-      if ((result?.code === '0' || result?.code === 0) && result.data?.status === 'ACCEPTED') return result.data;
+      if ((result?.code === '0' || result?.code === 0) && result.data && confirmsInvitationJoin(result.data)) return result.data;
     }
   } catch {
     // Never propagate transport details or backend text that could include credentials.
@@ -92,6 +98,22 @@ async function acceptInvitationForPerson(accountAccessToken: string, token: stri
 export const authService: AuthService = {
   unifiedCredentials: true,
   acceptInvitationForPerson,
+  sendInvitationCode: (code, data) =>
+    request<void>({
+      method: 'POST',
+      url: `/api/auth/invitations/${encodeURIComponent(code)}/send-code`,
+      data,
+      _nebulaAnonymous: true,
+      _nebulaSkipAuthRefresh: true,
+    }),
+  registerInvitation: (code, data) =>
+    request<RegisterInvitationResp>({
+      method: 'POST',
+      url: `/api/auth/invitations/${encodeURIComponent(code)}/register`,
+      data,
+      _nebulaAnonymous: true,
+      _nebulaSkipAuthRefresh: true,
+    }),
   getAccountOnlyPerson,
   setAccountOnlyPassword,
   getInit: async (tenantCode) => {

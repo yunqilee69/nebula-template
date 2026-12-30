@@ -48,4 +48,19 @@ describe('AccountInvitation', () => {
     expect(await screen.findByText('邀请已接受')).toBeInTheDocument();
     expect(screen.queryByText('无法接受邀请')).not.toBeInTheDocument();
   });
+
+  it('confirms the join without requiring the invitation to be exhausted', async () => {
+    const user = userEvent.setup();
+    const onAccept = vi.fn().mockResolvedValue({
+      id: 'invite-1', tenantId: 'tenant-1', status: 'PENDING',
+      acceptedAt: '2026-01-01T10:00:00', usedCount: 1, maxUses: 3,
+    });
+    const onAccepted = vi.fn();
+    render(<AccountInvitation initialToken="AB12CD34" onAccept={onAccept} onAccepted={onAccepted} onReturn={vi.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: /接受邀请/ }));
+
+    expect(await screen.findByText('邀请已接受')).toBeInTheDocument();
+    expect(onAccepted).toHaveBeenCalledOnce();
+  });
 });

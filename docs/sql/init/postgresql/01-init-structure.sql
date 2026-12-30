@@ -244,13 +244,18 @@ CREATE TABLE IF NOT EXISTS auth_tenant_invitation (
     role_id CHAR(32),
     org_id CHAR(32),
     token_hash VARCHAR(128) NOT NULL,
+    code_hash VARCHAR(128),
+    bootstrap_invitation BOOLEAN NOT NULL DEFAULT FALSE,
     status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
     expires_at TIMESTAMP NOT NULL,
+    max_uses INT NOT NULL DEFAULT 1,
+    used_count INT NOT NULL DEFAULT 0,
     accepted_at TIMESTAMP,
     create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uk_tenant_invitation_token ON auth_tenant_invitation (token_hash);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_tenant_invitation_code_hash ON auth_tenant_invitation (code_hash);
 CREATE INDEX IF NOT EXISTS idx_tenant_invitation_tenant ON auth_tenant_invitation (tenant_id, status);
 
 
@@ -267,8 +272,12 @@ COMMENT ON COLUMN auth_tenant_invitation.phone IS '受邀手机号';
 COMMENT ON COLUMN auth_tenant_invitation.role_id IS '预分配角色ID';
 COMMENT ON COLUMN auth_tenant_invitation.org_id IS '预分配组织ID';
 COMMENT ON COLUMN auth_tenant_invitation.token_hash IS '邀请令牌哈希';
+COMMENT ON COLUMN auth_tenant_invitation.code_hash IS '8位邀请码SHA-256';
+COMMENT ON COLUMN auth_tenant_invitation.bootstrap_invitation IS '是否受控租户首管引导邀请';
 COMMENT ON COLUMN auth_tenant_invitation.status IS '状态：PENDING/ACCEPTED/REVOKED/EXPIRED';
 COMMENT ON COLUMN auth_tenant_invitation.expires_at IS '过期时间';
+COMMENT ON COLUMN auth_tenant_invitation.max_uses IS '成功加入次数上限';
+COMMENT ON COLUMN auth_tenant_invitation.used_count IS '成功加入次数';
 COMMENT ON COLUMN auth_tenant_invitation.accepted_at IS '接受时间';
 COMMENT ON COLUMN auth_tenant_invitation.create_time IS '创建时间';
 COMMENT ON COLUMN auth_tenant_invitation.update_time IS '更新时间';

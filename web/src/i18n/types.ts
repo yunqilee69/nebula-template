@@ -407,10 +407,15 @@ export interface NebulaUserManagementMessages {
     submit: string;
     close: string;
     tokenLabel: string;
+    codeLabel: string;
     linkLabel: string;
     tokenHint: string;
     emailInvalid: string;
     emailOrPhoneRequired: string;
+    expiresInDays: string;
+    expiresInDaysInvalid: string;
+    maxUses: string;
+    maxUsesInvalid: string;
   };
   placeholders: {
     username: string;
@@ -1648,6 +1653,29 @@ export interface NebulaAuthMessages {
   apiManagement: NebulaApiManagementMessages;
   apiPermission: NebulaApiPermissionMessages;
   select: NebulaSelectMessages;
+  invitationAcceptance: {
+    title: string;
+    description: string;
+    email: string;
+    phone: string;
+    emailCode: string;
+    phoneCode: string;
+    displayName: string;
+    sendEmailCode: string;
+    sendPhoneCode: string;
+    submit: string;
+    existingAccount: string;
+    goToLogin: string;
+    loginHint: string;
+    missingCode: string;
+    contactRequired: string;
+    codeRequired: string;
+    success: string;
+    registerFailed: string;
+    codeSent: string;
+    secondsRemaining: string;
+    optional: string;
+  };
 }
 
 export interface NebulaApiManagementMessages {

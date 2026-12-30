@@ -1,5 +1,6 @@
 import { Alert, Button, Flex, Form, Input } from 'antd';
 import { useLayoutEffect, useRef, useState } from 'react';
+import { confirmsInvitationJoin } from '@/utils/auth/invitation-result';
 import type { AccountInvitationProps } from './account-invitation.types';
 
 export function AccountInvitation({ initialToken, onAccept, onAccepted, onReturn }: AccountInvitationProps) {
@@ -19,7 +20,7 @@ export function AccountInvitation({ initialToken, onAccept, onAccepted, onReturn
     try {
       const invitation = await onAccept(token.trim());
       if (!active.current) return;
-      if (invitation?.status === 'ACCEPTED') {
+      if (confirmsInvitationJoin(invitation)) {
         try {
           onAccepted();
         } catch {

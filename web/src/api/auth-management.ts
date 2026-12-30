@@ -24,6 +24,8 @@ export interface CreateTenantInvitationReq {
   phone?: string;
   roleId?: string;
   orgId?: string;
+  expiresInDays?: number;
+  maxUses?: number;
 }
 
 export interface AuthManagementService {

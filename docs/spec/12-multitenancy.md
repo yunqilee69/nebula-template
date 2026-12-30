@@ -219,8 +219,9 @@ acme 页面点击“切换到 beta”
 - 只接受配置的 base domain 后缀，防止 `acme.app.example.com.evil.com`；
 - 只信任可信代理的 `Host` / `X-Forwarded-Host`，网关剥离外部同名头；
 - 租户子域上忽略 `?tenantCode=` 覆盖，避免跨租户钓鱼；
+- Web 在裸 IPv4（或 `localhost` 等无法从域名识别租户的入口）生成邀请链接时，可在链接查询参数中保留 `tenantCode`，仅作为前端回退提示；不从 IPv4 首段推导企业码，不改变服务端拒绝 IP 作为租户 Host 的规则，也不决定邀请码绑定的企业；
 - 网关仅对上述三个精确 GET 路径保留外部 `X-Tenant-Code`，并始终剥离外部 `X-Tenant-Id`；其他路径和方法不得把客户端租户头送到下游。保留下来的企业码一旦提供即为权威选择，必须归一化后校验；编码无效、租户不存在、停用或未完成开通时直接报错，不能回退 Host、缓存或默认租户；可信租户 Host 与显式企业码冲突也必须拒绝；
-- 多租户模式下，普通 API 以及除上述受控发现路径和固定品牌资源 GET 外的匿名请求必须严格解析租户上下文，不能因为裸基域、未知子域或解析失败而回退默认租户；固定品牌资源仅按可信 Host 或其既有公开品牌兜底规则解析，不接受企业码头；
+- 多租户模式下，普通 API 及需要租户上下文的匿名请求必须严格解析租户，不能因裸基域、未知子域或解析失败回退默认租户；固定品牌资源仅按可信 Host 或其既有公开品牌兜底规则解析，不接受企业码头。第 11.1.1 节两个匿名邀请注册端点按邀请码确定目标企业，不采用裸域默认租户兜底，也不额外接受 `X-Tenant-Code`；
 - `default-tenant-id` 必须指向 ACTIVE 的普通租户，不能指向平台层 `'0'`；默认租户解析失败时，品牌接口也直接报错；
 - 租户状态为 `SUSPENDED`/`EXPIRED`/`DELETED` 时，已验证的租户子域名仍解析到品牌化停用页，不返回通用 404。
 
@@ -325,21 +326,13 @@ PostgreSQL：`TINYINT` → `SMALLINT` 或 `BOOLEAN`，`DATETIME` → `TIMESTAMP`
 
 ### 5.6 邀请成员（目标）
 
-邀请接受只创建/关联企业成员；接受者须按[全局账号规范](./12-global-identity.md)完成本人全局验证和受控关联。不能要求用户输入一个新的租户本地密码，不以工作联系方式推断全局身份，也不分发共享凭证。当前实现的邀请接受接口与目标生命周期须另行核验。
+邀请码授权加入指定企业，不证明接受者身份。新用户以邀请 OTP 验证个人联系方式后注册；既有账号须本人全局认证后接受。两条路径均遵守[全局账号规范](./12-global-identity.md)，不使用租户本地凭证、工作联系方式或共享密码。
 
-1. 租户管理员在用户管理页输入邮箱/手机号、角色、组织；该能力在多租户和单租户模式下都可用；
-2. 校验该联系方式在本租户是否已有 `auth_user`；
-3. 创建 `auth_tenant_invitation`，token 存 SHA-256，单次使用，7 天有效；填写了邮箱且邮件通道开启时，同步发送邀请邮件；
-4. 创建接口一次性返回原始 token 和邀请链接，作为邮件未配置、发送失败或线下交付时的兜底；服务端不再提供二次查看；
-5. 被邀请人接受：
-   - 若租户内还没有 `auth_user`，先创建待激活账号；
-   - 已有全局身份 → 由被邀请者经当前支持的全局验证/认领流程建立关联；仅联系方式相同不能自动关联；
-   - 没有已激活全局身份 → 按受控邀请/认领流程完成账号激活与关联；不得从工作联系方式创建已验证全局凭证或发放共享密码；
-   - 需要管理员批准的租户，关联先为 `PENDING`，批准后 ACTIVE；
-   - 激活 `auth_user`；
-   - 用户名冲突时拒绝覆盖/自动合并，由本人完成规范化的认领处理；
-6. 邀请 token 绑定租户，不能跨租户使用；
-7. 邀请被接受后：关联为 ACTIVE 才签发租户会话；`PENDING` 不签发令牌，只提示等待审批；其余情况引导用户按全局账号规范完成认证/认领。
+1. 租户管理员可为本企业创建邀请，平台管理员可在控制平面为指定企业创建。普通邀请可选邮箱、手机号、企业内角色或组织；`expiresInDays` 默认 7，`maxUses` 默认 1 且范围为 1–1000。服务端使用 `SecureRandom` 生成 8 位邀请码，数据库只存哈希，原码和链接只在创建时返回，后续不可查询；邮件或短信交付依对应通道，见事务通知条款。
+2. 未指定联系方式时为开放邀请，接受者须至少验证一种个人联系方式；指定一项时该项须匹配并已验证，指定两项时两项均须匹配并已验证。新用户按邀请用途完成 OTP；既有账号使用其经本系统 OTP 验证的个人联系方式。收件地址、企业成员资料和第三方声明均不能替代验证。
+3. 邀请注册在同一事务创建非平台管理员的全局 person、企业成员及 `ACTIVE` 关联。服务端生成全局唯一、可由本人按凭证规则修改的用户名，不要求初始密码。已归属既有账号的联系方式不得用来匿名重建账号或建立关联。普通邀请只分配其显式配置的企业角色和组织，不可绕过首管开通；首管使用控制平面受控、指定联系方式且限用一次的引导邀请。
+4. 邀请仅用于绑定的企业，未过期、未撤销且成功次数少于 `maxUses` 时才可使用；授权管理员撤销后拒绝新使用，不影响已成功加入的成员。成员、关联、授权和成功次数在同一事务提交，并发成功次数不得超过上限。发码、校验、失败、回滚、重复加入及已有成员均不消耗次数，不覆盖已撤销或禁用的关联。
+5. 发码、注册和接受须限制来源 IP、设备的尝试频率；不得记录邀请码明文或含邀请码的链接及请求路径。注册或接受成功不直接签发企业会话，须走正常登录。以上为目标契约，部署与撤销能力须按版本单独验收。
 
 ### 5.7 关联状态与撤销
 
@@ -351,7 +344,7 @@ PostgreSQL：`TINYINT` → `SMALLINT` 或 `BOOLEAN`，`DATETIME` → `TIMESTAMP`
 | 租户用户被删除 | 关联置 `REVOKED`；撤销会话；平台账号保留 |
 | 平台账号被禁用 | 关联保留但不可登录；撤销该 person 所有租户会话 |
 | 关联被用户/管理员撤销 | 置 `REVOKED`；撤销该租户会话；恢复必须由本人按全局账号规范显式认领，不能走旧绑定挑战 |
-| 关联处于 `PENDING` | 不签发令牌；不新建关联；审批通过后置 `ACTIVE` |
+| 非邀请流程的关联处于 `PENDING` | 不签发令牌；不新建关联；满足该流程自身批准条件后置 `ACTIVE`；邀请流程不能以管理员审批替代本人验证 |
 | 租户被暂停 | 保留关联；撤销该租户全部会话；不可进入 |
 
 `auth_person_user`：
@@ -413,7 +406,7 @@ CREATE TABLE auth_person_user (
 | 场景 | 模板编码 | 字段 |
 |---|---|---|
 | 平台账号邮箱验证码 | `EMAIL_VERIFICATION_CODE` | `code`、`expireMinutes` |
-| 成员邀请 | `TENANT_INVITATION` | `tenantName`、`expiresInDays`、`entryUrl`、`hasEntryUrl`、`invitationToken`、`hasInvitationToken`、`invitationLink`、`hasInvitationLink` |
+| 成员邀请 | `TENANT_INVITATION` | `tenantName`、`expiresInDays`、`entryUrl`、`hasEntryUrl`、`invitationCode`（兼容名 `invitationToken`）、`hasInvitationToken`、`invitationLink`、`hasInvitationLink` |
 | 加入企业欢迎 | `TENANT_JOINED` | `tenantName`、`entryUrl`、`hasEntryUrl` |
 | 密码/凭证通知（历史通知事件，不能替代全局凭证找回） | `PASSWORD_RESET` | `userId`、`username`、`nickname` |
 
@@ -568,7 +561,7 @@ API 响应、日志与 i18n 查找均使用完整错误码，详见[异常处理
 | `auth.19010` | `PERSON_USERNAME_INVALID` | 平台用户名格式非法 |
 | `auth.19011` | `TENANT_USER_DISABLED` | 租户用户已禁用 |
 | `auth.19012` | `PERSON_DISABLED` | 平台账号已禁用 |
-| `auth.19013` | `TENANT_INVITATION_INVALID` | 邀请无效/过期/已使用 |
+| `auth.19013` | `TENANT_INVITATION_INVALID` | 邀请无效、过期、撤销或达到使用上限 |
 | `auth.19014` | `PLATFORM_ADMIN_REQUIRED` | 仅平台管理员可操作（常量名保留，语义为平台管理员） |
 | `auth.19016` | `TENANT_SUBDOMAIN_RESERVED` | 子域名保留/不可用 |
 | `auth.19018` | `PERSON_ALREADY_BOUND` | 该平台账号已关联本租户的其他用户 |
@@ -899,7 +892,10 @@ POST /api/auth/phone-login                 全局 person 手机 OTP 登录
 POST /api/auth/email-login                 全局 person 邮箱 OTP 登录
 POST /api/auth/platform-login             控制平面独立平台账号密码登录
 POST /api/auth/login/binding/complete     旧绑定兼容路由；不属于新目标契约
-POST /api/auth/register                   按注册策略创建全局 person 和目标企业成员关联
+POST /api/auth/register                   匿名普通自助注册；受企业普通注册策略约束
+POST /api/auth/invitations/{code}/send-code  匿名发送邀请注册联系方式 OTP
+POST /api/auth/invitations/{code}/register   匿名新用户邀请注册（不提交全局用户名或密码）
+POST /api/auth/invitations/accept-for-person  既有账号以本人 ACCOUNT_ONLY 全局会话接受邀请
 POST /api/auth/forgot-password/send-code  全局 person 找回验证码
 POST /api/auth/forgot-password/verify-code 全局 person 验证并换取短时改密票据
 POST /api/auth/forgot-password/change     全局 person 改密；返回 RESET_COMPLETE，不签发登录会话（代码级）
@@ -922,11 +918,19 @@ POST /api/auth/send-phone-code                 {phone, purpose, tenantCode?}
 POST /api/auth/send-email-code                 {email, purpose, tenantCode?}
 POST /api/auth/phone-login                     {phone, code, tenantCode?}
 POST /api/auth/email-login                     {email, code, tenantCode?}
+POST /api/auth/register                        {platformUsername, platformDisplayName, platformPassword, tenantCode?, personalPhone?, personalPhoneCode?, personalEmail?, personalEmailCode?, ...}
+POST /api/auth/invitations/{code}/send-code     {channel, contact}；channel 为 EMAIL 或 PHONE
+POST /api/auth/invitations/{code}/register      {email?, emailCode?, phone?, phoneCode?, displayName?}
+POST /api/auth/invitations/accept-for-person    {token}；token 为邀请码
 ```
 
-`REGISTER_CONTACT` 用于验证注册时填写的可选个人联系方式，不能验证租户工作联系方式。独立全局 person 注册路由已延期。`POST /api/auth/platform-login` 是独立控制平面用户名 + 密码入口，不与数据平面统一登录混为一谈。
+普通自助注册填写个人联系方式时，使用顶层 `send-phone-code` / `send-email-code` 的 `REGISTER_CONTACT` 用途，不验证租户工作联系方式。独立全局 person 注册路由已延期。`POST /api/auth/platform-login` 是独立控制平面用户名 + 密码入口，不与数据平面统一登录混为一谈。
 
 在允许自助注册的目标企业中，`/api/auth/register` 使用 `platformUsername/platformDisplayName/platformPassword` 创建全局 person 与该企业的成员及关联。旧 `username/password` 字段不是必填凭证，服务忽略这些字段，不写入成员密码。`personal*` 字段是可选且须 OTP 验证的个人联系方式，不是租户工作联系方式。多租户与单租户的客户端请求、目标企业解析和注册结果须分别验收。
+
+邀请注册使用独立的 `{code}/send-code` 与 `{code}/register`，路径参数 `{code}` 为 8 位邀请码。OTP 绑定邀请码、通道和规范化后的个人联系方式，不是顶层 `REGISTER_CONTACT` OTP；每项提交的联系方式须带对应 OTP，必验项按第 5.6 节判定。两个入口从邀请码确定企业，不接受企业码覆盖；可信企业 Host 或单租户默认企业不得与邀请码绑定的企业冲突。普通自助注册开关不控制邀请注册；无效邀请不能降级到普通注册。
+
+`accept-for-person` 不在匿名注册白名单，要求本人全局认证的 `ACCOUNT_ONLY` 会话；企业 OAuth、业务或平台管理员会话不能代替。旧匿名 `/api/auth/invitations/accept` 不属于目标注册契约。新匿名白名单仅放行带一段邀请码路径参数的 `POST .../{code}/send-code` 和 `POST .../{code}/register`，不放行整个邀请路径前缀。
 
 公开品牌接口只覆盖两个精确的 GET 路径：`/api/frontend/init` 与
 `/api/frontend/brand-assets/{slot}`，并按第 3.3 节解析租户；企业码请求头只允许出现在
@@ -968,7 +972,7 @@ PUT  /api/auth/tenant/oauth2-providers/{id}
 DELETE /api/auth/tenant/oauth2-providers/{id}
 GET  /api/auth/tenant/members
 GET  /api/auth/tenant/invitations
-POST /api/auth/tenant/invitations              邀请成员，返回一次性 token 与邀请链接
+POST /api/auth/tenant/invitations              邀请本企业成员，仅创建时返回邀请码与邀请链接
 DELETE /api/auth/tenant/members/{userId}
 GET  /api/auth/tenant/person-links
 DELETE /api/auth/tenant/person-links/{id}
@@ -1088,7 +1092,7 @@ PERSON_CURRENT, PERSON_PROFILE, PERSON_PASSWORD, PERSON_TENANTS, PERSON_LINKS,
 PERSON_LOGOUT_ALL, TENANT_LOGIN, TENANT_BINDING_COMPLETE
 ```
 
-匿名端点白名单只应登记已审查的目标业务认证、登录初始化、租户选择和 OAuth 回调路径；旧 `person-login`、tenant-local OTP、binding/handoff、旧注册路由不得因历史存在自动列入新规范白名单。`/api/auth/account/person/**` 需要相应个人/租户会话范围授权；品牌白名单只放行第 3.3 节规定的精确路径与固定资源槽位。客户端白名单更新和真实接线须按版本单独验证。
+匿名端点白名单只应登记已审查的目标业务认证、登录初始化、租户选择、注册和 OAuth 回调路径；邀请注册只放行第 11.1.1 节列出的两条匿名 `POST` 路径。旧 `person-login`、tenant-local OTP、binding/handoff、旧注册路由不得因历史存在自动列入新规范白名单。`/api/auth/account/person/**` 需要相应个人/租户会话范围授权；品牌白名单只放行第 3.3 节规定的精确路径与固定资源槽位。客户端白名单更新和真实接线须按版本单独验证。
 
 控制平面 `control/` 使用自己的轻量 API 层，不依赖 `packages/client-sdk`；邮箱/手机号登录端点不在控制平面调用范围内。
 
@@ -1111,6 +1115,7 @@ PERSON_LOGOUT_ALL, TENANT_LOGIN, TENANT_BINDING_COMPLETE
 | 平台账号越权 | 平台接口要求 `PLATFORM` 会话；租户会话即使绑定 `platform_admin=true` 也被拒绝 |
 | XSS 跨租户 | 租户令牌各子域独立；平台账号自助接口同样受租户令牌约束 |
 | 登录暴力破解 | IP/设备/账号多维限流；person OTP 每码最多 5 次错误尝试并限流 IP、设备和联系方式；避免永久全局锁定 |
+| 邀请码猜测或滥用 | 对发码、注册和接受按 IP、设备限流；仅存哈希；复核绑定企业、过期、撤销和使用上限；原子更新成功次数 |
 | 验证码跨租户 | key 带 `tenantId` |
 | 文件跨租户 | key 前缀、表 `tenant_id`、签名下载绑定租户 |
 | 平台管理员滥用 | 审计、不能读 secret/密码；没有跨租户会话 |
@@ -1191,16 +1196,18 @@ VITE_TENANT_ENTRY_URL_TEMPLATE=https://{code}.app.example.com
 | 显式目标企业没有可用关联 | 拒绝，不自动绑定、不列举其他企业；认领须独立完成 |
 | 关联为 `PENDING` / `REVOKED` | 不签发租户令牌；按规范状态处理，不能由旧绑定挑战绕过 |
 | 关联 ACTIVE 但全局 person 已禁用 | 通用认证失败，不签发令牌，不能重新绑定绕过 |
-| 邀请或受控认领有效，且不存在关联冲突 | 经本人独立验证后建立关联；保留已有成员 `user_id`、角色、组织和业务引用 |
+| 受控认领有效，且不存在关联冲突 | 经本人独立验证后建立关联；保留已有成员 `user_id`、角色、组织和业务引用 |
 | 认领时全局用户名或成员关联冲突 | 拒绝，不自动绑定、合并或覆盖 |
-| `/api/auth/register` | 注册启用时创建全局 person 和目标企业成员关联，不设置租户本地密码；分别验收单租户和多租户请求与结果 |
+| 普通自助 `/api/auth/register` | 普通注册启用时创建全局 person 和目标企业成员关联，不设置租户本地密码；分别验收单租户和多租户 |
+| 匿名邀请注册与既有账号接受 | 新用户经邀请 OTP 验证，不提交用户名或初始密码；既有账号须本人 `ACCOUNT_ONLY` 全局认证；成功均不直接签发租户会话 |
+| 邀请过期、撤销、使用上限与并发 | 无效邀请不回退普通注册；发码、失败、回滚和重复加入不计数，并发成功次数不超过上限 |
 | 租户工作联系方式与 person 联系方式相同 | 字段仍独立；不自动复制、验证、合并或关联 |
 | 同一全局 username 在 A/B 租户 | 一个全局 person，多条明确 tenant link；不创建重复 person |
 | A/B 租户成员填写相同工作手机号 | 仅保留独立成员资料，不据此认证或建立全局关联 |
 | 租户用户禁用 | 旧令牌失效，refresh 拒绝 |
 | 平台账号禁用 | 所有租户不可进入/续期 |
 | 全局 person 凭证找回 | 仅使用经验证的个人联系方式；改密返回 `RESET_COMPLETE`，不签发会话；租户管理员不能重置 person 密码 |
-| 生成邀请，填写邮箱且发送成功 | 邀请落库，邮件包含邀请链接和原始 token |
+| 生成邀请，填写邮箱且发送成功 | 邀请落库，邮件包含邀请链接和原始邀请码 |
 | 生成邀请，控制平面调用 | 使用 `nebula.tenant.email.*`；租户管理页调用时使用当前租户 `notify.email.*` |
 | 接受邀请加入企业，欢迎邮件失败 | 加入成功，邮件失败只记日志 |
 | 邮件通道 `none` 或收件人为空 | 跳过发信，主业务继续 |

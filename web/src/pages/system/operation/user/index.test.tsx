@@ -17,7 +17,7 @@ function createService(overrides: Partial<AuthManagementService> = {}): AuthMana
       total: 1,
     } satisfies PageResp<UserResp>),
     createUser: vi.fn().mockResolvedValue(undefined),
-    createTenantInvitation: vi.fn().mockResolvedValue({ id: 'inv-1', tenantId: 'tenant-1', status: 'PENDING', token: 'invite-token' }),
+    createTenantInvitation: vi.fn().mockResolvedValue({ id: 'inv-1', tenantId: 'tenant-1', status: 'PENDING', code: 'AB12CD34' }),
     updateUser: vi.fn().mockResolvedValue(undefined),
     deleteUser: vi.fn().mockResolvedValue(undefined),
     getUserDetail: vi.fn().mockResolvedValue({ id: 'user-1', username: 'yunqi', nickname: '云起', status: 1 }),
@@ -91,7 +91,7 @@ describe('UserManagementPage', () => {
     expect(within(dialog).getByLabelText('密码')).toBeInTheDocument();
   });
 
-  it('creates a tenant invitation and shows the one-time token', async () => {
+  it('creates a tenant invitation with validity and use limits and shows its code', async () => {
     const user = userEvent.setup();
     const service = renderPage();
 
@@ -99,14 +99,19 @@ describe('UserManagementPage', () => {
 
     const dialog = await screen.findByRole('dialog', { name: '邀请成员' });
     await user.type(within(dialog).getByLabelText('邮箱'), 'invitee@example.com');
+    await user.clear(within(dialog).getByLabelText('有效天数'));
+    await user.type(within(dialog).getByLabelText('有效天数'), '14');
+    await user.clear(within(dialog).getByLabelText('最大加入人数'));
+    await user.type(within(dialog).getByLabelText('最大加入人数'), '3');
     await user.click(within(dialog).getByRole('button', { name: '生成邀请' }));
 
     await waitFor(() => {
       expect(service.createTenantInvitation).toHaveBeenCalledWith(
-        expect.objectContaining({ email: 'invitee@example.com' }),
+        expect.objectContaining({ email: 'invitee@example.com', expiresInDays: 14, maxUses: 3 }),
       );
     });
-    expect(await within(dialog).findByText('invite-token')).toBeInTheDocument();
+    expect(await within(dialog).findByText('AB12CD34')).toBeInTheDocument();
+    expect(within(dialog).getByText(/\?code=AB12CD34/)).toBeInTheDocument();
   });
 
   it('resets the selected user password from the ProTable toolbar', async () => {

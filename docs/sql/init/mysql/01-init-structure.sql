@@ -159,13 +159,18 @@ CREATE TABLE IF NOT EXISTS auth_tenant_invitation (
     role_id CHAR(32) COMMENT '预分配角色ID',
     org_id CHAR(32) COMMENT '预分配组织ID',
     token_hash VARCHAR(128) NOT NULL COMMENT '邀请令牌哈希',
+    code_hash VARCHAR(128) COMMENT '8位邀请码SHA-256',
+    bootstrap_invitation TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否受控租户首管引导邀请',
     status VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT '状态：PENDING/ACCEPTED/REVOKED/EXPIRED',
     expires_at DATETIME NOT NULL COMMENT '过期时间',
+    max_uses INT NOT NULL DEFAULT 1 COMMENT '成功加入次数上限',
+    used_count INT NOT NULL DEFAULT 0 COMMENT '成功加入次数',
     accepted_at DATETIME COMMENT '接受时间',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_tenant_invitation_token (token_hash),
+    UNIQUE KEY uk_tenant_invitation_code_hash (code_hash),
     KEY idx_tenant_invitation_tenant (tenant_id, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='租户邀请表';
 

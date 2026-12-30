@@ -16,10 +16,25 @@ function normalizeTenantCode(code: string | null | undefined): string | undefine
   return normalized || undefined;
 }
 
+function isIpAddress(hostname: string): boolean {
+  if (hostname.includes(':')) return true;
+
+  const octets = hostname.split('.');
+  return octets.length === 4 && octets.every((octet) => {
+    if (!/^\d{1,3}$/.test(octet)) return false;
+    const value = Number(octet);
+    return value >= 0 && value <= 255;
+  });
+}
+
 export function resolveTenantHost(hostname = typeof window === 'undefined' ? '' : window.location.hostname): TenantHostInfo {
   const normalized = normalizeHostname(hostname);
   if (!normalized) {
     return { hostname: '' };
+  }
+
+  if (isIpAddress(normalized)) {
+    return { hostname: normalized };
   }
 
   const labels = normalized.split('.');
@@ -147,9 +162,9 @@ export function buildTenantUrl(tenant: { code?: string; subdomain?: string }): s
  */
 export function buildInvitationUrl(token: string, tenantCode: string, path = '/invitations/accept'): string {
   if (typeof window === 'undefined') {
-    return `${path}?token=${encodeURIComponent(token)}`;
+    return `${path}?code=${encodeURIComponent(token)}`;
   }
-  const params = new URLSearchParams({ token });
+  const params = new URLSearchParams({ code: token });
   if (!resolveTenantHost().tenantCode && tenantCode) {
     params.set('tenantCode', tenantCode);
   }

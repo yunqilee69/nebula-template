@@ -66,6 +66,15 @@ describe('authService', () => {
       expect(mockedRequest).not.toHaveBeenCalled();
     });
 
+    it('recognizes a completed join even when a multi-use invitation remains pending', async () => {
+      const invitation = {
+        id: 'invitation-1', tenantId: 'tenant-1', status: 'PENDING',
+        acceptedAt: '2026-01-01T10:00:00', usedCount: 1, maxUses: 3,
+      };
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ code: '0', data: invitation })));
+      await expect(authService.acceptInvitationForPerson!('restricted-access', 'manual-token')).resolves.toEqual(invitation);
+    });
+
     it.each([['array with numeric zero', [0]], ['array with string zero', ['0']]])(
       'rejects a malformed coercible API result code: %s', async (_label, code) => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
@@ -83,6 +92,7 @@ describe('authService', () => {
       ['HTTP 401', 401, 'auth.10001', null],
       ['business rejection', 200, 'auth.10001', null],
       ['missing confirmation', 200, '0', null],
+      ['unused pending invitation', 200, '0', { id: 'invitation-1', tenantId: 'tenant-1', status: 'PENDING', usedCount: 0 }],
     ])('fails safely on %s without refresh or logging the response', async (_label, status, code, data) => {
       const fetchMock = vi.fn().mockResolvedValue(Response.json({ code, message: 'echo: manual-token', data }, { status }));
       vi.stubGlobal('fetch', fetchMock);
