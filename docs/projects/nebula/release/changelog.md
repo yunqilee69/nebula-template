@@ -13,6 +13,7 @@ format: md
 
 ### Changed
 
+- **找回密码邮件**：自助找回密码改用 `EMAIL_PASSWORD_RECOVERY_CODE`，其他邮箱验证码仍用 `EMAIL_VERIFICATION_CODE`。已有库须在部署新版认证服务前按数据库方言执行对应版本的 `28-password-recovery-email-template.sql`（开发期位于 `docs/sql/unreleased/{mysql,postgresql}/`），无需重跑 0.4.0 脚本。
 - `nebula-storage`：文件内容摘要统一迁移为 64 位小写十六进制 SHA-256，覆盖普通上传、分片上传、合并校验、内容锁和后端迁移。该变更不兼容历史 MD5，不提供运行时双算法读取或自动回填；上线前必须完成现有 `fileHash` / `partHash` 的全量重建，并按新摘要重建依赖的去重/定位数据。
 - **存储上传统一改为服务端中转**：浏览器上传统一进入服务端临时区，业务保存后由后端绑定并转入正式区；删除 `storage_upload_task.upload_mode`、`object_key`、`expire_time`。已有数据库执行 `docs/sql/unreleased/{mysql,postgresql}/27-storage-remove-direct-upload-columns.sql` 前，须先盘点并清理 quarantine 前缀下的遗留对象；SQL 不会删除对象存储对象。
 

@@ -406,6 +406,7 @@ CREATE TABLE auth_person_user (
 | 场景 | 模板编码 | 字段 |
 |---|---|---|
 | 平台账号邮箱验证码 | `EMAIL_VERIFICATION_CODE` | `code`、`expireMinutes` |
+| 用户自助找回密码邮箱验证码 | `EMAIL_PASSWORD_RECOVERY_CODE` | `code`、`expireMinutes` |
 | 成员邀请 | `TENANT_INVITATION` | `tenantName`、`expiresInDays`、`entryUrl`、`hasEntryUrl`、`invitationCode`（兼容名 `invitationToken`）、`hasInvitationToken`、`invitationLink`、`hasInvitationLink` |
 | 加入企业欢迎 | `TENANT_JOINED` | `tenantName`、`entryUrl`、`hasEntryUrl` |
 | 密码/凭证通知（历史通知事件，不能替代全局凭证找回） | `PASSWORD_RESET` | `userId`、`username`、`nickname` |
@@ -421,6 +422,7 @@ CREATE TABLE auth_person_user (
 | 事件 | 收件人 | 配置来源 | 失败策略 |
 |---|---|---|---|
 | 平台账号邮箱验证码 | 全局 person 邮箱 | `nebula.tenant.email.*`（部署级） | 匿名请求发送失败可跳过；通道开启但配置缺失返回 `auth.10037` 或认证邮件配置错误 |
+| 用户自助找回密码邮箱验证码 | 状态为 ACTIVE 且凭证已启用的全局 person 的已验证邮箱 | `nebula.tenant.email.*`（部署级） | 匿名请求不暴露账号是否存在；发送失败不创建验证码 |
 | 生成成员邀请（租户管理） | `invitation.email` | 当前租户 `notify.email.*` 与有效 `TENANT_INVITATION` 模板 | 通道开启但配置缺失/发送失败 → 回滚邀请并返回 `auth.10030`；模板不可用返回 `auth.10037` |
 | 生成成员邀请（控制平面） | `invitation.email` | `nebula.tenant.email.*` | 配置缺失返回 `auth.10031`，发送失败返回 `auth.10032`，模板不可用返回 `auth.10037`，回滚邀请 |
 | 接受邀请、加入企业 | `auth_user.email` | 当前租户 `notify.email.*` 与有效 `TENANT_JOINED` 模板 | 尽力发送；失败只记日志，不阻断加入 |

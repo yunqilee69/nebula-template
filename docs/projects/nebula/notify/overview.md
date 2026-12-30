@@ -169,7 +169,9 @@ nebula:
 
 ## 9. 平台行与租户覆盖
 
-通知模板与通知类别的平台默认写在 `tenant_id='0'`。初始化 SQL 的 5 个内置类别与平台模板（`PASSWORD_RESET`、`TENANT_INVITATION`、`TENANT_JOINED`、`EMAIL_VERIFICATION_CODE`）只落平台行，不再给每个租户复制一份。
+通知模板与通知类别的平台默认写在 `tenant_id='0'`。初始化 SQL 的 5 个内置类别与平台模板（`PASSWORD_RESET`、`TENANT_INVITATION`、`TENANT_JOINED`、`EMAIL_VERIFICATION_CODE`、`EMAIL_PASSWORD_RECOVERY_CODE`）只落平台行，不再给每个租户复制一份。
+
+`EMAIL_PASSWORD_RECOVERY_CODE` 专门用于用户自助找回密码。认证服务只向已验证且处于 active、凭证已启用状态的全局 person 邮箱发送，并沿用匿名请求的防枚举、限流和验证码有效期策略；模板变量为 `code`、`expireMinutes`，邮件必须说明验证码仅用于找回密码、有效期以及非本人操作请忽略。
 
 - 租户没有同编码模板时，整份使用平台模板，来源 `PLATFORM`；
 - 租户有同编码模板时来源 `OVERRIDDEN`：字段按 `platform_field_id` 对齐，渠道变体按 `platform_variant_id` 再按 `channel_type` 对齐，租户文案胜出；

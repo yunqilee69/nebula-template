@@ -1299,6 +1299,15 @@ INSERT INTO sys_notify_template (
         'SECURITY',
         CURRENT_TIMESTAMP,
         CURRENT_TIMESTAMP
+    ),
+    (
+        '019cf114a0009000800000000000000a', current_setting('nebula.default_tenant_id'),
+        'EMAIL_PASSWORD_RECOVERY_CODE',
+        '邮箱找回密码验证码',
+        '用户通过已验证邮箱找回密码时发送',
+        'SECURITY',
+        CURRENT_TIMESTAMP,
+        CURRENT_TIMESTAMP
     )
 ON CONFLICT (tenant_id, template_code) DO UPDATE SET
     template_name = EXCLUDED.template_name,
@@ -1321,7 +1330,9 @@ INSERT INTO sys_notify_template_field (
     ('019cf114a00090008000000000000031', current_setting('nebula.default_tenant_id'), '019cf114a00090008000000000000008', 'entryUrl', '企业入口地址', FALSE, '', 'https://acme.example.com', '企业登录入口', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
     ('019cf114a00090008000000000000032', current_setting('nebula.default_tenant_id'), '019cf114a00090008000000000000008', 'hasEntryUrl', '是否有企业入口', FALSE, 'false', 'true', '模板条件变量', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
     ('019cf114a00090008000000000000035', current_setting('nebula.default_tenant_id'), '019cf114a00090008000000000000009', 'code', '验证码', TRUE, NULL, '123456', '邮箱验证码明文', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-    ('019cf114a00090008000000000000036', current_setting('nebula.default_tenant_id'), '019cf114a00090008000000000000009', 'expireMinutes', '有效期分钟数', TRUE, NULL, '5', '验证码有效期（分钟）', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+    ('019cf114a00090008000000000000036', current_setting('nebula.default_tenant_id'), '019cf114a00090008000000000000009', 'expireMinutes', '有效期分钟数', TRUE, NULL, '5', '验证码有效期（分钟）', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('019cf114a00090008000000000000037', current_setting('nebula.default_tenant_id'), '019cf114a0009000800000000000000a', 'code', '验证码', TRUE, NULL, '123456', '邮箱找回密码验证码明文', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    ('019cf114a00090008000000000000038', current_setting('nebula.default_tenant_id'), '019cf114a0009000800000000000000a', 'expireMinutes', '有效期分钟数', TRUE, NULL, '5', '邮箱找回密码验证码有效期（分钟）', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
 ON CONFLICT (tenant_id, template_id, field_code) DO UPDATE SET
     field_name = EXCLUDED.field_name,
     is_required = EXCLUDED.is_required,
@@ -1378,6 +1389,18 @@ INSERT INTO sys_notify_template_variant (
         '<!DOCTYPE html><html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"><head><meta charset="UTF-8"><title>验证码</title></head><body style="margin:0;padding:24px;font-family:Arial,''Microsoft YaHei'',sans-serif;color:#333;line-height:1.6;"><p>您的验证码是：</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px;" th:text="${code}">123456</p><p><span th:text="${expireMinutes}">10</span> 分钟内有效。如非本人操作，请忽略本邮件。</p></body></html>',
         TRUE,
         '平台账号邮箱验证码',
+        CURRENT_TIMESTAMP,
+        CURRENT_TIMESTAMP
+    ),
+    (
+        '019cf114a00090008000000000000013', current_setting('nebula.default_tenant_id'),
+        '019cf114a0009000800000000000000a',
+        'EMAIL',
+        '找回密码验证码',
+        '您的找回密码验证码是：[(${code})]。[(${expireMinutes})] 分钟内有效，仅用于找回密码。如非本人操作，请忽略本邮件。',
+        '<!DOCTYPE html><html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"><head><meta charset="UTF-8"><title>找回密码验证码</title></head><body style="margin:0;padding:24px;font-family:Arial,''Microsoft YaHei'',sans-serif;color:#333;line-height:1.6;"><p>您好，</p><p>您正在找回 Nebula 账号密码，验证码是：</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px;" th:text="${code}">123456</p><p><span th:text="${expireMinutes}">5</span> 分钟内有效，仅用于找回密码。</p><p>如非本人操作，请忽略本邮件。</p></body></html>',
+        TRUE,
+        '用户自助找回密码验证码邮件',
         CURRENT_TIMESTAMP,
         CURRENT_TIMESTAMP
     )

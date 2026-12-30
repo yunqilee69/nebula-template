@@ -129,7 +129,8 @@ ${notify.channelType} -> [(${notify.channelType})]
 | `PASSWORD_RESET` | 管理员重置密码通知（历史通知事件，无生产邮件发送方） | `userId`、`username`、`nickname` | SITE、EMAIL |
 | `TENANT_INVITATION` | 成员邀请邮件 | `tenantName`、`expiresInDays`、`entryUrl`、`hasEntryUrl`、`invitationToken`、`hasInvitationToken`、`invitationLink`、`hasInvitationLink` | EMAIL |
 | `TENANT_JOINED` | 加入企业欢迎邮件 | `tenantName`、`entryUrl`、`hasEntryUrl` | EMAIL |
-| `EMAIL_VERIFICATION_CODE` | 平台账号邮箱验证码 | `code`、`expireMinutes` | EMAIL |
+| `EMAIL_VERIFICATION_CODE` | 平台账号邮箱验证码（登录、注册和安全验证等通用场景） | `code`、`expireMinutes` | EMAIL |
+| `EMAIL_PASSWORD_RECOVERY_CODE` | 用户自助找回密码验证码；明确提示有效期、仅用于找回密码、非本人操作请忽略 | `code`、`expireMinutes` | EMAIL |
 
 认证/租户事务邮件统一由 `BuiltinAuthTemplateEmailSender` 读取数据库模板的 EMAIL 变体，复用通知模块的渲染器与 SMTP 通道同步发送，不写 `sys_notify_record` / `sys_site_message`。数据平面使用当前租户覆盖后的有效模板与 `notify.email.*`，控制平面使用平台模板与 `nebula.tenant.email.*`；模板、EMAIL 变体缺失或未启用时返回 `auth.10037`。模板可在管理端查看、覆盖与恢复默认，不再需要改代码。
 
