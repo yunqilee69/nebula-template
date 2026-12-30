@@ -6,6 +6,8 @@ import { buildNebulaTableRequestParams, NEBULA_TABLE_DEFAULT_PAGE_SIZE } from '.
 import type { NebulaPageReq, NebulaPageResp, ProTableRawParams } from './params';
 import './toolbar.css';
 
+const DEFAULT_TABLE_SCROLL_Y = '100%';
+
 const DEFAULT_TABLE_OPTIONS: ProTableProps<Record<string, any>, Record<string, any>, any>['options'] = {
   density: false,
   fullScreen: true,
@@ -30,7 +32,7 @@ export function NebulaProTable<
   RecordType extends Record<string, any>,
   Query extends object = Record<string, any>,
   ValueType = 'text',
->({ request, pagination, className, toolbar, toolBarRender, options, ...props }: NebulaProTableProps<RecordType, Query, ValueType>): ReactElement {
+>({ request, pagination, className, scroll, toolbar, toolBarRender, options, ...props }: NebulaProTableProps<RecordType, Query, ValueType>): ReactElement {
   const wrappedRequest: ProTableProps<RecordType, Query & Record<string, any>, ValueType>['request'] = request
     ? async (params, sort) => {
         const page = await request(
@@ -57,6 +59,7 @@ export function NebulaProTable<
       };
 
   const mergedClassName = `nebula-pro-table-toolbar${className ? ` ${className}` : ''}`;
+  const mergedScroll = { y: DEFAULT_TABLE_SCROLL_Y, ...scroll };
   const hideToolbar = toolbar === false;
   const mergedOptions = hideToolbar ? false : (options ?? DEFAULT_TABLE_OPTIONS);
   const mergedToolBarRender = hideToolbar ? false : toolBarRender;
@@ -68,6 +71,7 @@ export function NebulaProTable<
       search={{ labelWidth: 'auto' }}
       options={mergedOptions}
       pagination={mergedPagination}
+      scroll={mergedScroll}
       {...props}
       className={mergedClassName}
       request={wrappedRequest}

@@ -28,3 +28,67 @@
 .nebula-pro-table-toolbar .ant-pro-table-list-toolbar-setting-items {
   order: 2;
 }
+
+/* Keep the shell, search area, toolbar and pagination visible while rows scroll. */
+.nebula-pro-table-toolbar {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.nebula-pro-table-toolbar > .ant-pro-card.ant-pro-table-search,
+.nebula-pro-table-toolbar > .ant-pro-table-extra {
+  flex: 0 0 auto;
+}
+
+.nebula-pro-table-toolbar > .ant-pro-card:not(.ant-pro-table-search) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.nebula-pro-table-toolbar > .ant-pro-card > .ant-pro-card-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.nebula-pro-table-toolbar > .ant-pro-card > .ant-pro-card-body > .ant-pro-table-list-toolbar,
+.nebula-pro-table-toolbar > .ant-pro-card > .ant-pro-card-body > .ant-alert {
+  flex: 0 0 auto;
+}
+
+.nebula-pro-table-toolbar .ant-table-wrapper > .ant-spin,
+.nebula-pro-table-toolbar .ant-table-wrapper > .ant-spin > .ant-spin-container {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.nebula-pro-table-toolbar .ant-table-wrapper,
+.nebula-pro-table-toolbar .ant-table,
+.nebula-pro-table-toolbar .ant-table-container {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.nebula-pro-table-toolbar .ant-table-body {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.nebula-pro-table-toolbar .ant-table-header {
+  flex: 0 0 auto;
+}
+
+.nebula-pro-table-toolbar .ant-table-pagination {
+  flex: 0 0 auto;
+}

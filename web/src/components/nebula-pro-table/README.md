@@ -34,3 +34,17 @@ When a table is embedded inside a form or another compact surface, pass `toolbar
   request={(params) => userService.pageUsers(params)}
 />
 ```
+
+## Layout and scrolling
+
+By default, the table fills the available height of its parent and applies `scroll.y = '100%'`. The search area, toolbar and pagination remain outside the row viewport; when the parent has a bounded height, only the table rows scroll vertically.
+
+The parent must provide a usable height (for example, a `flex` column with `min-height: 0`). A caller-provided `scroll.y` takes precedence when a fixed row viewport is required:
+
+```tsx
+<NebulaProTable<UserResp, UserQuery>
+  scroll={{ x: 'max-content', y: 480 }}
+  columns={columns}
+  request={(params) => userService.pageUsers(params)}
+/>
+```
