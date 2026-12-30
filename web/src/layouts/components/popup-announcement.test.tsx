@@ -101,6 +101,7 @@ describe('PopupAnnouncement', () => {
   it('acknowledges before closing the current announcement', async () => {
     const user = userEvent.setup();
     const markAnnouncementRead = vi.fn().mockResolvedValue(undefined);
+    act(() => useNotifyStore.getState().setUnreadCount(3));
     renderPopup(createService({
       listCurrentPopupAnnouncements: vi.fn().mockResolvedValue([baseAnnouncement]),
       markAnnouncementRead,
@@ -109,6 +110,7 @@ describe('PopupAnnouncement', () => {
     await user.click(await screen.findByRole('button', { name: '知道了' }));
 
     await waitFor(() => expect(markAnnouncementRead).toHaveBeenCalledWith('announcement-1'));
+    await waitFor(() => expect(useNotifyStore.getState().unreadCount).toBe(2));
     expect(screen.queryByRole('dialog', { name: '系统公告' })).not.toBeInTheDocument();
   });
 

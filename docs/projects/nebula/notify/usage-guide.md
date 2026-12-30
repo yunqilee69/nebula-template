@@ -316,7 +316,7 @@ curl -X DELETE "http://{host}/api/notify/records/batch" \
 ### 4.1 站内信（当前用户）
 
 ```bash
-# 未读数（轮询用）
+# 站内信与可见公告合计未读数（轮询用）
 curl "http://{host}/api/notify/site-messages/unread-count" -H "Authorization: Bearer {token}"
 
 # 分页

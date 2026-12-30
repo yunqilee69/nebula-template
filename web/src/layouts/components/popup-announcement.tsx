@@ -35,6 +35,7 @@ const useStyles = createStyles(({ token }) => ({
 export function PopupAnnouncement({ service = notifyService }: PopupAnnouncementProps) {
   const userId = useAuthStore((state) => state.user?.id);
   const signalVersion = useNotifyStore((state) => state.signalVersion);
+  const decrementUnreadForAnnouncement = useNotifyStore((state) => state.decrementUnreadForAnnouncement);
   const { styles } = useStyles();
   const [state, setState] = useState<PopupState>('idle');
   const [announcement, setAnnouncement] = useState<CurrentAnnouncementResp>();
@@ -146,6 +147,9 @@ export function PopupAnnouncement({ service = notifyService }: PopupAnnouncement
         if (requestSequenceRef.current !== sequence) return;
 
         acknowledgedIdsRef.current.add(currentAnnouncement.id);
+        if (userId && useAuthStore.getState().user?.id === userId) {
+          decrementUnreadForAnnouncement(userId, currentAnnouncement.id);
+        }
         queueRef.current.shift();
         const nextAnnouncement = queueRef.current[0];
         setAnnouncement(nextAnnouncement);

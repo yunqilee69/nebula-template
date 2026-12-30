@@ -46,6 +46,27 @@ describe('useNotifyStore', () => {
     expect(useNotifyStore.getState().unreadCount).toBe(2);
   });
 
+  it('decrements an announcement only once when multiple views acknowledge it', () => {
+    const { setUnreadCount } = useNotifyStore.getState();
+    setUnreadCount(3);
+
+    useNotifyStore.getState().decrementUnreadForAnnouncement('user-1', 'announcement-1');
+    useNotifyStore.getState().decrementUnreadForAnnouncement('user-1', 'announcement-1');
+
+    expect(useNotifyStore.getState().unreadCount).toBe(2);
+  });
+
+  it('keeps announcement acknowledgements isolated by user', () => {
+    const { setUnreadCount } = useNotifyStore.getState();
+    setUnreadCount(3);
+
+    useNotifyStore.getState().decrementUnreadForAnnouncement('user-1', 'announcement-1');
+    useNotifyStore.getState().decrementUnreadForAnnouncement('user-2', 'announcement-1');
+    useNotifyStore.getState().decrementUnreadForAnnouncement('user-1', 'announcement-1');
+
+    expect(useNotifyStore.getState().unreadCount).toBe(1);
+  });
+
   it('increments the unread count by one', () => {
     // Given multiple unread notifications
     const { incrementUnread, setUnreadCount } = useNotifyStore.getState();

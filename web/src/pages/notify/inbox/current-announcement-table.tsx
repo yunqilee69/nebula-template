@@ -3,6 +3,8 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { NebulaProTable } from '@/components/nebula-pro-table';
 import type { NebulaPageReq, NebulaProColumns, NebulaProTableAction } from '@/components/nebula-pro-table';
 import type { NotifyService } from '@/services/notify';
+import { useAuthStore } from '@/stores/auth-store';
+import { useNotifyStore } from '@/stores/notify';
 import type { CurrentAnnouncementResp } from '@/types/notify';
 
 export interface CurrentAnnouncementTableProps {
@@ -10,7 +12,10 @@ export interface CurrentAnnouncementTableProps {
 }
 
 export function CurrentAnnouncementTable({ service }: CurrentAnnouncementTableProps) {
+  const userId = useAuthStore((state) => state.user?.id);
+  const decrementUnreadForAnnouncement = useNotifyStore((state) => state.decrementUnreadForAnnouncement);
   const actionRef = useRef<NebulaProTableAction | undefined>(undefined);
+  const pendingReadIdsRef = useRef(new Set<string>());
   const [selectedAnnouncement, setSelectedAnnouncement] = useState<CurrentAnnouncementResp | undefined>();
   const [detailOpen, setDetailOpen] = useState(false);
   const [markReadError, setMarkReadError] = useState<string | null>(null);
@@ -28,16 +33,23 @@ export function CurrentAnnouncementTable({ service }: CurrentAnnouncementTablePr
     setSelectedAnnouncement(announcement);
     setDetailOpen(true);
 
-    if (!announcement.readStatus) {
+    if (!announcement.readStatus && !pendingReadIdsRef.current.has(announcement.id)) {
+      pendingReadIdsRef.current.add(announcement.id);
       void service.markAnnouncementRead(announcement.id)
         .then(() => {
+          if (userId && useAuthStore.getState().user?.id === userId) {
+            decrementUnreadForAnnouncement(userId, announcement.id);
+          }
           void actionRef.current?.reload();
         })
         .catch(() => {
           setMarkReadError('标记公告已读失败，请重试');
+        })
+        .finally(() => {
+          pendingReadIdsRef.current.delete(announcement.id);
         });
     }
-  }, [service]);
+  }, [decrementUnreadForAnnouncement, service, userId]);
 
   const closeDetail = useCallback(() => {
     setDetailOpen(false);

@@ -6,7 +6,7 @@ import { NebulaProvider } from '@/providers/nebula-provider';
 import { useAuthStore } from '@/stores/auth-store';
 import { useLocaleStore } from '@/stores/locale-store';
 import { useNotifyStore } from '@/stores/notify';
-import type { SiteMessageCategoryResp, SiteMessageResp } from '@/types/notify';
+import type { CurrentAnnouncementResp, SiteMessageCategoryResp, SiteMessageResp } from '@/types/notify';
 import { NotificationInboxPage, type InboxService } from './index';
 
 const messages: readonly SiteMessageResp[] = [
@@ -227,6 +227,29 @@ describe('NotificationInboxPage', () => {
     await user.click(screen.getByRole('tab', { name: '公告' }));
 
     await waitFor(() => expect(service.pageCurrentAnnouncements).toHaveBeenCalled());
+  });
+
+  it('decrements the shared unread count when an announcement is read', async () => {
+    const user = userEvent.setup();
+    const announcement: CurrentAnnouncementResp = {
+      id: 'announcement-1',
+      title: '重要公告',
+      content: '公告内容',
+      publishTime: '2026-08-10 10:00:00',
+      pinned: false,
+      sortNum: 1,
+      popup: false,
+      readStatus: false,
+    };
+    const service = renderPage(createService({
+      pageCurrentAnnouncements: vi.fn().mockResolvedValue({ data: [announcement], total: 1 }),
+    }));
+
+    await user.click(await screen.findByRole('tab', { name: '公告' }));
+    await user.click(await screen.findByText('重要公告'));
+
+    await waitFor(() => expect(service.markAnnouncementRead).toHaveBeenCalledWith('announcement-1'));
+    await waitFor(() => expect(useNotifyStore.getState().unreadCount).toBe(1));
   });
 
   it('renders a useful empty state', async () => {
