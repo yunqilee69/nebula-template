@@ -252,6 +252,20 @@ describe('createNebulaRouter backend menus', () => {
     expect(screen.queryByRole('menuitem', { name: /个人信息/ })).not.toBeInTheDocument();
   });
 
+  it.each([
+    '/account',
+    '/account/profile',
+    '/account/security',
+    '/account/tenants',
+  ])('redirects %s to the unified profile page without the old tab parameter', async (path) => {
+    window.history.pushState({}, '', path);
+
+    const router = createNebulaRouter({ routes: [], menuItems: [] });
+    render(<RouterProvider router={router} />);
+
+    await waitFor(() => expect(window.location.pathname + window.location.search).toBe('/profile/info'));
+  });
+
   it('renders the built-in login route as a full page outside the dashboard layout', async () => {
     window.history.pushState({}, '', '/login');
 

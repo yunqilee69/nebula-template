@@ -11,6 +11,10 @@ format: md
 
 ## [Unreleased]
 
+### Fixed
+
+- **旧版个人账号链接**：`/account`、`/account/profile`、`/account/security` 和 `/account/tenants` 统一跳转到个人资料页 `/profile/info`，不再携带已停用的 `tab=platform` 参数。
+
 ### Changed
 
 - **找回密码邮件**：自助找回密码改用 `EMAIL_PASSWORD_RECOVERY_CODE`，其他邮箱验证码仍用 `EMAIL_VERIFICATION_CODE`。已有库须在部署新版认证服务前按数据库方言执行对应版本的 `28-password-recovery-email-template.sql`（开发期位于 `docs/sql/unreleased/{mysql,postgresql}/`），无需重跑 0.4.0 脚本。

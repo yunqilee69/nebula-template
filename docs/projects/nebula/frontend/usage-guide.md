@@ -221,6 +221,8 @@ frontend 模块当前不是孤立模块，而是依赖多个基础模块和业�
 - 用户误以为修改的是全局配置
 - 管理员配置和个人偏好混在一起导致理解混乱
 
+账号与资料使用统一入口 `/profile/info`。旧书签 `/account`、`/account/profile`、`/account/security` 和 `/account/tenants` 会跳转到该页；新链接应直接使用 `/profile/info`，无需添加 `tab=platform`。
+
 ### 6.3 缓存治理层
 
 建议页面分成两层：

@@ -168,10 +168,10 @@ export function createNebulaRouter(options: CreateNebulaRouterOptions) {
   }
   // 个人中心与平台管理入口曾使用 /account、/platform 前缀，保留旧链接跳转。
   const legacyRedirects: Array<{ path: string; to: string }> = [
-    { path: '/account', to: '/profile/info?tab=platform' },
-    { path: '/account/profile', to: '/profile/info?tab=platform' },
-    { path: '/account/security', to: '/profile/info?tab=platform' },
-    { path: '/account/tenants', to: '/profile/info?tab=platform' },
+    { path: '/account', to: '/profile/info' },
+    { path: '/account/profile', to: '/profile/info' },
+    { path: '/account/security', to: '/profile/info' },
+    { path: '/account/tenants', to: '/profile/info' },
     { path: '/account/tenant-management', to: '/tenant-config/tenant' },
     { path: '/platform', to: '/tenant-config/tenant' },
     { path: '/platform/settings', to: '/tenant-config/tenant' },
