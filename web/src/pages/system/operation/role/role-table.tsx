@@ -8,6 +8,7 @@ import { AUTH_BUTTON_CODES } from '@/constants/auth-button-codes';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
 import { useNotice } from '@/hooks/use-notice';
 import type { RoleResp, RoleStatus } from '@/types/role';
+import { formatDateTime } from '@/utils/date-time';
 
 export interface RoleSearchValues {
   readonly name?: string;
@@ -27,11 +28,6 @@ export interface RoleTableActions {
   readonly onEdit: (record: RoleResp) => void | Promise<void>;
   readonly onDelete: (record: RoleResp) => void | Promise<void>;
   readonly onShowUnassigned: () => void;
-}
-
-function formatDateTime(value: string | undefined) {
-  if (!value) return '-';
-  return value.replace('T', ' ');
 }
 
 export function RoleTable({ actionRef, request, defaultPageSize, actions }: RoleTableProps) {

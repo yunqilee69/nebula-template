@@ -12,6 +12,8 @@ export interface ProfileResp {
   phone?: string;
   status?: number;
   createTime?: string;
+  roleNames?: string[];
+  orgNames?: string[];
 }
 
 /**

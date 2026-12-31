@@ -34,6 +34,7 @@ const useStyles = createStyles(({ token }) => ({
 }));
 
 interface BasicProfileCardProps {
+  readonly enterprise: boolean;
   readonly profile?: ProfileResp;
   readonly avatarUrl?: string;
   readonly avatarPreviewUrl?: string;
@@ -54,6 +55,7 @@ interface BasicProfileCardProps {
 }
 
 export function BasicProfileCard({
+  enterprise,
   profile,
   avatarUrl,
   avatarPreviewUrl,
@@ -106,7 +108,7 @@ export function BasicProfileCard({
   );
 
   return (
-    <Card title={t('auth.profileInfo.sections.basic')} loading={loading} extra={<Button icon={<ReloadOutlined />} onClick={() => void onRefresh()}>{t('common.actions.refresh')}</Button>}>
+    <Card title={t(enterprise ? 'auth.profileInfo.sections.enterprise' : 'auth.profileInfo.sections.basic')} loading={loading} extra={<Button icon={<ReloadOutlined />} onClick={() => void onRefresh()}>{t('common.actions.refresh')}</Button>}>
       <Space orientation="vertical" size={token.marginMD} className="w-full">
         <Space align="center" size={token.marginMD}>
           <Space orientation="vertical" align="center" size={token.marginXXS}>
@@ -138,16 +140,31 @@ export function BasicProfileCard({
               <Tag color={profile?.status === 1 ? 'success' : 'default'}>{profile?.status === 1 ? t('auth.profileInfo.status.enabled') : t('auth.profileInfo.status.disabled')}</Tag>
             </Descriptions.Item>
             <Descriptions.Item label={t('auth.profileInfo.fields.createTime')}>{renderNotProvided(profile?.createTime)}</Descriptions.Item>
+            {enterprise ? (
+              <>
+                <Descriptions.Item label={t('auth.profileInfo.fields.roles')}>
+                  {profile?.roleNames?.length
+                    ? profile.roleNames.map((name) => <Tag key={name}>{name}</Tag>)
+                    : renderNotProvided(undefined)}
+                </Descriptions.Item>
+                <Descriptions.Item label={t('auth.profileInfo.fields.organizations')}>
+                  {profile?.orgNames?.length
+                    ? profile.orgNames.map((name) => <Tag key={name}>{name}</Tag>)
+                    : renderNotProvided(undefined)}
+                </Descriptions.Item>
+              </>
+            ) : null}
           </Descriptions>
         </Space>
         <Form form={form} layout="vertical" onFinish={(values) => void onSubmit(values)}>
-          <Form.Item name="nickname" label={t('auth.profileInfo.fields.nickname')} htmlFor="profile-nickname">
+          <Form.Item name="nickname" label={t(enterprise ? 'auth.profileInfo.fields.enterpriseNickname' : 'auth.profileInfo.fields.nickname')} htmlFor="profile-nickname">
             <Input id="profile-nickname" allowClear placeholder={t('auth.profileInfo.placeholders.nickname')} />
           </Form.Item>
-          <Form.Item name="email" label={t('auth.profileInfo.fields.email')} htmlFor="profile-email" rules={[{ type: 'email', message: t('auth.profileInfo.validation.email') }]}> 
+          <Form.Item name="email" label={t(enterprise ? 'auth.profileInfo.fields.enterpriseEmail' : 'auth.profileInfo.fields.email')} htmlFor="profile-email" rules={[{ type: 'email', message: t('auth.profileInfo.validation.email') }]}>
             <Input id="profile-email" allowClear placeholder={t('auth.profileInfo.placeholders.email')} />
           </Form.Item>
-          <Form.Item name="phone" label={t('auth.profileInfo.fields.phone')} htmlFor="profile-phone">
+          <Form.Item name="phone" label={t(enterprise ? 'auth.profileInfo.fields.enterprisePhone' : 'auth.profileInfo.fields.phone')} htmlFor="profile-phone"
+            rules={enterprise ? [{ pattern: /^1[3-9]\d{9}$/, message: t('auth.profileInfo.validation.phone') }] : []}>
             <Input id="profile-phone" allowClear placeholder={t('auth.profileInfo.placeholders.phone')} />
           </Form.Item>
           <Button type="primary" htmlType="submit" loading={saving}>{t('common.actions.save')}</Button>

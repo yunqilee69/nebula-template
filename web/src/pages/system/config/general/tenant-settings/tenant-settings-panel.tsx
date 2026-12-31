@@ -1,18 +1,14 @@
 import { Alert, App, Col, Descriptions, Divider, Form, Input, Row, Select, Space, Tag, Typography } from 'antd';
-import dayjs from 'dayjs';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { appStorageService } from '@/api/storage-service';
 import { NeImageUpload } from '@/components/ne-upload';
 import type { NeUploadFile } from '@/components/ne-upload';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
 import type { TenantAssetSlot } from '@/types/tenant-profile';
+import { formatDateTime } from '@/utils/date-time';
 import { toLocaleSelectOptions } from '../locale-options';
 import { uploadTenantAssetTask } from './tenant-asset-upload';
 import { useTenantProfile } from './tenant-profile-context';
-
-function formatDateTime(value: string | undefined) {
-  return value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '-';
-}
 
 // 与后端品牌资源位的图片类型白名单保持一致：不接受 SVG/HTML 等可执行内容。
 const assetImageTypes = ['image/png', 'image/jpeg', 'image/gif'] as const;

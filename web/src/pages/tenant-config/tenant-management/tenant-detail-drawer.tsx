@@ -1,9 +1,9 @@
 import { Alert, App, Button, Checkbox, Descriptions, Divider, Drawer, Flex, Form, Input, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import dayjs from 'dayjs';
 import { useCallback, useEffect, useState } from 'react';
 import { personService } from '@/api/person';
 import type { TenantDomainSummary, TenantInvitation, TenantSummary } from '@/types/auth';
+import { formatDateTimeToMinutes } from '@/utils/date-time';
 import { buildTenantUrl, getBaseDomain } from '@/utils/tenant/tenant-host';
 import { domainStatusMeta, invitationStatusMeta, tenantStatusMeta } from './tenant-status';
 
@@ -87,7 +87,7 @@ export function TenantDetailDrawer({ tenant, open, onClose, onChanged }: TenantD
       title: '验证时间',
       dataIndex: 'verifiedAt',
       width: 160,
-      render: (value?: string) => (value ? dayjs(value).format('YYYY-MM-DD HH:mm') : '-'),
+      render: formatDateTimeToMinutes,
     },
   ];
 
@@ -109,7 +109,7 @@ export function TenantDetailDrawer({ tenant, open, onClose, onChanged }: TenantD
       title: '过期时间',
       dataIndex: 'expiresAt',
       width: 160,
-      render: (value?: string) => (value ? dayjs(value).format('YYYY-MM-DD HH:mm') : '-'),
+      render: formatDateTimeToMinutes,
     },
   ];
 
@@ -135,7 +135,7 @@ export function TenantDetailDrawer({ tenant, open, onClose, onChanged }: TenantD
             ) : '-'}
           </Descriptions.Item>
           <Descriptions.Item label="创建时间">
-            {tenant.createTime ? dayjs(tenant.createTime).format('YYYY-MM-DD HH:mm') : '-'}
+            {formatDateTimeToMinutes(tenant.createTime)}
           </Descriptions.Item>
           <Descriptions.Item label="租户 ID" span={2}>
             <Typography.Text copyable code>{tenant.id}</Typography.Text>

@@ -1,4 +1,4 @@
-import { App, Button, Card, Col, Flex, Form, Input, Row, Typography } from 'antd';
+import { App, Button, Card, Col, Flex, Form, Input, Modal, Row, Space, Typography } from 'antd';
 import { useState } from 'react';
 import { personService, type PersonContactChannel } from '@/api/person';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
@@ -17,10 +17,13 @@ function ContactForm({ channel, verified }: { channel: PersonContactChannel; ver
   const { message, modal } = App.useApp();
   const { t } = useNebulaI18n();
   const [form] = Form.useForm<ContactFormValues>();
+  const [editing, setEditing] = useState(false);
   const [sent, setSent] = useState<{ contact: string; session: AuthTokenSnapshot }>();
   const [pending, setPending] = useState<'send' | 'update' | 'remove'>();
   const email = channel === 'email';
   const contactLabel = t(email ? 'auth.profileInfo.platformContacts.email' : 'auth.profileInfo.platformContacts.phone');
+  const editLabel = t(email ? 'auth.profileInfo.platformContacts.editEmail' : 'auth.profileInfo.platformContacts.editPhone');
+  const formName = `person-contact-${channel}`;
   const contactPlaceholder = t(email
     ? 'auth.profileInfo.platformContacts.emailPlaceholder' : 'auth.profileInfo.platformContacts.phonePlaceholder');
   const codePlaceholder = t('auth.profileInfo.platformContacts.codePlaceholder');
@@ -89,39 +92,71 @@ function ContactForm({ channel, verified }: { channel: PersonContactChannel; ver
 
   return (
     <Flex vertical gap="small">
+      <Typography.Text strong>{contactLabel}</Typography.Text>
       <Typography.Text type="secondary">
         {verified
           ? t(email ? 'auth.profileInfo.platformContacts.emailVerified' : 'auth.profileInfo.platformContacts.phoneVerified')
           : t('auth.profileInfo.platformContacts.notVerified')}
       </Typography.Text>
-      <Form<ContactFormValues> name={`person-contact-${channel}`} form={form} layout="vertical" onFinish={submit}>
-        <Form.Item name="contact" label={contactLabel} rules={[{ required: true, whitespace: true, message: contactPlaceholder }]}>
-          <Input autoComplete={email ? 'email' : 'tel'} inputMode={email ? 'email' : 'tel'}
-            placeholder={contactPlaceholder} maxLength={254} disabled={Boolean(pending)} />
-        </Form.Item>
-        <Button htmlType="button" onClick={sendCode} loading={pending === 'send'} disabled={Boolean(pending)}>
-          {t(email ? 'auth.profileInfo.platformContacts.sendEmailCode' : 'auth.profileInfo.platformContacts.sendPhoneCode')}
-        </Button>
-        <Form.Item
-          className="mt-4"
-          name="code"
-          label={t(email ? 'auth.profileInfo.platformContacts.emailCode' : 'auth.profileInfo.platformContacts.phoneCode')}
-          rules={[{ required: true, pattern: /^[0-9]{6}$/, message: codePlaceholder }]}
-        >
-          <Input autoComplete="one-time-code" inputMode="numeric" maxLength={6}
-            placeholder={codePlaceholder} disabled={Boolean(pending)} />
-        </Form.Item>
-        <Flex gap="small" wrap>
-          <Button type="primary" htmlType="submit" loading={pending === 'update'} disabled={Boolean(pending)}>
-            {t(email ? 'auth.profileInfo.platformContacts.updateEmail' : 'auth.profileInfo.platformContacts.updatePhone')}
+      <Flex gap="small" wrap>
+        <Button autoInsertSpace={false} onClick={() => setEditing(true)} disabled={Boolean(pending)}>{editLabel}</Button>
+        {verified ? (
+          <Button danger onClick={confirmRemoval} loading={pending === 'remove'} disabled={Boolean(pending)}>
+            {t(email ? 'auth.profileInfo.platformContacts.removeEmail' : 'auth.profileInfo.platformContacts.removePhone')}
           </Button>
-          {verified ? (
-            <Button danger htmlType="button" onClick={confirmRemoval} loading={pending === 'remove'} disabled={Boolean(pending)}>
-              {t(email ? 'auth.profileInfo.platformContacts.removeEmail' : 'auth.profileInfo.platformContacts.removePhone')}
+        ) : null}
+      </Flex>
+      <Modal
+        title={editLabel}
+        open={editing}
+        onCancel={() => setEditing(false)}
+        afterClose={() => {
+          setSent(undefined);
+          form.resetFields();
+        }}
+        closable={!pending}
+        keyboard={!pending}
+        mask={{ closable: false }}
+        footer={null}
+        destroyOnHidden
+      >
+        <Form<ContactFormValues> name={formName} form={form} layout="vertical" clearOnDestroy onFinish={submit}>
+          <Form.Item name="contact" label={contactLabel} rules={[
+            { required: true, whitespace: true, message: contactPlaceholder },
+            ...(!email ? [{ pattern: /^\+?[1-9]\d{7,14}$/, message: t('auth.profileInfo.validation.phone') }] : []),
+          ]}>
+            <Input autoComplete={email ? 'email' : 'tel'} inputMode={email ? 'email' : 'tel'}
+              placeholder={contactPlaceholder} maxLength={254} disabled={Boolean(pending)} />
+          </Form.Item>
+          {!email ? (
+            <Button htmlType="button" onClick={sendCode} loading={pending === 'send'} disabled={Boolean(pending)}>
+              {t('auth.profileInfo.platformContacts.sendPhoneCode')}
             </Button>
           ) : null}
-        </Flex>
-      </Form>
+          <Form.Item
+            name="code"
+            label={t(email ? 'auth.profileInfo.platformContacts.emailCode' : 'auth.profileInfo.platformContacts.phoneCode')}
+            rules={[{ required: true, pattern: /^[0-9]{6}$/, message: codePlaceholder }]}
+          >
+            <Space.Compact block>
+              <Input id={`${formName}_code`} aria-label={t(email ? 'auth.profileInfo.platformContacts.emailCode' : 'auth.profileInfo.platformContacts.phoneCode')}
+                autoComplete="one-time-code" inputMode="numeric" maxLength={6}
+                placeholder={codePlaceholder} disabled={Boolean(pending)} />
+              {email ? (
+                <Button htmlType="button" onClick={sendCode} loading={pending === 'send'} disabled={Boolean(pending)}>
+                  {t('auth.profileInfo.platformContacts.sendEmailCode')}
+                </Button>
+              ) : null}
+            </Space.Compact>
+          </Form.Item>
+          <Flex justify="end" gap="small" wrap>
+            <Button disabled={Boolean(pending)} onClick={() => setEditing(false)}>{t('common.actions.cancel')}</Button>
+            <Button type="primary" htmlType="submit" loading={pending === 'update'} disabled={Boolean(pending)}>
+              {t(email ? 'auth.profileInfo.platformContacts.updateEmail' : 'auth.profileInfo.platformContacts.updatePhone')}
+            </Button>
+          </Flex>
+        </Form>
+      </Modal>
     </Flex>
   );
 }

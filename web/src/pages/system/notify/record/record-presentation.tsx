@@ -27,9 +27,7 @@ export function formatOptionalText(value: string | undefined): string {
   return value?.trim() || '-';
 }
 
-export function formatRecordDateTime(value: string | undefined): string {
-  return value ? value.replace('T', ' ') : '-';
-}
+export { formatDateTime as formatRecordDateTime } from '@/utils/date-time';
 
 function firstPresentText(values: readonly (string | undefined)[]): string | undefined {
   for (const value of values) {

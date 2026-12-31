@@ -8,6 +8,7 @@ import { request } from '@/request/request';
 import { useAuthStore } from '@/stores/auth-store';
 import { useLocaleStore } from '@/stores/locale-store';
 import { mockCropCanvas } from '@/test/image-crop';
+import { echoAuthAdapter } from '@/test/auth-test-helpers';
 import type { CurrentUser } from '@/types/auth';
 import type { LoginRecordResp, PageResp, ProfileResp } from '@/types/profile';
 import type { AvatarUploadOutcome } from './avatar-upload';
@@ -139,10 +140,10 @@ function setStoredUser(overrides: Partial<CurrentUser> = {}) {
   });
 }
 
-function renderPage(service = createService(), props: Partial<Parameters<typeof ProfileInfoPage>[0]> = {}) {
+function renderPage(service = createService(), props: Partial<Parameters<typeof ProfileInfoPage>[0]> = {}, path = '/profile/info', preserveUser = false) {
   render(
-    <MemoryRouter initialEntries={['/profile/info']}>
-      <NebulaProvider>
+    <MemoryRouter initialEntries={[path]}>
+      <NebulaProvider authAdapter={preserveUser ? echoAuthAdapter : undefined}>
         <ProfileInfoPage service={service} {...props} />
       </NebulaProvider>
     </MemoryRouter>,
@@ -153,6 +154,7 @@ function renderPage(service = createService(), props: Partial<Parameters<typeof 
 describe('ProfileInfoPage', () => {
   afterEach(() => {
     cleanup();
+    vi.mocked(request).mockReset();
     vi.restoreAllMocks();
     vi.clearAllMocks();
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: originalCreateObjectURL });
@@ -200,6 +202,91 @@ describe('ProfileInfoPage', () => {
     renderPage(service);
 
     expect(await screen.findByText('github-user-1')).toBeInTheDocument();
+  });
+
+  it('shows editable enterprise information and separate personal account actions on one page', async () => {
+    const user = userEvent.setup();
+    const fields = { nickname: '新昵称', email: 'work@example.com', phone: '13900000001' };
+    const service = createService({ updateProfile: vi.fn().mockResolvedValue({ ...profile, ...fields }) });
+    setStoredUser({ tenantId: 'tenant-1', personId: 'person-1', sessionType: 'TENANT', authenticationScope: 'GLOBAL' });
+    vi.mocked(request).mockImplementation(async ({ url }) => {
+      if (url === '/api/auth/account/person') {
+        return { id: 'person-1', username: 'personal-account', status: 'ACTIVE', passwordSet: false };
+      }
+      return [];
+    });
+    renderPage(service, {}, '/profile/info?tab=platform', true);
+
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    for (const action of ['修改用户名', '修改手机号', '修改邮箱']) {
+      expect(await screen.findByRole('button', { name: action })).toBeVisible();
+    }
+    expect(screen.getByText('GitHub')).toBeVisible();
+    expect(screen.getByRole('button', { name: '设置密码' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /修改密码/ })).not.toBeInTheDocument();
+
+    const nickname = await screen.findByLabelText('用户昵称');
+    const email = screen.getByLabelText('企业邮箱');
+    const phone = screen.getByLabelText('企业手机号');
+    for (const [input, value] of [[nickname, fields.nickname], [email, fields.email], [phone, fields.phone]] as const) {
+      await user.clear(input);
+      await user.type(input, value);
+    }
+    const enterpriseForm = nickname.closest('form')!;
+    await user.click(within(enterpriseForm).getByRole('button', { name: /保\s*存/ }));
+    await waitFor(() => expect(service.updateProfile).toHaveBeenCalledExactlyOnceWith(fields));
+    expect(vi.mocked(request).mock.calls.some(([config]) => config.method === 'PUT')).toBe(false);
+  });
+
+  it('shows assigned roles and organizations in the enterprise member details', async () => {
+    setStoredUser({ tenantId: 'tenant-1' });
+    const service = createService({
+      getProfile: vi.fn().mockResolvedValue({
+        ...profile,
+        roleNames: ['企业管理员'],
+        orgNames: ['研发部', '平台组'],
+      }),
+    });
+
+    renderPage(service, {}, '/profile/info', true);
+
+    expect(await screen.findByText('角色')).toBeInTheDocument();
+    expect(screen.getByText('企业管理员')).toBeInTheDocument();
+    expect(screen.getByText('所属组织')).toBeInTheDocument();
+    expect(screen.getByText('研发部')).toBeInTheDocument();
+    expect(screen.getByText('平台组')).toBeInTheDocument();
+  });
+
+  it('rejects an invalid enterprise phone number before saving', async () => {
+    const user = userEvent.setup();
+    setStoredUser({ tenantId: 'tenant-1' });
+    const service = createService();
+
+    renderPage(service, {}, '/profile/info', true);
+
+    const phone = await screen.findByLabelText('企业手机号');
+    await user.clear(phone);
+    await user.type(phone, 'not-a-phone');
+    await user.click(screen.getByRole('button', { name: /保\s*存/ }));
+
+    expect(await screen.findByText('请输入有效手机号')).toBeInTheDocument();
+    expect(service.updateProfile).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['enterprise-only authentication', { tenantId: 'tenant-1', personId: 'person-1', sessionType: 'TENANT', authenticationScope: 'ENTERPRISE' }],
+    ['missing authentication scope', { tenantId: 'tenant-1', personId: 'person-1', sessionType: 'TENANT' }],
+    ['missing tenant session', { tenantId: 'tenant-1', personId: 'person-1', authenticationScope: 'GLOBAL' }],
+    ['missing person binding', { tenantId: 'tenant-1', sessionType: 'TENANT', authenticationScope: 'GLOBAL' }],
+    ['platform administrator access', { tenantId: 'tenant-1', personId: 'person-1', sessionType: 'TENANT', authenticationScope: 'GLOBAL', platformAdmin: true }],
+  ])('does not request the platform account for %s', async (_caseName, user) => {
+    setStoredUser(user);
+    vi.mocked(request).mockResolvedValue([]);
+    renderPage(createService(), {}, '/profile/info', true);
+
+    await screen.findByLabelText('用户昵称');
+    expect(screen.queryByText('个人账号')).not.toBeInTheDocument();
+    expect(vi.mocked(request).mock.calls.some(([config]) => config.url === '/api/auth/account/person')).toBe(false);
   });
 
   it('submits editable profile fields through the service', async () => {
@@ -512,19 +599,11 @@ describe('ProfileInfoPage', () => {
     });
   });
 
-  it('submits password changes through the service', async () => {
-    const user = userEvent.setup();
-    const service = renderPage();
+  it('does not offer a legacy enterprise password form without a global session', async () => {
+    renderPage();
 
-    await screen.findByRole('button', { name: /修改密码/ });
-    await user.type(screen.getByLabelText('原密码'), 'old-secret');
-    await user.type(screen.getByLabelText('新密码'), 'new-secret');
-    await user.type(screen.getByLabelText('确认新密码'), 'new-secret');
-    await user.click(screen.getByRole('button', { name: /修改密码/ }));
-
-    await waitFor(() => {
-      expect(service.changePassword).toHaveBeenCalledWith({ oldPassword: 'old-secret', newPassword: 'new-secret' });
-    });
+    await screen.findByLabelText('昵称');
+    expect(screen.queryByRole('button', { name: /修改密码/ })).not.toBeInTheDocument();
   });
 
   it('renders page labels from the active English locale', async () => {

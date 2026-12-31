@@ -9,6 +9,7 @@ import {
   AUDIT_RESULT_STATUS_VALUES,
 } from '@/enums/audit';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
+import { formatDateTime } from '@/utils/date-time';
 import type { AuditService } from '@/services/audit';
 import type { AuditRecordPageReq, AuditRecordResp, AuditResultStatus } from '@/types/audit';
 import type { AuditActionDictionary } from '../use-audit-action-dictionary';
@@ -69,10 +70,6 @@ export function buildAuditRecordPageReq(params: AuditRecordQuery & NebulaPageReq
 
 function formatText(value: string | undefined): string {
   return value?.trim() ? value : '-';
-}
-
-function formatDateTime(value: string): string {
-  return value.replace('T', ' ');
 }
 
 export const AuditRecordTable = forwardRef<AuditRecordTableHandle, AuditRecordTableProps>(

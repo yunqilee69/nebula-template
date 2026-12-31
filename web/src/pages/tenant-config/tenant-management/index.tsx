@@ -17,10 +17,10 @@ import {
   Typography,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import dayjs from 'dayjs';
 import { useCallback, useEffect, useState } from 'react';
 import { personService } from '@/api/person';
 import type { TenantSummary } from '@/types/auth';
+import { formatDateTimeToMinutes } from '@/utils/date-time';
 import { buildTenantUrl, getBaseDomain } from '@/utils/tenant/tenant-host';
 import { TenantDetailDrawer } from './tenant-detail-drawer';
 import { TENANT_STATUS_FILTER_OPTIONS, tenantStatusMeta } from './tenant-status';
@@ -160,7 +160,7 @@ export function TenantManagementPage() {
       title: '创建时间',
       dataIndex: 'createTime',
       width: 160,
-      render: (value?: string) => (value ? dayjs(value).format('YYYY-MM-DD HH:mm') : '-'),
+      render: formatDateTimeToMinutes,
     },
     {
       title: '操作',

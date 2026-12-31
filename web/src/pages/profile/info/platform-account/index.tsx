@@ -1,6 +1,7 @@
 import { Alert, Flex, Spin } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { personService } from '@/api/person';
+import { useTenantBrandStore } from '@/stores/tenant-brand-store';
 import type { PersonSummary } from '@/types/auth';
 import { ContactsPanel } from './panels/contacts-panel';
 import { ProfilePanel } from './panels/profile-panel';
@@ -14,6 +15,7 @@ import { TenantsPanel } from './panels/tenants-panel';
  * 因此用户在企业内就能维护平台资料和已关联企业。
  */
 export function PlatformAccountPanel() {
+  const tenantEnabled = useTenantBrandStore((state) => state.tenantEnabled);
   const [person, setPerson] = useState<PersonSummary>();
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string>();
@@ -54,9 +56,9 @@ export function PlatformAccountPanel() {
   return (
     <Flex vertical gap={16}>
       <ProfilePanel person={person} onUpdated={setPerson} />
-      <SecurityPanel initialSetup={person.passwordSet === false} />
       <ContactsPanel key={person.id} person={person} />
-      <TenantsPanel />
+      <SecurityPanel initialSetup={person.passwordSet === false} />
+      {tenantEnabled ? <TenantsPanel /> : null}
     </Flex>
   );
 }

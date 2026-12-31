@@ -1,4 +1,4 @@
-import { App, Avatar, Button, Card, Descriptions, Divider, Flex, Form, Input, Tag, Typography, theme as antdTheme } from 'antd';
+import { App, Avatar, Button, Card, Descriptions, Divider, Flex, Form, Input, Modal, Tag, Typography, theme as antdTheme } from 'antd';
 import { useState } from 'react';
 import { personService } from '@/api/person';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
@@ -17,7 +17,7 @@ export function ProfilePanel({ person, onUpdated }: ProfilePanelProps) {
   const { t } = useNebulaI18n();
   const { token } = antdTheme.useToken();
   const [form] = Form.useForm<{ displayName: string }>();
-  const [usernameForm] = Form.useForm<{ username: string }>();
+  const [editingUsername, setEditingUsername] = useState(false);
   const [saving, setSaving] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const displayName = person.displayName || person.username;
@@ -35,7 +35,10 @@ export function ProfilePanel({ person, onUpdated }: ProfilePanelProps) {
 
   const submitUsername = async ({ username }: { username: string }) => {
     const normalized = username.trim().toLowerCase();
-    if (normalized === person.username) return;
+    if (normalized === person.username) {
+      setEditingUsername(false);
+      return;
+    }
     const session = captureAuthTokenSnapshot();
     setRenaming(true);
     try {
@@ -52,26 +55,29 @@ export function ProfilePanel({ person, onUpdated }: ProfilePanelProps) {
   };
 
   return (
-    <Card>
+    <Card title={t('auth.profileInfo.sections.account')}>
       <Flex vertical gap={token.marginLG}>
-        <Flex align="center" gap={token.marginMD} wrap>
+        <Flex align="center" gap={token.marginSM} wrap>
           <Avatar size={64} style={{ background: token.colorPrimary, flexShrink: 0 }}>
             {displayName.slice(0, 1).toUpperCase()}
           </Avatar>
-          <div>
-            <Flex align="center" gap={token.marginSM} wrap>
-              <Typography.Title level={4} style={{ margin: 0 }}>{displayName}</Typography.Title>
-              <Typography.Text type="secondary">{person.username}</Typography.Text>
-              {person.platformAdmin ? <Tag color="blue">平台管理员</Tag> : null}
-            </Flex>
-            <Typography.Paragraph type="secondary" style={{ margin: `${token.marginXXS}px 0 0` }}>
-              平台账号是跨企业的全局身份，用于关联你在各企业的账号；企业内的权限和角色仍由各企业独立管理。
-            </Typography.Paragraph>
-          </div>
+          <Typography.Title level={4} className="m-0">{displayName}</Typography.Title>
+          {person.platformAdmin ? <Tag color="blue">平台管理员</Tag> : null}
         </Flex>
 
+        <Typography.Paragraph type="secondary" className="m-0">
+          平台账号是跨企业的全局身份，用于关联你在各企业的账号；企业内的权限和角色仍由各企业独立管理。
+        </Typography.Paragraph>
+
         <Descriptions bordered column={{ xs: 1, sm: 2 }}>
-          <Descriptions.Item label="平台用户名">{person.username}</Descriptions.Item>
+          <Descriptions.Item label={t('auth.profileInfo.platformUsername.title')}>
+            <Flex gap="small" align="center" wrap>
+              <Typography.Text>{person.username}</Typography.Text>
+              <Button size="small" autoInsertSpace={false} onClick={() => setEditingUsername(true)}>
+                {t('auth.profileInfo.platformUsername.action')}
+              </Button>
+            </Flex>
+          </Descriptions.Item>
           <Descriptions.Item label="显示名称">{person.displayName || '-'}</Descriptions.Item>
           <Descriptions.Item label="账号 ID">
             <Typography.Text copyable code style={{ wordBreak: 'break-all' }}>{person.id}</Typography.Text>
@@ -99,34 +105,40 @@ export function ProfilePanel({ person, onUpdated }: ProfilePanelProps) {
           </Form>
         </div>
 
-        <Divider style={{ margin: 0 }} />
-
-        <div>
-          <Typography.Title level={5} style={{ marginTop: 0 }}>
-            {t('auth.profileInfo.platformUsername.title')}
-          </Typography.Title>
+        <Modal
+          title={t('auth.profileInfo.platformUsername.action')}
+          open={editingUsername}
+          onCancel={() => setEditingUsername(false)}
+          closable={!renaming}
+          keyboard={!renaming}
+          mask={{ closable: false }}
+          footer={null}
+          destroyOnHidden
+          afterClose={() => form.resetFields()}
+        >
           <Typography.Paragraph type="secondary">
             {t('auth.profileInfo.platformUsername.hint')}
           </Typography.Paragraph>
           <Form
             name="platform-username"
-            form={usernameForm}
-            layout="inline"
+            layout="vertical"
+            clearOnDestroy
             initialValues={{ username: person.username }}
             onFinish={submitUsername}
           >
             <Form.Item
               name="username"
               label={t('auth.profileInfo.fields.username')}
-              rules={[{ required: true, message: t('auth.profileInfo.platformUsername.placeholder') }]}
+              rules={[{ required: true, whitespace: true, message: t('auth.profileInfo.platformUsername.placeholder') }]}
             >
               <Input autoComplete="username" placeholder={t('auth.profileInfo.platformUsername.placeholder')} />
             </Form.Item>
-            <Button type="primary" htmlType="submit" autoInsertSpace={false} loading={renaming}>
-              {t('auth.profileInfo.platformUsername.action')}
-            </Button>
+            <Flex justify="end" gap="small">
+              <Button disabled={renaming} onClick={() => setEditingUsername(false)}>{t('common.actions.cancel')}</Button>
+              <Button type="primary" htmlType="submit" autoInsertSpace={false} loading={renaming}>{t('common.actions.save')}</Button>
+            </Flex>
           </Form>
-        </div>
+        </Modal>
       </Flex>
     </Card>
   );

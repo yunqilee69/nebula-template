@@ -1,9 +1,9 @@
 import { App, Button, Card, Descriptions, Drawer, Flex, Input, Select, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import dayjs from 'dayjs';
 import { useCallback, useEffect, useState } from 'react';
 import { personService } from '@/api/person';
 import type { PlatformPerson, PersonTenant } from '@/types/auth';
+import { formatDateTimeToMinutes } from '@/utils/date-time';
 import { tenantStatusMeta } from '../tenant-management/tenant-status';
 import { linkStatusMeta, personStatusMeta } from './person-status';
 
@@ -88,13 +88,13 @@ export function PlatformPersonManagementPage() {
       title: '最近登录',
       dataIndex: 'lastLoginTime',
       width: 160,
-      render: (value?: string) => (value ? dayjs(value).format('YYYY-MM-DD HH:mm') : '-'),
+      render: formatDateTimeToMinutes,
     },
     {
       title: '创建时间',
       dataIndex: 'createTime',
       width: 160,
-      render: (value?: string) => (value ? dayjs(value).format('YYYY-MM-DD HH:mm') : '-'),
+      render: formatDateTimeToMinutes,
     },
     {
       title: '操作',
@@ -165,7 +165,7 @@ export function PlatformPersonManagementPage() {
       title: '关联时间',
       dataIndex: 'linkedAt',
       width: 160,
-      render: (value?: string) => (value ? dayjs(value).format('YYYY-MM-DD HH:mm') : '-'),
+      render: formatDateTimeToMinutes,
     },
   ];
 
@@ -243,12 +243,12 @@ export function PlatformPersonManagementPage() {
                 {
                   key: 'lastLoginTime',
                   label: '最近登录',
-                  children: detail.lastLoginTime ? dayjs(detail.lastLoginTime).format('YYYY-MM-DD HH:mm') : '-',
+                  children: formatDateTimeToMinutes(detail.lastLoginTime),
                 },
                 {
                   key: 'createTime',
                   label: '创建时间',
-                  children: detail.createTime ? dayjs(detail.createTime).format('YYYY-MM-DD HH:mm') : '-',
+                  children: formatDateTimeToMinutes(detail.createTime),
                 },
               ]}
             />

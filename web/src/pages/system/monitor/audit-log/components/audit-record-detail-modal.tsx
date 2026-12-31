@@ -5,6 +5,7 @@ import {
 } from '@/enums/audit';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
 import type { AuditRecordDetailResp } from '@/types/audit';
+import { formatDateTime } from '@/utils/date-time';
 import type { AuditActionDictionary } from '../use-audit-action-dictionary';
 import { JsonViewer } from './json-viewer';
 
@@ -18,10 +19,6 @@ interface AuditRecordDetailModalProps {
 
 function formatText(value: string | undefined): string {
   return value?.trim() ? value : '-';
-}
-
-function formatDateTime(value: string | undefined): string {
-  return value ? value.replace('T', ' ') : '-';
 }
 
 export function AuditRecordDetailModal({

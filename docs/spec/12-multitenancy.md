@@ -151,8 +151,8 @@ acme 页面点击“切换到 beta”
 
 平台账号自助不单独部署页面：
 
-- 数据平面个人详情页（`/profile/info`）在多租户模式下提供「企业个人信息 / 平台个人信息」页签；
-- 平台个人信息页签顶部直接展示完整平台资料，下方按「账号安全」「我的企业」分块纵向排列，不再嵌套二级页签；
+- 数据平面个人详情页（`/profile/info`）同页展示企业资料与当前会话可维护的平台账号资料，不使用页签；
+- 「我的企业」仅在 `/api/frontend/init` 返回 `loginConfig.tenantEnabled=true` 时显示并加载企业列表与关联数据；单租户模式不影响其他平台账号设置；
 - 所有接口使用当前租户令牌，`personId` 从会话读取，不接收客户端传入。
 
 平台管理放在独立控制平面 `control/`：
@@ -1027,7 +1027,7 @@ PUT    /api/auth/oauth2-providers/{id}
 - 租户 token 存本子域 `localStorage`，key 带租户编码；
 - 全局用户名密码登录仅使用 `/api/auth/login`；经验证的全局个人邮箱/手机号 OTP 使用 `/api/auth/send-phone-code`、`/api/auth/send-email-code`、`/api/auth/phone-login`、`/api/auth/email-login`。这些顶层路由不代表租户本地账号认证。旧 `/api/auth/unified-login` 和 `/api/auth/person-login` 已移除，不能作为兼容或降级入口；
 - 租户登录页不得把旧绑定挑战或 tenant-local 密码作为新契约；全局登录、`ACCOUNT_ONLY`、`SESSION` 与租户选择 UI 是否完成必须按真实客户端版本验收；路由存在不证明页面/调用链完成；
-- 个人详情页 `/profile/info` 在多租户模式下显示「企业个人信息 / 平台个人信息」页签；
+- 个人详情页 `/profile/info` 的企业资料、平台账号资料和「我的企业」显隐规则见第 2.4 节；
 - 「系统管理 → 高级配置」(`/system/config/general`) 是租户管理员自助维护运行期配置的唯一入口，页签依次为「企业信息 / 认证 / 审计、通知、前端等参数页签 / 存储」；「高级配置」菜单下另有「国际化文案」(`/system/config/i18n`，component `I18nMessageManagementPage`) 一个独立子页面；
   - 「企业信息」把企业资料、登录页品牌与企业标识合到一块，企业代码、域名、状态只读；保存走 `PUT /api/auth/tenant/profile`，成功后写回品牌 store，布局与登录页品牌即时生效；
   - 「认证」同屏放企业第三方登录（`/api/auth/tenant/oauth2-providers`）与登录/注册策略参数；
@@ -1040,7 +1040,7 @@ PUT    /api/auth/oauth2-providers/{id}
 - 切换企业菜单只展示已关联租户，点击导航；
 - 切换后清空权限/字典/参数/菜单缓存，重建 SSE；
 - 页面位置：
-  - `web/src/pages/profile/info/**`：租户个人资料与平台账号页签；
+  - `web/src/pages/profile/info/**`：企业资料与平台账号设置；
   - `web/src/pages/system/config/general/**`：高级配置页（企业信息、认证、存储与参数页签）；
   - `web/src/pages/system/config/general/tenant-settings/**`：企业资料/品牌/企业标识与租户 OAuth 配置；
   - `web/src/pages/tenant-config/tenant-management/**`：默认租户的租户管理（过渡入口）；

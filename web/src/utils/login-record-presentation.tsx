@@ -58,6 +58,4 @@ export function renderLoginFailReason(failReason: string | undefined, t: Transla
   );
 }
 
-export function formatLoginRecordTime(value: string | undefined) {
-  return value ? value.replace('T', ' ') : '-';
-}
+export { formatDateTime as formatLoginRecordTime } from './date-time';

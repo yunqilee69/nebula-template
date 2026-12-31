@@ -959,8 +959,6 @@ export function NebulaLayout({
               <HeaderUserMenu
                 compact={compactHeader}
                 onOpenProfile={() => openRouteWithLabel('/profile/info', t('layout.headerUser.profile'))}
-                onOpenEnterpriseSettings={() =>
-                  openRouteWithLabel('/system/config/general', t('layout.headerUser.enterpriseSettings'))}
               />
             </div>
           )}

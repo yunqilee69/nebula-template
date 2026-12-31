@@ -20,6 +20,7 @@ import {
 } from '@/enums/online-user-token-type';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
 import { useNotice } from '@/hooks/use-notice';
+import { formatDateTime } from '@/utils/date-time';
 import type { NebulaMessageKey } from '@/i18n/types';
 import { onlineUserService, type OnlineUserService } from '@/services/online-user';
 import type { ClientType } from '@/types/client-type';
@@ -44,10 +45,6 @@ type OnlineUserSearchValues = {
 
 function formatSeconds(value: number | undefined): string {
   return value === undefined ? '-' : `${value}s`;
-}
-
-function formatDateTime(value: string | undefined): string {
-  return value ? value.replace('T', ' ') : '-';
 }
 
 function trimOptionalText(value: string | undefined): string | undefined {

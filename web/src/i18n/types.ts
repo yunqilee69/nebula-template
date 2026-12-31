@@ -615,6 +615,8 @@ export interface NebulaProfileInfoMessages {
   title: string;
   sections: {
     basic: string;
+    enterprise: string;
+    account: string;
     password: string;
     oauth2: string;
     loginRecords: string;
@@ -634,6 +636,11 @@ export interface NebulaProfileInfoMessages {
     avatar: string;
     email: string;
     phone: string;
+    enterpriseNickname: string;
+    enterpriseEmail: string;
+    enterprisePhone: string;
+    roles: string;
+    organizations: string;
     status: string;
     createTime: string;
     oldPassword: string;
@@ -698,6 +705,8 @@ export interface NebulaProfileInfoMessages {
     hint: string;
     email: string;
     phone: string;
+    editEmail: string;
+    editPhone: string;
     emailCode: string;
     phoneCode: string;
     emailPlaceholder: string;

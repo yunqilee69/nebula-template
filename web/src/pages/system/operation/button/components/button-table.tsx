@@ -10,6 +10,7 @@ import { resolveI18nName } from '@/i18n/key-catalog';
 import { useNotice } from '@/hooks/use-notice';
 import type { MenuService } from '@/api/menu';
 import type { ButtonResp, ButtonStatus } from '@/types/menu';
+import { formatDateTime } from '@/utils/date-time';
 
 export interface ButtonTableHandle {
   reload: () => Promise<void>;
@@ -31,11 +32,6 @@ interface ButtonQuery {
 function normalizeOptionalText(value: string | undefined) {
   const normalized = value?.trim();
   return normalized ? normalized : undefined;
-}
-
-function formatDateTime(value: string | undefined) {
-  if (!value) return '-';
-  return value.replace('T', ' ');
 }
 
 export const ButtonTable = forwardRef<ButtonTableHandle, ButtonTableProps>(function ButtonTable(

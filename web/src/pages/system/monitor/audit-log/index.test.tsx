@@ -20,8 +20,8 @@ const auditRecords = [
     requestIp: '127.0.0.1',
     resultStatus: 'SUCCESS' as const,
     resultMessage: 'updated',
-    createTime: '2026-08-06T10:00:00',
-    updateTime: '2026-08-06T10:00:01',
+    createTime: '2026-08-06T10:00:00.123456789',
+    updateTime: '2026-08-06T10:00:01.999999999',
   },
   {
     id: 'audit-2',
@@ -146,5 +146,20 @@ describe('AuditLogPage', () => {
     await screen.findByText('Audit Record Detail');
     const dialog = getModalByTitle('Audit Record Detail');
     expect(within(dialog).getByText('更新')).toBeInTheDocument();
+  });
+
+  it('shows timestamps to seconds in both the table and record detail', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(await screen.findByText('2026-08-06 10:00:00')).toBeInTheDocument();
+    expect(screen.getByText('2026-08-06 10:00:01')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Details audit-1' }));
+
+    await screen.findByText('Audit Record Detail');
+    const dialog = getModalByTitle('Audit Record Detail');
+    expect(await within(dialog).findByText('2026-08-06 10:00:00')).toBeInTheDocument();
+    expect(within(dialog).getByText('2026-08-06 10:00:01')).toBeInTheDocument();
   });
 });

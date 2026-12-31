@@ -7,6 +7,7 @@ import {
 import type { SchedulerTriggerSource } from '@/enums/scheduler';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
 import type { SchedulerJobRunDetailResp } from '@/types/scheduler';
+import { formatDateTime } from '@/utils/date-time';
 
 const TRIGGER_SOURCE_LABEL_KEY = {
   SCHEDULED: 'scheduler.triggerSource.scheduled',
@@ -25,10 +26,6 @@ type NebulaTranslator = ReturnType<typeof useNebulaI18n>['t'];
 
 function translateKey(t: NebulaTranslator, key: string): string {
   return String(Reflect.apply(t, undefined, [key]));
-}
-
-function formatDateTime(value: string | undefined): string {
-  return value ? value.replace('T', ' ') : '-';
 }
 
 function formatText(value: string | undefined): string {

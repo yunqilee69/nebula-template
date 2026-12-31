@@ -4,6 +4,7 @@ import type { FrontendTenantResp } from '@/types/auth';
 
 interface TenantBrandState {
   tenant: FrontendTenantResp | null;
+  tenantEnabled: boolean;
   loaded: boolean;
   loading: boolean;
   load: (options?: { force?: boolean }) => Promise<boolean>;
@@ -19,13 +20,14 @@ let requestSequence = 0;
 let inFlightLoad: InFlightLoad | null = null;
 
 /**
- * 当前租户品牌。
+ * 当前租户品牌与多租户模式。
  *
  * <p>租户子域启动时从 `/api/frontend/init` 读取一次，登录页与布局共用；企业设置保存后
  * 由页面写回，避免整页刷新。</p>
  */
 export const useTenantBrandStore = create<TenantBrandState>((set, get) => ({
   tenant: null,
+  tenantEnabled: false,
   loaded: false,
   loading: false,
   load: (options = {}) => {
@@ -43,7 +45,12 @@ export const useTenantBrandStore = create<TenantBrandState>((set, get) => ({
         const init = await authService.getInit();
         if (sequence !== requestSequence) return false;
 
-        set({ tenant: init.tenant ?? null, loaded: true, loading: false });
+        set({
+          tenant: init.tenant ?? null,
+          tenantEnabled: init.loginConfig?.tenantEnabled === true,
+          loaded: true,
+          loading: false,
+        });
         return true;
       } catch {
         if (sequence !== requestSequence) return false;

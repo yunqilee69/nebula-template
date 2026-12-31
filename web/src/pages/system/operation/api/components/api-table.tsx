@@ -8,6 +8,7 @@ import type { NebulaPageReq, NebulaProColumns, NebulaProTableAction } from '@/co
 import { AUTH_BUTTON_CODES } from '@/constants/auth-button-codes';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
 import { useNotice } from '@/hooks/use-notice';
+import { formatDateTime } from '@/utils/date-time';
 import type { ApiPermissionService } from '@/api/api-permission';
 import type { ApiPermissionStatus, ApiResp } from '@/types/api-permission';
 import { PARAM_MODULE_DICT_CODE } from './api-form-modal';
@@ -32,11 +33,6 @@ interface ApiQuery {
 function normalizeOptionalText(value: string | undefined) {
   const normalized = value?.trim();
   return normalized ? normalized : undefined;
-}
-
-function formatDateTime(value: string | undefined) {
-  if (!value) return '-';
-  return value.replace('T', ' ');
 }
 
 export const ApiTable = forwardRef<ApiTableHandle, ApiTableProps>(function ApiTable(

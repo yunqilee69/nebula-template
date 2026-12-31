@@ -20,6 +20,7 @@ import type {
   MenuTreeResp,
   UpdateButtonReq,
 } from '@/types/menu';
+import { formatDateTime } from '@/utils/date-time';
 
 export interface ButtonManagementModalProps {
   open: boolean;
@@ -48,11 +49,6 @@ type ButtonFormMode = 'create' | 'update';
 function normalizeOptionalText(value: string | undefined) {
   const normalized = value?.trim();
   return normalized ? normalized : undefined;
-}
-
-function formatDateTime(value: string | undefined) {
-  if (!value) return '-';
-  return value.replace('T', ' ');
 }
 
 interface ButtonFormModalProps {

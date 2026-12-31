@@ -49,6 +49,14 @@ describe('useTenantBrandStore', () => {
     });
   });
 
+  it('stores multi-tenant mode from frontend init', async () => {
+    mockedGetInit.mockResolvedValueOnce({ loginConfig: { tenantEnabled: true } });
+
+    await expect(useTenantBrandStore.getState().load()).resolves.toBe(true);
+
+    expect(useTenantBrandStore.getState().tenantEnabled).toBe(true);
+  });
+
   it('lets a forced load supersede an ordinary request without stale overwrite', async () => {
     const ordinary = deferred<{ tenant: typeof firstTenant }>();
     const forced = deferred<{ tenant: typeof secondTenant }>();

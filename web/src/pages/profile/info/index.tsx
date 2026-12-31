@@ -1,6 +1,5 @@
-import { Form, Space, Tabs, theme as antdTheme } from 'antd';
+import { Form, Space, theme as antdTheme } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
 import { useNotice } from '@/hooks/use-notice';
 import { useStoragePreviewUrl } from '@/hooks/use-storage-preview-url';
@@ -16,8 +15,7 @@ import { BasicProfileCard } from './basic-profile-card';
 import type { ProfileFormValues } from './basic-profile-card';
 import { buildProfilePayload, mergeProfileIntoCurrentUser } from './profile-save';
 import { profileStorageService } from './profile-storage-service';
-import { LoginRecordsCard, OAuth2BindingsCard, PasswordCard } from './section-cards';
-import type { PasswordFormValues } from './section-cards';
+import { LoginRecordsCard, OAuth2BindingsCard } from './section-cards';
 import { PlatformAccountPanel } from './platform-account';
 import { AssociationPanel } from './association-panel';
 
@@ -43,14 +41,15 @@ export function ProfileInfoPage({ service: serviceProp, uploadAvatar }: ProfileI
   const notice = useNotice();
   const { token } = antdTheme.useToken();
   const setStoredUser = useAuthStore((state) => state.setUser);
-  const currentUser = useAuthStore((state) => state.user);
-  const multiTenant = Boolean(currentUser?.tenantId);
-  const [searchParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState(() =>
-    searchParams.get('tab') === 'platform' ? 'platform' : 'tenant',
+  const tenantId = useAuthStore((state) => state.user?.tenantId);
+  const personId = useAuthStore((state) => state.user?.personId);
+  const sessionType = useAuthStore((state) => state.user?.sessionType);
+  const authenticationScope = useAuthStore((state) => state.user?.authenticationScope);
+  const platformAdmin = useAuthStore((state) => state.user?.platformAdmin);
+  const showPlatformAccount = Boolean(
+    tenantId && personId && sessionType === 'TENANT' && authenticationScope === 'GLOBAL' && !platformAdmin,
   );
   const [form] = Form.useForm<ProfileFormValues>();
-  const [passwordForm] = Form.useForm<PasswordFormValues>();
 
   const [profile, setProfile] = useState<ProfileResp>();
   const [avatarUrl, setAvatarUrl] = useState<string>();
@@ -59,7 +58,6 @@ export function ProfileInfoPage({ service: serviceProp, uploadAvatar }: ProfileI
   const avatarPreviewUrl = useStoragePreviewUrl(avatarUrl);
   const [profileLoading, setProfileLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [passwordSaving, setPasswordSaving] = useState(false);
   const [bindings, setBindings] = useState<OAuth2BindingResp[]>([]);
   const [bindingsLoading, setBindingsLoading] = useState(false);
   const [unbindProviderId, setUnbindProviderId] = useState<string>();
@@ -249,30 +247,10 @@ export function ProfileInfoPage({ service: serviceProp, uploadAvatar }: ProfileI
     [notice, service, t],
   );
 
-  const submitPassword = useCallback(
-    async (values: PasswordFormValues) => {
-      setPasswordSaving(true);
-      try {
-        await service.changePassword({
-          oldPassword: values.oldPassword,
-          newPassword: values.newPassword,
-        });
-        passwordForm.resetFields();
-        notice.success(t('auth.profileInfo.feedback.passwordChangeSuccess'));
-      } catch (error: unknown) {
-        notice.error(t('auth.profileInfo.feedback.passwordChangeFailed'));
-        const message = error instanceof Error ? error.message : String(error);
-        console.error('Password change failed', message);
-      } finally {
-        setPasswordSaving(false);
-      }
-    },
-    [notice, passwordForm, service, t],
-  );
-
-  const tenantContent = (
+  return (
     <Space orientation="vertical" size={token.marginMD} className="w-full">
       <BasicProfileCard
+        enterprise={Boolean(tenantId)}
         profile={profile}
         avatarUrl={avatarUrl}
         avatarPreviewUrl={avatarPreviewUrl}
@@ -286,7 +264,7 @@ export function ProfileInfoPage({ service: serviceProp, uploadAvatar }: ProfileI
         onAvatarUploaded={handleAvatarUploaded}
       />
 
-      <PasswordCard form={passwordForm} saving={passwordSaving} onSubmit={submitPassword} />
+      {showPlatformAccount ? <PlatformAccountPanel key={personId} /> : null}
 
       <AssociationPanel />
 
@@ -302,29 +280,6 @@ export function ProfileInfoPage({ service: serviceProp, uploadAvatar }: ProfileI
 
       <LoginRecordsCard service={service} />
     </Space>
-  );
-
-  if (!multiTenant) {
-    return tenantContent;
-  }
-
-  return (
-    <Tabs
-      activeKey={activeTab}
-      onChange={setActiveTab}
-      items={[
-        {
-          key: 'tenant',
-          label: '企业个人信息',
-          children: tenantContent,
-        },
-        {
-          key: 'platform',
-          label: '平台个人信息',
-          children: <PlatformAccountPanel />,
-        },
-      ]}
-    />
   );
 }
 

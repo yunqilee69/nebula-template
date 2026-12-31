@@ -1,6 +1,5 @@
 import { ReloadOutlined } from '@ant-design/icons';
-import { Button, Card, Descriptions, Empty, Form, Input, Popconfirm, Space, Tag, theme as antdTheme } from 'antd';
-import type { FormInstance } from 'antd';
+import { Button, Card, Descriptions, Empty, Popconfirm, Space, Tag, theme as antdTheme } from 'antd';
 import { createStyles } from 'antd-style';
 import { useMemo } from 'react';
 import { NebulaProTable } from '@/components/nebula-pro-table';
@@ -17,12 +16,6 @@ import {
   renderLoginResult,
   renderLoginType,
 } from '@/utils/login-record-presentation';
-
-export interface PasswordFormValues {
-  oldPassword: string;
-  newPassword: string;
-  confirmPassword: string;
-}
 
 const useOAuth2Styles = createStyles(({ token }) => ({
   oauthGrid: {
@@ -41,47 +34,6 @@ function buildLoginRecordPageReq(params: NebulaPageReq) {
     pageNum: params.pageNum,
     pageSize: params.pageSize,
   };
-}
-
-interface PasswordCardProps {
-  readonly form: FormInstance<PasswordFormValues>;
-  readonly saving: boolean;
-  readonly onSubmit: (values: PasswordFormValues) => void | Promise<void>;
-}
-
-export function PasswordCard({ form, saving, onSubmit }: PasswordCardProps) {
-  const { t } = useNebulaI18n();
-
-  return (
-    <Card title={t('auth.profileInfo.sections.password')}>
-      <Form form={form} layout="vertical" onFinish={(values) => void onSubmit(values)} disabled={saving}>
-        <Form.Item name="oldPassword" label={t('auth.profileInfo.fields.oldPassword')} htmlFor="profile-old-password" rules={[{ required: true, message: t('auth.profileInfo.validation.oldPasswordRequired') }]}> 
-          <Input.Password id="profile-old-password" autoComplete="current-password" placeholder={t('auth.profileInfo.placeholders.oldPassword')} />
-        </Form.Item>
-        <Form.Item name="newPassword" label={t('auth.profileInfo.fields.newPassword')} htmlFor="profile-new-password" rules={[{ required: true, message: t('auth.profileInfo.validation.newPasswordRequired') }]}> 
-          <Input.Password id="profile-new-password" autoComplete="new-password" placeholder={t('auth.profileInfo.placeholders.newPassword')} />
-        </Form.Item>
-        <Form.Item
-          name="confirmPassword"
-          label={t('auth.profileInfo.fields.confirmPassword')}
-          htmlFor="profile-confirm-password"
-          dependencies={['newPassword']}
-          rules={[
-            { required: true, message: t('auth.profileInfo.validation.confirmPasswordRequired') },
-            ({ getFieldValue }) => ({
-              validator(_, value: string | undefined) {
-                if (!value || getFieldValue('newPassword') === value) return Promise.resolve();
-                return Promise.reject(new Error(t('auth.profileInfo.validation.passwordMismatch')));
-              },
-            }),
-          ]}
-        >
-          <Input.Password id="profile-confirm-password" autoComplete="new-password" placeholder={t('auth.profileInfo.placeholders.confirmPassword')} />
-        </Form.Item>
-        <Button type="primary" htmlType="submit" loading={saving}>{t('auth.profileInfo.actions.changePassword')}</Button>
-      </Form>
-    </Card>
-  );
 }
 
 interface OAuth2BindingsCardProps {

@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -9,6 +9,7 @@ import { requestClient } from '@/request/request';
 import { RouteGuard } from '@/route/route-guard';
 import { useAuthStore } from '@/stores/auth-store';
 import { useLocaleStore } from '@/stores/locale-store';
+import { useTenantBrandStore } from '@/stores/tenant-brand-store';
 import { echoAuthAdapter } from '@/test/auth-test-helpers';
 import type { ApiResult, CurrentUser } from '@/types/auth';
 import { resolveSessionExpired } from '@/utils/auth/session-expired';
@@ -20,6 +21,8 @@ const tenantUser: CurrentUser = {
   name: 'Example Person',
   personId: 'person-1',
   tenantId: 'tenant-1',
+  sessionType: 'TENANT',
+  authenticationScope: 'GLOBAL',
   roles: [],
   permissions: [],
 };
@@ -30,7 +33,7 @@ function success(data: unknown): ApiResult<unknown> {
   return { code: '0', message: 'success', data };
 }
 
-function renderPanel(passwordSet: unknown, locale: NebulaLocale = 'en-US', phoneVerified = false) {
+function renderPanel(passwordSet: unknown, locale: NebulaLocale = 'en-US', phoneVerified = false, tenantEnabled = false) {
   act(() => {
     useLocaleStore.getState().setLocale(locale);
     saveAuthTokens({ accessToken: 'tenant-access', refreshToken: 'tenant-refresh' });
@@ -54,15 +57,18 @@ function renderPanel(passwordSet: unknown, locale: NebulaLocale = 'en-US', phone
   const contactCodeRequest = vi.fn(async (_config: InternalAxiosRequestConfig) => success(null));
   const contactUpdateRequest = vi.fn(async (_config: InternalAxiosRequestConfig) => success(person));
   const contactRemoveRequest = vi.fn(async (_config: InternalAxiosRequestConfig) => success({ ...person, phoneVerified: false }));
+  const tenantsRequest = vi.fn(() => success([]));
+  const linksRequest = vi.fn(() => success([]));
   const refreshRequest = vi.fn(async (_config: InternalAxiosRequestConfig) => success({
     accessToken: 'replacement-access-refreshed', refreshToken: 'replacement-refresh-rotated',
   }));
   requestClient.defaults.adapter = async (config) => {
     let data: ApiResult<unknown>;
     switch (`${config.method} ${config.url}`) {
+      case 'get /api/frontend/init': data = success({ loginConfig: { tenantEnabled } }); break;
       case 'get /api/auth/account/person': data = success(person); break;
-      case 'get /api/auth/account/person/tenants':
-      case 'get /api/auth/account/person/links': data = success([]); break;
+      case 'get /api/auth/account/person/tenants': data = tenantsRequest(); break;
+      case 'get /api/auth/account/person/links': data = linksRequest(); break;
       case 'put /api/auth/account/person/password': data = await passwordRequest(config); break;
       case 'put /api/auth/account/person/username': data = await renameRequest(config); break;
       case 'post /api/auth/account/person/contacts/email/code':
@@ -78,7 +84,7 @@ function renderPanel(passwordSet: unknown, locale: NebulaLocale = 'en-US', phone
   };
 
   render(
-    <MemoryRouter initialEntries={['/profile/info?tab=platform']}>
+    <MemoryRouter initialEntries={['/profile/info']}>
       <NebulaProvider authAdapter={echoAuthAdapter}>
         <Routes>
           <Route path="/profile/info" element={<RouteGuard requiresAuth><PlatformAccountPanel /></RouteGuard>} />
@@ -87,7 +93,12 @@ function renderPanel(passwordSet: unknown, locale: NebulaLocale = 'en-US', phone
       </NebulaProvider>
     </MemoryRouter>,
   );
-  return { passwordRequest, renameRequest, contactCodeRequest, contactUpdateRequest, contactRemoveRequest, refreshRequest, user: userEvent.setup() };
+  return { passwordRequest, renameRequest, contactCodeRequest, contactUpdateRequest, contactRemoveRequest, refreshRequest, tenantsRequest, linksRequest, user: userEvent.setup() };
+}
+
+async function openEditor(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(await screen.findByRole('button', { name }));
+  return within(await screen.findByRole('dialog', { name }));
 }
 
 describe('platform account self-service (ACC-03 / WEB-06)', () => {
@@ -98,6 +109,34 @@ describe('platform account self-service (ACC-03 / WEB-06)', () => {
     clearAuthTokens();
     useAuthStore.getState().clearUser();
     useLocaleStore.getState().setLocale('zh-CN');
+    useTenantBrandStore.setState(useTenantBrandStore.getInitialState());
+  });
+
+  it('keeps platform account settings but skips My Enterprises in single-tenant mode', async () => {
+    const { tenantsRequest, linksRequest } = renderPanel(false);
+    await act(() => useTenantBrandStore.getState().load());
+
+    expect(await screen.findByRole('heading', { name: 'Example Person' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Set Password' })).toBeInTheDocument();
+    expect(screen.queryByText('我的企业', { exact: true })).not.toBeInTheDocument();
+    expect(tenantsRequest).not.toHaveBeenCalled();
+    expect(linksRequest).not.toHaveBeenCalled();
+  });
+
+  it('loads My Enterprises only after init enables multi-tenant mode', async () => {
+    const { tenantsRequest, linksRequest } = renderPanel(false, 'en-US', false, true);
+    await screen.findByRole('heading', { name: 'Example Person' });
+    expect(screen.queryByText('我的企业', { exact: true })).not.toBeInTheDocument();
+    expect(tenantsRequest).not.toHaveBeenCalled();
+    expect(linksRequest).not.toHaveBeenCalled();
+
+    await act(() => useTenantBrandStore.getState().load());
+
+    expect(await screen.findByText('我的企业', { exact: true })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(tenantsRequest).toHaveBeenCalledOnce();
+      expect(linksRequest).toHaveBeenCalledOnce();
+    });
   });
 
   it('lets a user without a password set one after confirming it', async () => {
@@ -215,10 +254,12 @@ describe('platform account self-service (ACC-03 / WEB-06)', () => {
     const { renameRequest, user } = renderPanel(false);
 
     await screen.findByRole('heading', { name: 'Example Person' });
-    const usernameField = screen.getByLabelText(/Username|用户名/);
+    const editor = await openEditor(user, 'Change username');
+    const usernameField = editor.getByLabelText('Username');
+    expect(usernameField).toHaveValue('example-person');
     await user.clear(usernameField);
     await user.type(usernameField, 'Renamed-Person');
-    await user.click(screen.getByRole('button', { name: /Change username|修改用户名/ }));
+    await user.click(editor.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(renameRequest).toHaveBeenCalledOnce());
     expect(JSON.parse(renameRequest.mock.calls[0][0].data)).toEqual({ username: 'Renamed-Person' });
@@ -228,15 +269,27 @@ describe('platform account self-service (ACC-03 / WEB-06)', () => {
     expect(useAuthStore.getState().user).toBeNull();
   });
 
+  it('keeps the email editor separate from the phone editor until the user opens it', async () => {
+    const { user } = renderPanel(false);
+    await screen.findByRole('heading', { name: 'Example Person' });
+
+    expect(screen.queryByLabelText('Personal email')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Personal phone')).not.toBeInTheDocument();
+    const editor = await openEditor(user, 'Change email');
+    expect(editor.getByLabelText('Personal email')).toBeInTheDocument();
+    expect(editor.queryByLabelText('Personal phone')).not.toBeInTheDocument();
+  });
+
   it('keeps the current session when the username update is rejected', async () => {
     const { renameRequest, user } = renderPanel(false);
     renameRequest.mockResolvedValue({ code: 'auth.18005', message: 'Username is already taken', data: null });
     const session = captureAuthTokenSnapshot();
 
-    const usernameField = await screen.findByLabelText('Username');
+    const editor = await openEditor(user, 'Change username');
+    const usernameField = editor.getByLabelText('Username');
     await user.clear(usernameField);
     await user.type(usernameField, 'another-person');
-    const submit = screen.getByRole('button', { name: 'Change username' });
+    const submit = editor.getByRole('button', { name: 'Save' });
     await user.click(submit);
 
     expect(await screen.findByText('Username is already taken')).toBeInTheDocument();
@@ -251,10 +304,11 @@ describe('platform account self-service (ACC-03 / WEB-06)', () => {
     let resolveResponse!: (response: ApiResult<unknown>) => void;
     renameRequest.mockReturnValue(new Promise((resolve) => { resolveResponse = resolve; }));
 
-    const usernameField = await screen.findByLabelText('Username');
+    const editor = await openEditor(user, 'Change username');
+    const usernameField = editor.getByLabelText('Username');
     await user.clear(usernameField);
     await user.type(usernameField, 'renamed-person');
-    await user.click(screen.getByRole('button', { name: 'Change username' }));
+    await user.click(editor.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(renameRequest).toHaveBeenCalledOnce());
 
     const replacementUser = { ...tenantUser, id: 'replacement-member', personId: 'person-2' };
@@ -277,13 +331,18 @@ describe('platform account self-service (ACC-03 / WEB-06)', () => {
   it('verifies a new personal email before updating it and then requires a new sign-in', async () => {
     const { contactCodeRequest, contactUpdateRequest, user } = renderPanel(false);
 
-    const emailField = await screen.findByLabelText('Personal email');
+    const editor = await openEditor(user, 'Change email');
+    expect(editor.queryByLabelText('Personal phone')).not.toBeInTheDocument();
+    const emailField = editor.getByLabelText('Personal email');
     await user.type(emailField, 'person@example.com');
-    await user.click(screen.getByRole('button', { name: 'Send email code' }));
+    const codeField = editor.getByRole('textbox', { name: 'Email verification code' });
+    const codeRow = codeField.closest('.ant-form-item-control-input-content');
+    expect(codeRow).toContainElement(editor.getByRole('button', { name: 'Send email code' }));
+    await user.click(within(codeRow as HTMLElement).getByRole('button', { name: 'Send email code' }));
     await waitFor(() => expect(contactCodeRequest).toHaveBeenCalledOnce());
     expect(JSON.parse(contactCodeRequest.mock.calls[0][0].data)).toEqual({ contact: 'person@example.com' });
 
-    await user.type(screen.getByLabelText('Email verification code'), '821654');
+    await user.type(codeField, '821654');
     await user.click(screen.getByRole('button', { name: 'Verify and update email' }));
 
     await waitFor(() => expect(contactUpdateRequest).toHaveBeenCalledOnce());
@@ -297,7 +356,8 @@ describe('platform account self-service (ACC-03 / WEB-06)', () => {
   it('requires a new verification code when the contact changes after requesting one', async () => {
     const { contactCodeRequest, contactUpdateRequest, user } = renderPanel(false);
 
-    const emailField = await screen.findByLabelText('Personal email');
+    const editor = await openEditor(user, 'Change email');
+    const emailField = editor.getByLabelText('Personal email');
     await user.type(emailField, 'person@example.com');
     await user.click(screen.getByRole('button', { name: 'Send email code' }));
     await waitFor(() => expect(contactCodeRequest).toHaveBeenCalledOnce());
@@ -317,7 +377,9 @@ describe('platform account self-service (ACC-03 / WEB-06)', () => {
     const { contactCodeRequest, contactUpdateRequest, user } = renderPanel(false);
     contactUpdateRequest.mockResolvedValue({ code: 'TEST_INVALID_CODE', message: 'The verification code is invalid', data: null });
 
-    await user.type(await screen.findByLabelText('Personal phone'), '+8613800138000');
+    const editor = await openEditor(user, 'Change phone number');
+    expect(editor.queryByLabelText('Personal email')).not.toBeInTheDocument();
+    await user.type(editor.getByLabelText('Personal phone'), '+8613800138000');
     await user.click(screen.getByRole('button', { name: 'Send phone code' }));
     expect(await screen.findByText('Verification code sent.')).toBeInTheDocument();
     expect(contactCodeRequest.mock.calls[0][0].url).toBe('/api/auth/account/person/contacts/phone/code');
@@ -332,12 +394,24 @@ describe('platform account self-service (ACC-03 / WEB-06)', () => {
     expect(captureAuthTokenSnapshot().accessToken).toBe('tenant-access');
   });
 
+  it('rejects an invalid personal phone number before requesting a code', async () => {
+    const { contactCodeRequest, user } = renderPanel(false);
+    const editor = await openEditor(user, 'Change phone number');
+
+    await user.type(editor.getByLabelText('Personal phone'), 'not-a-phone');
+    await user.click(editor.getByRole('button', { name: 'Send phone code' }));
+
+    expect(await screen.findByText('Enter a valid phone number')).toBeInTheDocument();
+    expect(contactCodeRequest).not.toHaveBeenCalled();
+  });
+
   it('does not change a replacement login when a contact update succeeds late', async () => {
     const { contactUpdateRequest, user } = renderPanel(false);
     let resolveResponse!: (response: ApiResult<unknown>) => void;
     contactUpdateRequest.mockReturnValue(new Promise((resolve) => { resolveResponse = resolve; }));
 
-    await user.type(await screen.findByLabelText('Personal email'), 'person@example.com');
+    const editor = await openEditor(user, 'Change email');
+    await user.type(editor.getByLabelText('Personal email'), 'person@example.com');
     await user.click(screen.getByRole('button', { name: 'Send email code' }));
     await screen.findByText('Verification code sent.');
     await user.type(screen.getByLabelText('Email verification code'), '821654');
@@ -367,7 +441,8 @@ describe('platform account self-service (ACC-03 / WEB-06)', () => {
       }));
     }));
 
-    await user.type(await screen.findByLabelText('Personal email'), 'person@example.com');
+    const editor = await openEditor(user, 'Change email');
+    await user.type(editor.getByLabelText('Personal email'), 'person@example.com');
     await user.click(screen.getByRole('button', { name: 'Send email code' }));
     await screen.findByText('Verification code sent.');
     await user.type(screen.getByLabelText('Email verification code'), '821654');
@@ -390,7 +465,8 @@ describe('platform account self-service (ACC-03 / WEB-06)', () => {
       expect(captureAuthTokenSnapshot()).toEqual(session);
       expect(useAuthStore.getState().user).toEqual(replacementUser);
     } else {
-      expect(await screen.findByRole('dialog', { name: '登录状态已失效' })).toBeInTheDocument();
+      const signInAgain = await screen.findByRole('button', { name: '重新登录' });
+      expect(signInAgain.closest('[role="dialog"]')).toHaveTextContent('登录状态已失效');
       expect(captureAuthTokenSnapshot()).toMatchObject({ accessToken: null, refreshToken: null });
       expect(useAuthStore.getState().user).toBeNull();
     }

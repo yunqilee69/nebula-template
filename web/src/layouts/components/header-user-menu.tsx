@@ -12,7 +12,6 @@ import { useNebulaTheme } from '@/hooks/use-nebula-theme';
 import { useAuthStore } from '@/stores/auth-store';
 import type { NebulaThemeMode } from '@/stores/theme-store';
 import { NeImage } from '@/components/ne-image';
-import { hasPermission } from '@/utils/permissions';
 import { frontendPreferencesService } from '@/services/preferences';
 import { applyFrontendPreferences, usePreferenceStore, type NavigationLayoutCode, type SidebarLayoutCode } from '@/stores/preference-store';
 import { useAppStore } from '@/stores/app-store';
@@ -20,7 +19,6 @@ import { useAppStore } from '@/stores/app-store';
 interface HeaderUserMenuProps {
   readonly compact?: boolean;
   onOpenProfile: () => void;
-  onOpenEnterpriseSettings?: () => void;
 }
 
 interface PreferenceDraft {
@@ -58,7 +56,7 @@ function getAvatarFallback(name: string): string {
   return Array.from(name.trim())[0]?.toUpperCase() ?? '?';
 }
 
-export function HeaderUserMenu({ compact = false, onOpenProfile, onOpenEnterpriseSettings }: HeaderUserMenuProps) {
+export function HeaderUserMenu({ compact = false, onOpenProfile }: HeaderUserMenuProps) {
   const navigate = useNavigate();
   const { token } = antdTheme.useToken();
   const { styles } = useStyles();
@@ -76,12 +74,7 @@ export function HeaderUserMenu({ compact = false, onOpenProfile, onOpenEnterpris
   const setLayout = usePreferenceStore((state) => state.setLayout);
   const activateSiderScope = useAppStore((state) => state.activateSiderScope);
   const user = useAuthStore((state) => state.user);
-  const permissions = useAuthStore((state) => state.permissions);
-  const roles = useAuthStore((state) => state.roles);
   const clearUser = useAuthStore((state) => state.clearUser);
-  const canOpenEnterpriseSettings = Boolean(onOpenEnterpriseSettings)
-    // 企业设置并入高级配置页：入口权限跟高级配置菜单走
-    && hasPermission(permissions, 'MENU:GENERAL_CONFIG:Allow', { roles });
   const displayName = user?.name || user?.username || t('layout.headerUser.anonymous');
   const [openScope, setOpenScope] = useState<string | null>(null);
   const [draft, setDraft] = useState<Partial<PreferenceDraft>>({});
@@ -193,9 +186,6 @@ export function HeaderUserMenu({ compact = false, onOpenProfile, onOpenEnterpris
 
   const menuItems: MenuProps['items'] = [
     { key: 'profile', label: t('layout.headerUser.profile') },
-    ...(canOpenEnterpriseSettings
-      ? [{ key: 'enterprise-settings', label: t('layout.headerUser.enterpriseSettings') }]
-      : []),
     { key: 'preferences', label: t('layout.headerUser.preferences') },
     { type: 'divider' },
     { key: 'logout', label: t('layout.headerUser.logout'), danger: true },
@@ -212,8 +202,6 @@ export function HeaderUserMenu({ compact = false, onOpenProfile, onOpenEnterpris
           onClick: ({ key }) => {
             if (key === 'profile') {
               onOpenProfile();
-            } else if (key === 'enterprise-settings') {
-              onOpenEnterpriseSettings?.();
             } else if (key === 'preferences') {
               openPreferences();
             } else if (key === 'logout') {

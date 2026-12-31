@@ -13,6 +13,7 @@ import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
 import { useNotice } from '@/hooks/use-notice';
 import type { SchedulerService } from '@/services/scheduler';
 import type { SchedulerJobRunPageReq, SchedulerJobRunResp } from '@/types/scheduler';
+import { formatDateTime } from '@/utils/date-time';
 
 const RUN_STATUSES = ['PENDING', 'RUNNING', 'TERMINATING', 'TERMINATED', 'TIMEOUT', 'SUCCESS', 'FAILED', 'SKIPPED'] as const satisfies readonly SchedulerJobRunStatus[];
 
@@ -60,10 +61,6 @@ function translateKey(t: NebulaTranslator, key: string): string {
 function normalizeOptionalText(value: string | undefined): string | undefined {
   const normalized = value?.trim();
   return normalized ? normalized : undefined;
-}
-
-function formatDateTime(value: string | undefined): string {
-  return value ? value.replace('T', ' ') : '-';
 }
 
 function isDateRangeFormatter(value: unknown): value is DateRangeFormatter {

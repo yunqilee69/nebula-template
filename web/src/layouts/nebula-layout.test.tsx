@@ -454,6 +454,23 @@ describe('NebulaLayout', () => {
       expect(within(menu).getByRole('menuitem', { name: '退出登录' })).toBeInTheDocument();
     });
 
+    it('does not show the enterprise settings shortcut even when the user can access advanced configuration', async () => {
+      useAuthStore.getState().setUser({
+        id: 'u1',
+        name: 'Ada Lovelace',
+        avatar: 'https://example.com/ada.png',
+        roles: [],
+        permissions: ['MENU:GENERAL_CONFIG:Allow'],
+      });
+      const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+      renderLayoutWithoutRightContent('/');
+
+      await user.click(await screen.findByRole('button', { name: /Ada Lovelace/ }));
+
+      const menu = await screen.findByRole('menu', { name: '用户菜单' });
+      expect(within(menu).queryByRole('menuitem', { name: '企业设置' })).not.toBeInTheDocument();
+    });
+
     it('applies theme and language only after saving preferences', async () => {
       const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never });
       renderLayoutWithoutRightContent('/');

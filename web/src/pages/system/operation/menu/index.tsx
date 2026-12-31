@@ -9,6 +9,7 @@ import { AUTH_BUTTON_CODES } from '@/constants/auth-button-codes';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
 import { resolveI18nName } from '@/i18n/key-catalog';
 import { useNotice } from '@/hooks/use-notice';
+import { formatDateTime } from '@/utils/date-time';
 import type { MenuComponentRegistry } from '@/route/types';
 import { menuService as defaultMenuService } from '@/api/menu';
 import type { MenuService } from '@/api/menu';
@@ -38,11 +39,6 @@ interface MenuSearchValues {
 function normalizeOptionalText(value: string | undefined) {
   const normalized = value?.trim();
   return normalized ? normalized : undefined;
-}
-
-function formatDateTime(value: string | undefined) {
-  if (!value) return '-';
-  return value.replace('T', ' ');
 }
 
 function filterMenuTree(

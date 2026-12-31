@@ -14,6 +14,7 @@ import { storageUploadTaskService as defaultStorageUploadTaskService } from '@/s
 import type { StorageUploadTaskService } from '@/services/storage-upload-tasks';
 import { ensureUploadPolicy, useUploadPolicyStore } from '@/stores/upload-policy-store';
 import type { StorageFileResp, UploadTaskDetailResp, UploadTaskStatus } from '@/types/storage';
+import { formatDateTime } from '@/utils/date-time';
 import { StorageQuotaBar } from './storage-quota-bar';
 
 const storageFileDeletePermission = 'API:STORAGE_FILE_DELETE:Allow';
@@ -72,10 +73,6 @@ function formatTaskMode(taskMode: string, t: (key: any) => string) {
   if (taskMode === 'simple') return t('storageManage.taskModes.simple');
   if (taskMode === 'chunk') return t('storageManage.taskModes.chunk');
   return taskMode || '-';
-}
-
-function formatDateTime(value: unknown) {
-  return typeof value === 'string' && value ? value : '-';
 }
 
 interface StorageFilesTableProps {
@@ -203,7 +200,7 @@ function StorageFilesTable({ service }: StorageFilesTableProps) {
       dataIndex: 'createTime',
       width: 180,
       search: false,
-      render: (value) => formatDateTime(value),
+      render: (_, file) => formatDateTime(file.createTime),
     },
     {
       title: t('storageManage.columns.actions'),
@@ -403,21 +400,21 @@ function StorageUploadTasksTable({ service }: StorageUploadTasksTableProps) {
       dataIndex: 'createTime',
       width: 180,
       search: false,
-      render: (value) => formatDateTime(value),
+      render: (_, task) => formatDateTime(task.createTime),
     },
     {
       title: t('storageManage.columns.updateTime'),
       dataIndex: 'updateTime',
       width: 180,
       search: false,
-      render: (value) => formatDateTime(value),
+      render: (_, task) => formatDateTime(task.updateTime),
     },
     {
       title: t('storageManage.columns.lastChunkTime'),
       dataIndex: 'lastChunkTime',
       width: 180,
       search: false,
-      render: (value) => formatDateTime(value),
+      render: (_, task) => formatDateTime(task.lastChunkTime),
     },
     {
       title: t('storageManage.columns.actions'),

@@ -8,6 +8,7 @@ import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
 import { useNotice } from '@/hooks/use-notice';
 import type { I18nService } from '@/api/i18n';
 import type { I18nMessage, I18nScope } from '@/types/i18n';
+import { formatDateTime } from '@/utils/date-time';
 import type { I18nSelectOption } from './i18n-page-helpers';
 import { getMessageModuleLabel, resolveBaselineText } from './i18n-page-helpers';
 
@@ -35,11 +36,6 @@ interface I18nMessageTableProps {
   backendBaselines: ReadonlyMap<string, string>;
   onEdit: (message: I18nMessage) => void;
   onDelete: (message: I18nMessage) => Promise<void>;
-}
-
-function formatDateTime(value: string | undefined) {
-  if (!value) return '-';
-  return value.replace('T', ' ');
 }
 
 export const I18nMessageTable = forwardRef<I18nMessageTableHandle, I18nMessageTableProps>(

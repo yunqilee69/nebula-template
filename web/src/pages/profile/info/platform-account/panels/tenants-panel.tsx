@@ -12,13 +12,13 @@ import {
   Typography,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import dayjs from 'dayjs';
 import { useCallback, useEffect, useState } from 'react';
 import { personService } from '@/api/person';
 import { useNebulaLoginBadge } from '@/providers/login-badge-provider';
 import { useAuthStore } from '@/stores/auth-store';
 import type { PersonLink, PersonTenant } from '@/types/auth';
 import { clearAuthTokens } from '@/utils/auth/token-session';
+import { formatDateTimeToMinutes } from '@/utils/date-time';
 import { buildTenantUrl, getTenantCode } from '@/utils/tenant/tenant-host';
 import { tenantStatusMeta } from '@/pages/tenant-config/tenant-management/tenant-status';
 import { linkStatusMeta } from '@/pages/tenant-config/person-management/person-status';
@@ -113,7 +113,7 @@ export function TenantsPanel() {
       title: '关联时间',
       dataIndex: 'linkedAt',
       width: 160,
-      render: (value?: string) => (value ? dayjs(value).format('YYYY-MM-DD HH:mm') : '-'),
+      render: formatDateTimeToMinutes,
     },
     {
       title: '操作',
@@ -242,7 +242,7 @@ export function TenantsPanel() {
                 {
                   key: 'linkedAt',
                   label: '关联时间',
-                  children: detail.linkedAt ? dayjs(detail.linkedAt).format('YYYY-MM-DD HH:mm') : '-',
+                  children: formatDateTimeToMinutes(detail.linkedAt),
                 },
               ]}
             />
