@@ -13,6 +13,7 @@ format: md
 
 ### Fixed
 
+- **侧栏主题一致性**：侧栏在浅色模式下使用浅色菜单与主题容器背景，在深色模式下使用主题目录配置的侧栏颜色和深色菜单，避免侧栏与当前显示模式不一致。
 - **旧版个人账号链接**：`/account`、`/account/profile`、`/account/security` 和 `/account/tenants` 统一跳转到个人资料页 `/profile/info`，不再携带已停用的 `tab=platform` 参数。
 
 ### Changed

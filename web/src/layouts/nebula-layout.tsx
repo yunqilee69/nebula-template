@@ -1,5 +1,5 @@
 import { flushSync } from 'react-dom';
-import { Breadcrumb, Button, Drawer, Dropdown, Grid, Input, Layout, Menu, Tabs, Typography } from 'antd';
+import { Breadcrumb, Button, ConfigProvider, Drawer, Dropdown, Grid, Input, Layout, Menu, Tabs, Typography } from 'antd';
 import { LeftOutlined, RightOutlined } from '@ant-design/icons';
 import type { BreadcrumbProps, MenuProps, TabsProps, InputRef } from 'antd';
 import type { ReactNode } from 'react';
@@ -12,6 +12,7 @@ import type { NebulaMenuItem } from '@/route/types';
 import { useAppStore } from '@/stores/app-store';
 import { usePreferenceStore } from '@/stores/preference-store';
 import { useNebulaI18n } from '@/hooks/use-nebula-i18n';
+import { useSidebarTheme } from '@/hooks/use-sidebar-theme';
 import { resolveI18nName } from '@/i18n/key-catalog';
 import { nebulaTokens } from '@/providers/tokens';
 import { HeaderTenantSwitcher } from './components/header-tenant-switcher';
@@ -22,7 +23,7 @@ import { RouteTabTitleProvider } from './route-tab-title';
 
 const { Header, Sider, Content } = Layout;
 
-const useStyles = createStyles(({ token }) => ({
+const useStyles = createStyles(({ token }, props: { readonly sidebarColor?: string; readonly menuTheme: 'light' | 'dark' }) => ({
   shell: {
     height: '100dvh',
     flexDirection: 'column' as const,
@@ -72,7 +73,8 @@ const useStyles = createStyles(({ token }) => ({
     height: '100dvh',
     overflow: 'visible',
     scrollbarWidth: 'thin' as const,
-    borderRight: `1px solid ${token.colorBorderSecondary}`,
+    borderRight: `1px solid ${token.colorBorder}`,
+    background: props.sidebarColor ?? token.colorBgContainer,
     '& .ant-layout-sider-children': {
       display: 'flex',
       flexDirection: 'column' as const,
@@ -86,7 +88,8 @@ const useStyles = createStyles(({ token }) => ({
     display: 'flex',
     alignItems: 'center',
     gap: token.marginSM,
-    borderBottom: `1px solid ${token.colorBorderSecondary}`,
+    borderBottom: `1px solid ${token.colorBorder}`,
+    background: props.sidebarColor ?? token.colorBgContainer,
   },
   brandHeaderExpanded: {
     justifyContent: 'flex-start',
@@ -103,9 +106,12 @@ const useStyles = createStyles(({ token }) => ({
   brandTitle: {
     color: token.colorTextLightSolid,
   },
+  sidebarBrandTitle: {
+    color: props.menuTheme === 'dark' ? token.colorTextLightSolid : token.colorText,
+  },
   collapseButton: {
-    border: `1px solid ${token.colorBorderSecondary}`,
-    background: token.colorBgContainer,
+    border: `1px solid ${token.colorBorder}`,
+    background: props.sidebarColor ?? token.colorBgContainer,
     boxShadow: token.boxShadowSecondary,
     '& .ant-btn-icon': {
       display: 'inline-flex',
@@ -449,7 +455,16 @@ export function NebulaLayout({
   const siderCollapsed = useAppStore((state) => state.siderCollapsed);
   const setSiderCollapsed = useAppStore((state) => state.setSiderCollapsed);
   const { t } = useNebulaI18n();
-  const { styles, cx } = useStyles();
+  const sidebarTheme = useSidebarTheme();
+  const sidebarThemeConfig = useMemo(() => ({
+    components: {
+      Layout: { siderBg: sidebarTheme.sidebarColor },
+      Menu: sidebarTheme.menuTheme === 'dark'
+        ? { darkItemBg: sidebarTheme.sidebarColor, darkSubMenuItemBg: sidebarTheme.sidebarColor }
+        : { itemBg: sidebarTheme.sidebarColor, subMenuItemBg: sidebarTheme.sidebarColor },
+    },
+  }), [sidebarTheme.menuTheme, sidebarTheme.sidebarColor]);
+  const { styles, cx } = useStyles({ sidebarColor: sidebarTheme.sidebarColor, menuTheme: sidebarTheme.menuTheme });
   const screens = Grid.useBreakpoint();
   const compactHeader = screens.xs === true;
   const mobileNavigation = screens.xs === true && screens.lg === false;
@@ -877,11 +892,13 @@ export function NebulaLayout({
         </nav>
       )}
       {showSidebar && (
+      <ConfigProvider theme={sidebarThemeConfig}>
       <Sider
         width={nebulaTokens.siderWidth}
         collapsedWidth={nebulaTokens.siderCollapsedWidth}
         collapsible
         collapsed={siderCollapsed}
+        theme={sidebarTheme.menuTheme}
         trigger={null}
         role="navigation"
         aria-label={t('layout.sidebarAriaLabel')}
@@ -895,7 +912,7 @@ export function NebulaLayout({
             {brandLogo ?? createSidebarCollapseIcon(false, cx('nebula-sidebar-collapse-control-icon', styles.collapseIcon))}
           </span>
           {!siderCollapsed && (
-            <Typography.Text strong ellipsis className={styles.brandTitle}>
+            <Typography.Text strong ellipsis className={styles.sidebarBrandTitle}>
               {brandTitle}
             </Typography.Text>
           )}
@@ -925,7 +942,7 @@ export function NebulaLayout({
         </div>
         <div className={styles.menuWrapper}>
           <Menu
-            theme="dark"
+            theme={sidebarTheme.menuTheme}
             mode="inline"
             selectedKeys={selectedMenuPath ? [toTabKey(selectedMenuPath)] : []}
             defaultOpenKeys={openMenuKeys}
@@ -935,6 +952,7 @@ export function NebulaLayout({
           />
         </div>
       </Sider>
+      </ConfigProvider>
       )}
       <Layout className={styles.workspace}>
         <Header

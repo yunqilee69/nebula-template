@@ -374,16 +374,56 @@ test('collapsed sidebar selection overrides a previously expanded local sidebar 
   await expect.poll(() => page.locator('.ant-layout-sider').evaluate((element) => getComputedStyle(element).width)).toBe('64px');
 });
 
-test('applies the selected theme catalog sidebar color', async ({ page }) => {
+test('matches sidebar surfaces and menu variant to the appearance mode', async ({ page }) => {
   await installMockApi(page);
   await login(page);
-  await expect.poll(() => page.locator('.ant-layout-sider').evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(51, 68, 85)');
-  await expect.poll(() => page.locator('.ant-layout-sider .ant-menu-root').getAttribute('class')).toContain('ant-menu-dark');
-  await expect.poll(() => page.locator('.ant-layout-sider .ant-menu-root').evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(51, 68, 85)');
+  const sider = page.locator('.ant-layout-sider');
+  const menu = sider.locator('.ant-menu-root');
+  await expect.poll(() => sider.getAttribute('class')).toContain('ant-layout-sider-light');
+  await expect.poll(() => sider.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(255, 255, 255)');
+  await expect.poll(() => menu.getAttribute('class')).not.toContain('ant-menu-dark');
+  await expect.poll(() => menu.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(255, 255, 255)');
+  await expect.poll(() => sider.evaluate((element) => getComputedStyle(element).borderRightColor)).not.toBe('rgb(240, 240, 240)');
+  const brand = page.locator('[data-testid="nebula-sidebar-brand"]');
+  await expect.poll(() => brand.evaluate((element) => getComputedStyle(element).borderBottomColor)).not.toBe('rgb(240, 240, 240)');
+  await expect.poll(() => brand.getByRole('button').evaluate((element) => getComputedStyle(element).borderColor)).not.toBe('rgb(240, 240, 240)');
   await page.getByRole('menuitem', { name: '工作台分组' }).click();
   await expect(page.getByRole('link', { name: '仪表盘' })).toBeVisible();
-  await expect.poll(() => page.locator('.ant-layout-sider .ant-menu-sub').evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(51, 68, 85)');
-  await expect.poll(() => page.locator('[data-testid="nebula-sidebar-brand"] .ant-typography').evaluate((element) => getComputedStyle(element).color)).toBe('rgb(255, 255, 255)');
+  await expect.poll(() => sider.locator('.ant-menu-sub').evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(255, 255, 255)');
+  await expect.poll(() => brand.locator('.ant-typography').evaluate((element) => getComputedStyle(element).color)).toBe('rgb(15, 23, 42)');
+
+  await openPreferences(page);
+  await chooseRadio(page, /显示模式/, /深色|Dark/);
+  await page.getByRole('button', { name: /保\s*存|Save/i }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-nebula-theme', 'dark');
+  await expect.poll(() => sider.getAttribute('class')).toContain('ant-layout-sider-dark');
+  await expect.poll(() => sider.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(51, 68, 85)');
+  await expect.poll(() => menu.getAttribute('class')).toContain('ant-menu-dark');
+  await expect.poll(() => menu.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(51, 68, 85)');
+  await expect.poll(() => brand.locator('.ant-typography').evaluate((element) => getComputedStyle(element).color)).toBe('rgb(255, 255, 255)');
+});
+
+test('keeps the graphite catalog sidebar readable in light appearance', async ({ page }) => {
+  await installMockApi(page);
+  await login(page);
+  await openPreferences(page);
+
+  const themeSelect = page.getByLabel('配色方案', { exact: true });
+  await themeSelect.focus();
+  await themeSelect.press('ArrowDown');
+  await themeSelect.press('ArrowDown');
+  await themeSelect.press('Enter');
+  await chooseRadio(page, /显示模式/, /浅色|Light/);
+  await page.getByRole('button', { name: /保\s*存|Save/i }).click();
+
+  const sider = page.locator('.ant-layout-sider');
+  const menu = sider.locator('.ant-menu-root');
+  const brand = page.locator('[data-testid="nebula-sidebar-brand"]');
+  await expect(page.locator('html')).toHaveAttribute('data-nebula-theme', 'light');
+  await expect.poll(() => sider.getAttribute('class')).toContain('ant-layout-sider-light');
+  await expect.poll(() => sider.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(255, 255, 255)');
+  await expect(menu).not.toHaveClass(/ant-menu-dark/);
+  await expect.poll(() => brand.locator('.ant-typography').evaluate((element) => getComputedStyle(element).color)).toBe('rgb(28, 25, 23)');
 });
 
 test('failed save keeps the current layout unchanged and leaves the drawer open', async ({ page }) => {

@@ -17,6 +17,8 @@ import { useLocaleStore } from '@/stores/locale-store';
 import { NebulaThemeProvider, type NebulaThemeMode } from '@/providers/theme-provider';
 import { defaultDarkTheme, defaultLightTheme } from '@/providers/themes';
 import { applyFrontendPreferences, usePreferenceStore } from '@/stores/preference-store';
+import { SidebarThemeProvider } from '@/providers/sidebar-theme-context';
+import { resolveSidebarBackgroundColor, resolveSidebarMenuTheme } from '@/providers/sidebar-theme';
 
 const antdLocales = { 'zh-CN': zhCN, 'en-US': enUS } as const;
 
@@ -58,16 +60,14 @@ function AntdProviderBridge({ children, lightTheme, darkTheme, notice }: PropsWi
     ...(resolvedMode === 'light' && typeof catalogConfig.headerColor === 'string' ? { colorBgContainer: catalogConfig.headerColor } : {}),
   } : undefined;
   const baseTheme = resolvedMode === 'dark' ? darkTheme ?? defaultDarkTheme : lightTheme ?? defaultLightTheme;
-  const layoutTokens = typeof catalogConfig?.sidebarColor === 'string'
-    ? {
-      Layout: { ...baseTheme.components?.Layout, siderBg: catalogConfig.sidebarColor },
-      Menu: {
-        ...baseTheme.components?.Menu,
-        darkItemBg: catalogConfig.sidebarColor,
-        darkSubMenuItemBg: catalogConfig.sidebarColor,
-      },
-    }
-    : undefined;
+  const baseDesignTokens = antdTheme.getDesignToken(baseTheme);
+  const menuTheme = resolveSidebarMenuTheme(resolvedMode);
+  const sidebarColor = resolveSidebarBackgroundColor(
+    resolvedMode,
+    typeof catalogConfig?.sidebarColor === 'string' ? catalogConfig.sidebarColor : undefined,
+    baseDesignTokens.colorBgContainer,
+    baseDesignTokens.colorBgContainer,
+  );
   const catalogTokens = mappedTokens;
   const themeConfig: ThemeConfig = {
     ...baseTheme,
@@ -76,7 +76,6 @@ function AntdProviderBridge({ children, lightTheme, darkTheme, notice }: PropsWi
       ...catalogTokens,
       ...(resolvedBrand.themeColor ? { colorPrimary: resolvedBrand.themeColor } : {}),
     } } : {}),
-    ...(layoutTokens ? { components: { ...baseTheme.components, ...layoutTokens } } : {}),
     ...(compactMode ? { algorithm: [
       ...(Array.isArray(baseTheme.algorithm) ? baseTheme.algorithm : baseTheme.algorithm ? [baseTheme.algorithm] : [antdTheme.defaultAlgorithm]),
       antdTheme.compactAlgorithm,
@@ -101,7 +100,9 @@ function AntdProviderBridge({ children, lightTheme, darkTheme, notice }: PropsWi
         <AntdStyleThemeProvider appearance={resolvedMode} theme={themeConfig}>
           <NebulaThemeDomBridge mode={resolvedMode} />
           <AntdApp>
-            <NoticeProvider options={notice}>{children}</NoticeProvider>
+            <SidebarThemeProvider menuTheme={menuTheme} sidebarColor={sidebarColor}>
+              <NoticeProvider options={notice}>{children}</NoticeProvider>
+            </SidebarThemeProvider>
           </AntdApp>
         </AntdStyleThemeProvider>
       </StyleProvider>

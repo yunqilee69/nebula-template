@@ -672,6 +672,17 @@ describe('NebulaLayout', () => {
     expect(navigation).not.toHaveAttribute('style', expect.stringContaining('scrollbar-gutter'));
   });
 
+  it('uses the light menu variant when no dark sidebar color is configured', async () => {
+    renderLayout('/');
+
+    const navigation = await screen.findByRole('navigation', { name: '主导航' });
+    const menu = within(navigation).getAllByRole('menu').find((element) => element.classList.contains('ant-menu-root'));
+
+    expect(menu).toBeDefined();
+    expect(menu).not.toHaveClass('ant-menu-dark');
+    expect(navigation).toHaveClass('ant-layout-sider-light');
+  });
+
   it('contains scrolling inside the dashboard content instead of the document', async () => {
     renderLayout('/');
 
